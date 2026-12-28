@@ -371,14 +371,22 @@ struct WaitRow: View {
 }
 
 /// Whether the model looks before it answers. Shown only once it was tested.
+struct ToolLabel: View {
+    let score: ToolScore
+
+    var body: some View {
+        Label("\(score.right) of \(score.total) right", systemImage: score.isReliable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+            .foregroundStyle(score.isReliable ? .green : .orange)
+    }
+}
+
 struct ToolRow: View {
     let score: ToolScore?
 
     var body: some View {
         if let score {
             LabeledContent("Tool calls") {
-                Label("\(score.right) of \(score.total) right", systemImage: score.isReliable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                    .foregroundStyle(score.isReliable ? .green : .orange)
+                ToolLabel(score: score)
             }
             if score.withoutTool > 0 {
                 Text("Answers without a tool: \(score.withoutTool). It may then make up what is in a file.").font(.callout).foregroundStyle(.secondary)

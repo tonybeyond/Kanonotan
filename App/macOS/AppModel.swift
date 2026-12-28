@@ -147,8 +147,8 @@ import SwiftUI
         return all.filter { !isLeaving($0) }
     }
 
-    func compare(_ question: String, _ models: [Startable], port: Int) {
-        comparison.run(question, on: server, models: models.map { model in (model.name, { @MainActor [weak self] in self?.launch(model, port: port) }) })
+    func compare(_ question: String, _ models: [Startable], testsTools: Bool, port: Int) {
+        comparison.run(question, testsTools: testsTools, on: server, models: models.map { model in (model.name, { @MainActor [weak self] in self?.launch(model, port: port) }) })
     }
 
     func start(_ model: Startable, port: Int) {

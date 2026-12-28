@@ -232,6 +232,17 @@
         }
       }
     },
+    "Answers without a tool: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponses sans outil : %lld"
+          }
+        }
+      }
+    },
     "Answers without a tool: %lld. It may then make up what is in a file." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -639,13 +650,13 @@
         }
       }
     },
-    "Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. Nothing is kept once you quit." : {
+    "Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. The answers are not kept once you quit." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chaque modèle démarre à son tour avec ses propres réglages, répond sans raisonner d’abord, sauf si tu lui imposes un effort, puis s’arrête. Rien n’est gardé après la fermeture de l’app."
+            "value" : "Chaque modèle démarre à son tour avec ses propres réglages, répond sans raisonner d’abord, sauf si tu lui imposes un effort, puis s’arrête. Les réponses ne sont pas gardées après la fermeture de l’app."
           }
         }
       }
@@ -1955,6 +1966,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tester les outils"
+          }
+        }
+      }
+    },
+    "Test the tools too" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tester aussi les outils"
+          }
+        }
+      }
+    },
+    "Testing the tools" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test des outils en cours"
           }
         }
       }

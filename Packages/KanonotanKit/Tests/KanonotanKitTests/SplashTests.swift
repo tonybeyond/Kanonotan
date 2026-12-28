@@ -269,24 +269,91 @@ import Testing
         }
         server.start("c/d", port: 9, settings: ServeSettings(), runtime: runtime)
         try await wait("ready") { server.state == .ready }
-        comparison.run("Why?", on: server, models: models("a/b", "c/d"))
+        comparison.run("Why?", testsTools: true, on: server, models: models("a/b", "c/d"))
         try await wait("the end") { !comparison.isRunning }
         #expect(!server.isRunning && comparison.entries.count == 2 && comparison.entries.first?.step == .failed("error: too big"))
         if case .failed = comparison.entries.last?.step {} else { Issue.record("no failure without an answer") }
         #expect(try String(contentsOf: folder.appending(path: "started"), encoding: .utf8) == "c/d\na/b\nc/d\n")
     }
 
+    /// A server that answers: a/a uses its tools, b/b never does, c/c fails when it gets some, d/d then keeps silent, e/e ends its answer before it stops.
+    private func answering(port: Int) throws -> (ServerController, SplashRuntime) {
+        let words = Set(ToolTest.questions.flatMap(\.words)).joined(separator: " ")
+        let script = #"""
+        use strict; use IO::Socket::INET;
+        my ($model, $port, $folder) = @ARGV;
+        $SIG{TERM} = $model eq 'e/e' ? 'IGNORE' : sub { exit 0 };
+        my $server = IO::Socket::INET->new(LocalAddr => '127.0.0.1', LocalPort => $port, Listen => 5, ReuseAddr => 1) or die;
+        open(my $record, '>', "$folder/serve-$port.json"); print $record "{\"pid\":$$,\"phase\":\"ready\"}"; close $record;
+        while (1) {
+            my $client = $server->accept or next;
+            my ($length, $body) = (0, '');
+            while (my $line = <$client>) { $length = $1 if $line =~ /^content-length: (\d+)/i; last if $line =~ /^\r?\n$/ }
+            read($client, $body, $length) if $length;
+            my $last = $model eq 'e/e' && $length;
+            sleep 1 if $last;
+            my ($code, $message) = (200, '{"content":"Because."}');
+            if ($body =~ /"tools"/) {
+                sleep 30 if $model eq 'd/d';
+                $code = 500 if $model eq 'c/c';
+                $message = '{"content":null,"tool_calls":[{"function":{"name":"run_command","arguments":"{\\"command\\":\\"WORDS\\"}"}}]}' if $model eq 'a/a';
+            }
+            my $answer = $code == 200 ? "{\"choices\":[{\"message\":$message,\"finish_reason\":\"stop\"}]}" : '{"error":{"message":"no tools"}}';
+            print $client "HTTP/1.1 $code X\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " . length($answer) . "\r\n\r\n$answer";
+            close $client;
+            exit 0 if $last;
+        }
+        """#.replacing("WORDS", with: words)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(script.utf8).write(to: folder.appending(path: "server.pl"))
+        return try server("exec /usr/bin/perl '\(folder.path)/server.pl' \"$3\" \(port) '\(folder.path)'")
+    }
+
+    @Test func comparesTheToolsToo() async throws {
+        let port = 20_000 + Int.random(in: 0..<20_000)
+        let (server, runtime) = try answering(port: port)
+        var learned: [String: ToolScore] = [:]
+        server.learned = { learned[$0] = $1.tools ?? learned[$0] }
+        let comparison = Comparison()
+        func run(_ names: [String], testsTools: Bool) {
+            comparison.run("Why?", testsTools: testsTools, on: server, models: names.map { name in
+                (name, { @MainActor in server.start(name, port: port, settings: ServeSettings(), runtime: runtime) })
+            })
+        }
+        run(["a/a", "b/b", "c/c"], testsTools: true)
+        try await wait("the end") { !comparison.isRunning }
+        // The answer stays when the test after it fails.
+        #expect(comparison.entries.map(\.answer?.text) == ["Because.", "Because.", "Because."])
+        #expect(comparison.entries.map(\.step) == [.done, .done, .failed("no tools")])
+        let right = ToolScore(right: 20, total: 20), without = ToolScore(withoutTool: 20, total: 20)
+        #expect(comparison.entries.map(\.tools) == [right, without, nil] && learned == ["a/a": right, "b/b": without])
+        run(["a/a"], testsTools: false)
+        try await wait("the end") { !comparison.isRunning }
+        #expect(comparison.entries.map(\.step) == [.done] && comparison.entries.first?.tools == nil)
+        run(["d/d", "a/a"], testsTools: true)
+        try await wait("the test") { comparison.entries.first?.step == .testing(done: 0) }
+        comparison.cancel()
+        try await wait("the cancellation") { !comparison.isRunning }
+        #expect(comparison.entries.map(\.step) == [.stopped] && comparison.entries.first?.answer != nil && !server.isRunning)
+        // Stopped from the server's page, which lets the answer end: the next model does not start.
+        run(["e/e", "a/a"], testsTools: false)
+        try await wait("the question") { comparison.entries.first?.step == .answering }
+        await server.stop()
+        try await wait("the end") { !comparison.isRunning }
+        #expect(comparison.entries.map(\.model) == ["e/e"] && comparison.entries.first?.step == .done)
+    }
+
     @Test func endsAComparison() async throws {
         let (server, runtime) = try server("trap 'exit 0' TERM; while :; do sleep 0.1; done")
         let comparison = Comparison()
         let models: [(name: String, start: @MainActor () -> Void)] = ["a/b", "c/d"].map { name in (name, { @MainActor in server.start(name, port: 9, settings: ServeSettings(), runtime: runtime) }) }
-        comparison.run("Why?", on: server, models: models)
+        comparison.run("Why?", testsTools: true, on: server, models: models)
         try await wait("a start") { server.isRunning }
         comparison.cancel()
         try await wait("the cancellation") { !comparison.isRunning }
         #expect(!server.isRunning && comparison.entries.isEmpty)
         // Stopped from the server's page.
-        comparison.run("Why?", on: server, models: models)
+        comparison.run("Why?", testsTools: true, on: server, models: models)
         try await wait("a start") { server.isRunning }
         await server.stop()
         try await wait("the end") { !comparison.isRunning }

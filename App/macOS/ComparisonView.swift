@@ -5,6 +5,7 @@ import SwiftUI
 struct ComparisonView: View {
     @Environment(AppModel.self) private var app
     @AppStorage("port") private var port = 8000
+    @AppStorage("comparesTools") private var testsTools = true
     @State private var first: AppModel.Startable?
     @State private var second: AppModel.Startable?
     @State private var confirming = false
@@ -32,6 +33,11 @@ struct ComparisonView: View {
                         TextField("Question", text: $app.question, prompt: Text("A task like those you give your agents"), axis: .vertical)
                             .labelsHidden().lineLimit(3...10).multilineTextAlignment(.leading)
                     }
+                    Toggle(isOn: $testsTools) {
+                        Text("Test the tools too")
+                        Text("Asks \(ServerController.toolQuestions) questions that need a tool, such as reading a file. No tool is run.")
+                    }
+                    .disabled(comparison.isRunning)
                     HStack {
                         Spacer()
                         if comparison.isRunning {
@@ -42,7 +48,7 @@ struct ComparisonView: View {
                     }
                 }
             } footer: {
-                Text("Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. Nothing is kept once you quit.")
+                Text("Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. The answers are not kept once you quit.")
             }
             if !comparison.entries.isEmpty {
                 Section("Answers") {
@@ -78,7 +84,7 @@ struct ComparisonView: View {
 
     private func run() {
         guard canRun else { return }
-        app.compare(question.trimmingCharacters(in: .whitespacesAndNewlines), chosen, port: port)
+        app.compare(question.trimmingCharacters(in: .whitespacesAndNewlines), chosen, testsTools: testsTools, port: port)
     }
 }
 
@@ -92,10 +98,14 @@ private struct EntryView: View {
             case .waiting: Text("Waiting its turn").foregroundStyle(.secondary)
             case .starting: progress("Starting")
             case .answering: progress("Answering")
+            case .testing(let done):
+                ProgressView(value: Double(done), total: Double(ServerController.toolQuestions)) { Text("Testing the tools").foregroundStyle(.secondary) }
             case .stopped: Text("Stopped").foregroundStyle(.secondary)
             case .failed(let reason): Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
-            case .done(let answer): done(answer)
+            case .done: EmptyView()
             }
+            if let tools = entry.tools { self.tools(tools) }
+            if let answer = entry.answer { self.answer(answer) }
         }
     }
 
@@ -103,7 +113,16 @@ private struct EntryView: View {
         HStack { ProgressView().controlSize(.small); Text(title).foregroundStyle(.secondary) }
     }
 
-    @ViewBuilder private func done(_ answer: ModelAnswer) -> some View {
+    @ViewBuilder private func tools(_ score: ToolScore) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Tool calls").foregroundStyle(.secondary)
+            ToolLabel(score: score)
+            if score.withoutTool > 0 { Text("Answers without a tool: \(score.withoutTool)").foregroundStyle(.secondary) }
+        }
+        .font(.callout)
+    }
+
+    @ViewBuilder private func answer(_ answer: ModelAnswer) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             if let wait = answer.wait { Text("First word after \(wait.formatted(.number.precision(.fractionLength(1)))) s") }
             if let speed = answer.writingSpeed { Text("\(answer.tokensWritten) tokens at \(speed.formatted(.number.precision(.fractionLength(0)))) tokens/s") }

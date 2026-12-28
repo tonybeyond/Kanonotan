@@ -47,7 +47,8 @@ public struct CacheUse: Hashable, Sendable {
     public enum Testing: Hashable, Sendable {
         case speed
         case tools(done: Int)
-        case question
+        /// A comparison asks, and shows it on its own page.
+        case comparison
     }
 
     public static let toolQuestions = ToolTest.questions.count
@@ -144,27 +145,42 @@ public struct CacheUse: Hashable, Sendable {
     /// Asks for what only a tool can tell, and counts the right calls.
     public func testTools() {
         run(.tools(done: 0)) { [self] model in
-            countsTools = true
-            var score = ToolScore(total: ToolTest.questions.count)
-            for (index, question) in ToolTest.questions.enumerated() {
-                let data = try await answer(to: ToolTest.request(question, model: model))
-                switch ToolTest.outcome(of: data, to: question) {
-                case .right: score.right += 1
-                case .withoutTool: score.withoutTool += 1
-                case .wrong: break
-                case nil: throw TestFailure(message: Self.message(in: data))
-                }
-                testing = .tools(done: index + 1)
-            }
-            facts.tools = score
-            learned(model, facts)
+            _ = try await toolScore(of: model) { testing = .tools(done: $0) }
         }
+    }
+
+    private func toolScore(of model: String, progress: (Int) -> Void) async throws -> ToolScore {
+        countsTools = true
+        var score = ToolScore(total: ToolTest.questions.count)
+        for (index, question) in ToolTest.questions.enumerated() {
+            let data = try await answer(to: ToolTest.request(question, model: model))
+            switch ToolTest.outcome(of: data, to: question) {
+            case .right: score.right += 1
+            case .withoutTool: score.withoutTool += 1
+            case .wrong: break
+            case nil: throw TestFailure(message: Self.message(in: data))
+            }
+            // The server may have changed hands during the wait.
+            guard self.model == model, !Task.isCancelled else { throw CancellationError() }
+            progress(index + 1)
+        }
+        facts.tools = score
+        learned(model, facts)
+        return score
+    }
+
+    /// The tool test, for a comparison.
+    func scoreTools(progress: (Int) -> Void) async throws -> ToolScore {
+        guard state == .ready, testing == nil, let model else { throw CancellationError() }
+        testing = .comparison
+        defer { testing = nil }
+        return try await toolScore(of: model, progress: progress)
     }
 
     /// Asks one question, for a comparison.
     func ask(_ question: String) async throws -> ModelAnswer {
         guard state == .ready, testing == nil, let model else { throw CancellationError() }
-        testing = .question
+        testing = .comparison
         defer { testing = nil }
         let data = try await answer(to: ModelAnswer.request(question, model: model))
         guard let answer = ModelAnswer(data) else { throw TestFailure(message: Self.message(in: data)) }

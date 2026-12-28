@@ -44,9 +44,11 @@ private extension Double {
 @MainActor @Observable public final class Comparison {
     public enum Step: Hashable, Sendable {
         case waiting, starting, answering
-        case done(ModelAnswer)
+        /// With how many questions of the tool test are answered.
+        case testing(done: Int)
+        case done
         case failed(String)
-        /// The server was stopped meanwhile, which ends the comparison.
+        /// By the user, or with the server, which ends the comparison.
         case stopped
     }
 
@@ -54,6 +56,9 @@ private extension Double {
         public let id: Int
         public let model: String
         public internal(set) var step = Step.waiting
+        /// It stays when the tool test after it fails.
+        public internal(set) var answer: ModelAnswer?
+        public internal(set) var tools: ToolScore?
     }
 
     public private(set) var entries: [Entry] = []
@@ -65,7 +70,7 @@ private extension Double {
     public init() {}
 
     /// Each model comes with what starts it on `server`, which is stopped before the first and after the last.
-    public func run(_ question: String, on server: ServerController, models: [(name: String, start: @MainActor () -> Void)]) {
+    public func run(_ question: String, testsTools: Bool, on server: ServerController, models: [(name: String, start: @MainActor () -> Void)]) {
         guard !isRunning else { return }
         (self.question, isRunning) = (question, true)
         entries = models.enumerated().map { Entry(id: $0.offset, model: $0.element.name) }
@@ -78,7 +83,14 @@ private extension Double {
                 do {
                     try await Self.ready(server, model: model.name)
                     entries[index].step = .answering
-                    entries[index].step = .done(try await server.ask(question))
+                    entries[index].answer = try await server.ask(question)
+                    if testsTools {
+                        entries[index].step = .testing(done: 0)
+                        entries[index].tools = try await server.scoreTools { entries[index].step = .testing(done: $0) }
+                    }
+                    entries[index].step = .done
+                    // Splash lets the last answer end before it stops.
+                    if [.stopping, .stopped].contains(server.state) { break }
                 } catch {
                     if Task.isCancelled { break }
                     if error is CancellationError || [.stopping, .stopped].contains(server.state) {
@@ -89,8 +101,9 @@ private extension Double {
                 }
             }
             await Self.free(server)
-            // What never got its turn.
+            // Cancelled: what has no answer goes, and an answer stays without its test.
             entries.removeAll { [.waiting, .starting, .answering].contains($0.step) }
+            for index in entries.indices { if case .testing = entries[index].step { entries[index].step = .stopped } }
             isRunning = false
         }
     }

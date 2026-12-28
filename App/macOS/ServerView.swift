@@ -147,7 +147,7 @@ struct ServerView: View {
         }
     }
 
-    private var canTest: Bool { server.state == .ready && server.testing == nil && server.status?.activeRequests ?? 0 == 0 }
+    private var canTest: Bool { server.state == .ready && !app.comparison.isRunning && server.testing == nil && server.status?.activeRequests ?? 0 == 0 }
 
     @ViewBuilder private var tests: some View {
         LabeledContent {
