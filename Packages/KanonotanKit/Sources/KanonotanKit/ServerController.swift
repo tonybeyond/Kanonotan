@@ -16,14 +16,19 @@ import Observation
     public private(set) var state = State.stopped
     /// The model served, or the last one that was.
     public private(set) var model: String?
+    /// That model, when it is another app's or in a folder of the user's.
+    public private(set) var local: LocalModel?
     public private(set) var port = 8000
     public private(set) var status: ServerStatus?
     public let log: URL
     private let records: URL
+    private let links: LocalLinks
     private var program: Program?
 
     /// `records` is where Splash keeps the state of each server, whatever its settings.
-    public init(log: URL, records: URL = .applicationSupportDirectory.appending(path: "Splash/runtime")) {
+    public init(log: URL, records: URL = .applicationSupportDirectory.appending(path: "Splash/runtime"),
+                links: URL = .applicationSupportDirectory.appending(path: "Kanonotan/links")) {
+        self.links = LocalLinks(folder: links)
         self.log = log
         self.records = records
     }
@@ -31,15 +36,30 @@ import Observation
     public var isRunning: Bool { program != nil }
     public var address: String { "http://127.0.0.1:\(port)" }
 
+    /// The draft to download when Splash refused a local model for want of it.
+    public var missingDraft: String? {
+        guard case .failed(let reason) = state, local != nil else { return nil }
+        return reason.firstMatch(of: /run 'hf download ([\w.-]+\/[\w.-]+)'/).map { String($0.1) }
+    }
+
     public func start(_ model: String, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
+        start(model, local: nil, port: port, settings: settings, runtime: runtime)
+    }
+
+    public func start(_ model: LocalModel, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
+        start(model.name, local: model, port: port, settings: settings, runtime: runtime)
+    }
+
+    private func start(_ model: String, local: LocalModel?, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
         guard program == nil else { return }
-        (self.model, self.port, status, state) = (model, port, nil, .starting(nil))
+        (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
         do {
+            let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: log)
             let output = try FileHandle(forWritingTo: log)
             defer { try? output.close() }
-            let command = runtime.serve(model, port: port, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
+            let command = runtime.serve(model, files: files, port: port, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
             let program = try Program(command, log: output)
             self.program = program
             let following = Task { await follow(program.pid) }

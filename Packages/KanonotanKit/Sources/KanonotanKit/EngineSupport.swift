@@ -14,9 +14,11 @@ public enum EngineSupport {
     /// Nil when the Hub does not state the architecture.
     public static func loads(_ model: HubModel, shape: ModelShape? = nil) -> Bool? {
         guard model.format != .other else { return false }
-        return model.architecture.map { name in
-            guard let widths = widths[name.replacing(/_text$/, with: "")] else { return false }
-            return shape?.width.map(widths.contains) ?? true
-        }
+        return model.architecture.map { loads(architecture: $0, shape: shape) }
+    }
+
+    static func loads(architecture: String, shape: ModelShape?) -> Bool {
+        guard let widths = widths[architecture.replacing(/_text$/, with: "")] else { return false }
+        return shape?.width.map(widths.contains) ?? true
     }
 }

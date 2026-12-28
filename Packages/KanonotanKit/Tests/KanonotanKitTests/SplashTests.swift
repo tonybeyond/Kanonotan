@@ -123,6 +123,26 @@ import Testing
         #expect(done == "a/b\nc/d\n")
     }
 
+    @Test func fetchesTheDraftALocalModelNeeds() async throws {
+        let refusal = "error: cannot prepare /m/a.gguf: cannot resolve o/d-DFlash2: offline; run 'hf download o/d-DFlash2' (hf comes with pip)"
+        let runtime = try runtime(python: #"echo "$@" >> args"#, splash: "echo \"\(refusal)\" >&2; exit 1")
+        let server = ServerController(log: folder.appending(path: "server.log"), records: folder, links: folder.appending(path: "links"))
+        let model = LocalModel(place: ModelPlace(kind: .folder, folder: folder), name: "m/a", files: [folder.appending(path: "a.gguf")], folder: nil, projector: nil,
+                               size: 1, architecture: "qwen35", shape: nil, isComplete: true)
+        server.start(model, port: 8000, settings: ServeSettings(), runtime: runtime)
+        try await wait("the refusal") { server.missingDraft != nil }
+        #expect(server.missingDraft == "o/d-DFlash2" && server.local == model)
+        let library = ModelLibrary(runtime: runtime)
+        var isThere = false
+        library.downloadDraft("o/d-DFlash2", token: nil) { isThere = true }
+        try await wait("the end") { isThere }
+        #expect(try String(contentsOf: folder.appending(path: "opt/splash/libexec/args"), encoding: .utf8).contains("component --kind draft --repo o/d-DFlash2"))
+        // The same words for a model of the cache are no such offer.
+        server.start("m/a", port: 8000, settings: ServeSettings(), runtime: runtime)
+        try await wait("the failure") { if case .failed = server.state { true } else { false } }
+        #expect(server.missingDraft == nil)
+    }
+
     @Test func tellsWhyADownloadFailed() async throws {
         let library = ModelLibrary(runtime: try runtime(python: #"echo '{"event":"error","kind":"disk","message":"full"}'; echo 'error: full' >&2; exit 1"#))
         library.download("a/b", textOnly: false, token: nil)

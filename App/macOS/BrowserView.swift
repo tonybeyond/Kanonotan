@@ -4,6 +4,8 @@ import SwiftUI
 struct BrowserView: View {
     @Environment(AppModel.self) private var app
 
+    @State private var addingFolder = false
+
     private var searching: Bool { !app.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
@@ -19,10 +21,15 @@ struct BrowserView: View {
                     Section("On This Mac") {
                         ForEach(app.library.installed) { InstalledRow(model: $0).tag(AppModel.Item.installed($0.id)) }
                         if app.library.installed.isEmpty {
-                            Text("Search Hugging Face to download a first model.").foregroundStyle(.secondary)
+                            Text("Search Hugging Face to download a first model.").foregroundStyle(.secondary).lineLimit(3)
                         }
                     }
+                    ForEach(app.local.places.filter { $0.kind != .splash }) { PlaceSection(place: $0) }
+                    Button("Add a Folder of Models…", systemImage: "folder.badge.plus") { addingFolder = true }.buttonStyle(.plain).foregroundStyle(.secondary)
                 }
+            }
+            .fileImporter(isPresented: $addingFolder, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result { Task { await app.local.add(url) } }
             }
             .overlay {
                 if searching {
@@ -42,6 +49,8 @@ struct BrowserView: View {
             case .hub(let model): ModelDetail(model: model).id(model.id)
             case .installed(let id):
                 if let model = app.library.installed.first(where: { $0.id == id }) { InstalledDetail(model: model).id(id) } else { ServerView() }
+            case .local(let id):
+                if let model = app.local.models.first(where: { $0.id == id }) { LocalDetail(model: model).id(id) } else { ServerView() }
             case .server, nil: ServerView()
             }
         }

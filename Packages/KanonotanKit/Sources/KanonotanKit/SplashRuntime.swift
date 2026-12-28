@@ -42,10 +42,23 @@ public struct SplashRuntime: Hashable, Sendable {
     public func remove(_ model: String) -> SplashCommand { installer(["--model", model, "remove"]) }
 
     /// Offline: a start never downloads. The server stops by itself once the process `owner` has ended.
-    public func serve(_ model: String, port: Int, settings: ServeSettings, owner: Int32) -> SplashCommand {
-        var command = command(program, settings.arguments(model: model, port: port) + ["--offline"])
+    /// `files` are those of a model outside the Hugging Face cache: its GGUF or its folder, and its projector.
+    public func serve(_ model: String, files: (model: URL, projector: URL?)? = nil, port: Int, settings: ServeSettings, owner: Int32) -> SplashCommand {
+        var arguments = settings.arguments(model: model, port: port) + ["--offline"]
+        if let files {
+            arguments += ["--model-dir", files.model.path]
+            if let projector = files.projector, !settings.textOnly { arguments += ["--mmproj", projector.path] }
+        }
+        var command = command(program, arguments)
         command.environment["SPLASH_APP_PID"] = String(owner)
         command.environment["HF_TOKEN"] = nil
+        return command
+    }
+
+    /// Fetches the draft alone, which a local model needs and Splash never downloads at a start.
+    public func fetchDraft(_ repository: String, token: String?) -> SplashCommand {
+        var command = installer(["component", "--kind", "draft", "--repo", repository])
+        if let token, !token.isEmpty { command.environment["HF_TOKEN"] = token }
         return command
     }
 

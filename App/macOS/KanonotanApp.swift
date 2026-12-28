@@ -1,14 +1,19 @@
 import AppKit
+import Combine
 import SwiftUI
 
 @main struct KanonotanApp: App {
     @NSApplicationDelegateAdaptor private var delegate: Delegate
     @State private var model = AppModel()
 
+    private static let disks = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)
+        .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)).receive(on: RunLoop.main)
+
     var body: some Scene {
         Window("Kanonotan", id: "main") {
             BrowserView().environment(model).frame(minWidth: 860, minHeight: 540)
                 .task { delegate.model = model; await model.load() }
+                .onReceive(Self.disks) { _ in Task { await model.refresh() } }
         }
         .defaultSize(width: 1080, height: 720)
         Settings { AccountView().environment(model) }
@@ -21,13 +26,14 @@ final class Delegate: NSObject, NSApplicationDelegate {
     /// With its window closed, the app goes on serving and downloading.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         guard let model else { return true }
-        return !model.server.isRunning && model.library.current == nil
+        return !model.server.isRunning && model.library.current == nil && model.local.copy == nil
     }
 
     /// The server ends with the app; a download would go on alone.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let model else { return .terminateNow }
         model.library.stopAll()
+        model.local.cancel()
         guard model.server.isRunning else { return .terminateNow }
         Task {
             await model.server.stop()

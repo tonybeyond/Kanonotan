@@ -23,7 +23,7 @@ private func integerValue(_ value: Any?) -> Int? {
     return Int(exactly: double)
 }
 
-public struct ModelShape: Hashable, Sendable {
+public struct ModelShape: Codable, Hashable, Sendable {
     public var attentionLayers: Int
     public var keyValueHeads: Int
     public var headDimension: Int

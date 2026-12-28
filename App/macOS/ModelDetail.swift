@@ -98,6 +98,7 @@ struct InstalledDetail: View {
                 LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.id, size: model.size, shape: shape)) }
             }
             ModelActions(id: model.id, size: model.size)
+            if let local = app.local.models.first(where: { $0.place.kind == .splash && $0.name == model.id }) { Migration(model: local) }
             ModelSettings(id: model.id, maximumContext: shape?.maximumContext)
         }
         .formStyle(.grouped)
@@ -130,7 +131,7 @@ struct ModelActions: View {
     @State private var deleting = false
 
     private var installed: InstalledModel? { app.library.installed.first { $0.id == id } }
-    private var served: Bool { app.server.isRunning && app.server.model == id }
+    private var served: Bool { app.server.isRunning && app.server.local == nil && app.server.model == id }
 
     var body: some View {
         Section {
@@ -210,7 +211,7 @@ struct CopyButton: View {
     }
 }
 
-private struct ModelSettings: View {
+struct ModelSettings: View {
     @Environment(AppModel.self) private var app
     let id: String
     let maximumContext: Int?
@@ -248,7 +249,7 @@ private struct ChoiceRow: View {
     }
 }
 
-private struct VerdictLabel: View {
+struct VerdictLabel: View {
     let fit: MemoryFit
 
     var body: some View {

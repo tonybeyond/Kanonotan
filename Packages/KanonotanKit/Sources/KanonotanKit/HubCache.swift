@@ -10,10 +10,10 @@ struct HubCache: Sendable {
 
     init(folder: URL = Self.standard()) { self.folder = folder }
 
-    static func standard(_ environment: [String: String] = ProcessInfo.processInfo.environment) -> URL {
+    static func standard(_ environment: [String: String] = ProcessInfo.processInfo.environment, home: URL = .homeDirectory) -> URL {
         if let hub = environment["HF_HUB_CACHE"], !hub.isEmpty { return URL(filePath: hub) }
         if let home = environment["HF_HOME"], !home.isEmpty { return URL(filePath: home).appending(path: "hub") }
-        return .homeDirectory.appending(path: ".cache/huggingface/hub")
+        return home.appending(path: ".cache/huggingface/hub")
     }
 
     private func home(_ repository: String) -> URL {

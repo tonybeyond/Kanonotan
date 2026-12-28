@@ -10,6 +10,7 @@ import SwiftUI
         case server
         case installed(InstalledModel.ID)
         case hub(HubModel)
+        case local(LocalModel.ID)
     }
 
     /// The context assumed where the user leaves it to Splash.
@@ -18,6 +19,7 @@ import SwiftUI
 
     let mac = MacCapacity.current()
     let library: ModelLibrary
+    let local = LocalLibrary(file: folder.appending(path: "folders.json"))
     let server = ServerController(log: .libraryDirectory.appending(path: "Logs/Kanonotan/server.log"))
     private(set) var runtime: SplashRuntime?
     var selection: Item? = .server
@@ -44,12 +46,14 @@ import SwiftUI
     func load() async {
         for model in await store.models() where settings[model] == nil { settings[model] = await store.settings(for: model) }
         await library.refresh()
+        await local.refresh()
     }
 
     /// Splash may have been installed, or models changed, while another app was in front.
     func refresh() async {
         if runtime == nil { runtime = .find(); library.runtime = runtime }
         if library.current == nil { await library.refresh() }
+        if local.copy == nil { await local.refresh() }
     }
 
     func settings(for model: String) -> Binding<ServeSettings> {
@@ -76,6 +80,29 @@ import SwiftUI
         guard let runtime else { return }
         server.start(model, port: port, settings: settings[model] ?? ServeSettings(), runtime: runtime)
         selection = .server
+    }
+
+    func start(_ model: LocalModel, port: Int) {
+        guard let runtime else { return }
+        server.start(model, port: port, settings: settings[model.name] ?? ServeSettings(), runtime: runtime)
+        selection = .server
+    }
+
+    /// The copy keeps the settings of the original.
+    func copy(_ model: LocalModel, isMove: Bool) {
+        local.start(model, isMove: isMove) { [self] new in
+            if let kept = settings[model.name], settings[new.name] == nil { settings(for: new.name).wrappedValue = kept }
+            if isMove, selection == .local(model.id) || model.place.kind == .splash && selection == .installed(model.name) { selection = .local(new.id) }
+            if isMove, model.place.kind == .splash { Task { await library.remove(model.name) } }
+        }
+    }
+
+    /// Then starts the model that needed it, unless another one was started meanwhile.
+    func downloadDraft(_ repository: String, port: Int) {
+        guard let model = server.local else { return }
+        library.downloadDraft(repository, token: token) { [self] in
+            if server.missingDraft == repository, server.local == model { start(model, port: port) }
+        }
     }
 
     /// Writes a script that opens the agent, for the user's terminal.
@@ -129,6 +156,14 @@ import SwiftUI
             case "offline", "interrupted": String(localized: "The connection to Hugging Face failed. Download again to go on from here.")
             case "disk": String(localized: "Not enough free disk space for this model.")
             default: failure.message
+            }
+        case let failure as ModelCopy.Failure:
+            switch failure {
+            case .space(let needed, let free): String(localized: "Not enough free space: \(needed.formatted(.byteCount(style: .file))) needed, \(free.formatted(.byteCount(style: .file))) free.")
+            case .taken(let name): String(localized: "Your models folder already has another file named \(name). Nothing was replaced.")
+            case .damaged(let name): String(localized: "The copy of \(name) is not the same as the original, which was not touched. Try again.")
+            case .changed(let name): String(localized: "\(name) changed during the copy. Try again.")
+            case .sameFolder: String(localized: "This model is already in that folder.")
             }
         case is TokenStore.Failure: String(localized: "The keychain refused the token.")
         default: error.localizedDescription

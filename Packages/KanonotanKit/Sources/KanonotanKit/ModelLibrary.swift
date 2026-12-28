@@ -19,7 +19,7 @@ import Observation
         public let message: String
     }
 
-    private struct Request { let id: String; let textOnly: Bool; let token: String? }
+    private struct Request { let id: String; let textOnly: Bool; let token: String?; var isDraft = false; var finished: () -> Void = {} }
 
     public private(set) var installed: [InstalledModel] = []
     public private(set) var current: Download?
@@ -49,6 +49,14 @@ import Observation
         guard current?.id != id, !waiting.contains(id) else { return }
         failures[id] = nil
         queue.append(Request(id: id, textOnly: textOnly, token: token))
+        if current == nil { Task { await work() } }
+    }
+
+    /// The speed-up model that a local model asks for. `finished` is called once it is there.
+    public func downloadDraft(_ repository: String, token: String?, finished: @escaping () -> Void) {
+        guard current?.id != repository, !waiting.contains(repository) else { return }
+        failures[repository] = nil
+        queue.append(Request(id: repository, textOnly: false, token: token, isDraft: true, finished: finished))
         if current == nil { Task { await work() } }
     }
 
@@ -86,13 +94,16 @@ import Observation
             cancelled = false
             current = Download(id: request.id, repository: request.id)
             do {
-                try await run(runtime.download(request.id, textOnly: request.textOnly, token: request.token)) { self.program = $0 }
+                let command = request.isDraft ? runtime.fetchDraft(request.id, token: request.token)
+                    : runtime.download(request.id, textOnly: request.textOnly, token: request.token)
+                try await run(command) { self.program = $0 }
             } catch {
                 if !cancelled { failures[request.id] = Self.failure(error) }
             }
             program = nil
             await refresh()
             current = nil
+            if !cancelled, failures[request.id] == nil { request.finished() }
         }
     }
 

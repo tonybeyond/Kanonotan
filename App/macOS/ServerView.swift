@@ -49,6 +49,10 @@ struct ServerView: View {
         }
     }
 
+    private var startable: [LocalModel] {
+        app.local.models.filter { $0.isComplete && $0.isSupported != false && !app.local.isAway($0) }
+    }
+
     private var state: some View {
         Section {
             LabeledContent("State") {
@@ -60,7 +64,11 @@ struct ServerView: View {
                     Text(server.state.title)
                 }
             }
-            if case .failed(let reason) = server.state { Text(verbatim: reason).foregroundStyle(.red).textSelection(.enabled) }
+            if let draft = server.missingDraft {
+                DraftOffer(repository: draft, port: port)
+            } else if case .failed(let reason) = server.state {
+                Text(verbatim: reason).foregroundStyle(.red).textSelection(.enabled)
+            }
             if server.isRunning {
                 LabeledContent("Model", value: server.model ?? "")
                 LabeledContent("Address") {
@@ -74,12 +82,16 @@ struct ServerView: View {
             HStack {
                 if server.isRunning {
                     Button("Stop", systemImage: "stop.fill") { Task { await server.stop() } }.disabled(server.state == .stopping)
-                } else if app.library.installed.isEmpty {
+                } else if app.library.installed.isEmpty, startable.isEmpty {
                     Text("Download a model to start the server.").foregroundStyle(.secondary)
                 } else {
                     Menu("Start a Model") {
                         ForEach(app.library.installed.filter(\.isComplete)) { model in
                             Button { app.start(model.id, port: port) } label: { Text(verbatim: model.id) }
+                        }
+                        if !startable.isEmpty { Divider() }
+                        ForEach(startable) { model in
+                            Button { app.start(model, port: port) } label: { Text(verbatim: "\(model.name) (\(model.place.title))") }
                         }
                     }
                     .fixedSize()
@@ -129,5 +141,25 @@ struct ServerView: View {
         do {
             if let script = try app.script(for: agent, in: folder) { problem = NSWorkspace.shared.open(script) ? nil : String(localized: "No app opens terminal scripts on this Mac.") }
         } catch { problem = AppModel.words(error) }
+    }
+}
+
+/// Splash never starts a model without the small one that speeds it up.
+private struct DraftOffer: View {
+    @Environment(AppModel.self) private var app
+    let repository: String
+    let port: Int
+
+    var body: some View {
+        if let download = app.library.current, download.id == repository {
+            DownloadProgress(download: download)
+        } else {
+            LabeledContent("This model needs its speed-up model, which is downloaded once.") {
+                Button("Download and Start", systemImage: "arrow.down.circle") { app.downloadDraft(repository, port: port) }.disabled(app.library.waiting.contains(repository))
+            }
+            if let failure = app.library.failures[repository] {
+                Label(AppModel.words(failure), systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
+            }
+        }
     }
 }

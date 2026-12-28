@@ -1,6 +1,39 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ are copied and checked. Then Splash deletes the original from the Hugging Face cache, for good." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ sont copiés et vérifiés. Splash supprime ensuite l'original du cache Hugging Face, définitivement."
+          }
+        }
+      }
+    },
+    "%@ are copied and checked. Then the original goes to the Trash, and %@ no longer finds it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ sont copiés et vérifiés. L'original va ensuite à la corbeille, et %2$@ ne le trouve plus."
+          }
+        }
+      }
+    },
+    "%@ changed during the copy. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a changé pendant la copie. Réessaie."
+          }
+        }
+      }
+    },
     "%@ of %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -74,6 +107,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activité"
+          }
+        }
+      }
+    },
+    "Add a Folder of Models…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un dossier de modèles…"
           }
         }
       }
@@ -210,6 +254,17 @@
         }
       }
     },
+    "Comes from" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vient de"
+          }
+        }
+      }
+    },
     "Connected as %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -261,6 +316,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copier la commande"
+          }
+        }
+      }
+    },
+    "Copy or move" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier ou déplacer"
+          }
+        }
+      }
+    },
+    "Copy to This Folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier dans ce dossier"
+          }
+        }
+      }
+    },
+    "Copying…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copie…"
           }
         }
       }
@@ -338,6 +426,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Télécharge un modèle pour démarrer le serveur."
+          }
+        }
+      }
+    },
+    "Download and Start" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharger et démarrer"
+          }
+        }
+      }
+    },
+    "Every file is checked before the original is touched. On the same disk, a copy takes no extra space." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque fichier est vérifié avant de toucher à l'original. Sur le même disque, une copie ne prend pas de place en plus."
           }
         }
       }
@@ -529,6 +639,50 @@
         }
       }
     },
+    "Move" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacer"
+          }
+        }
+      }
+    },
+    "Move %@?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacer %@ ?"
+          }
+        }
+      }
+    },
+    "Move to This Folder…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacer dans ce dossier…"
+          }
+        }
+      }
+    },
+    "Moving…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Déplacement…"
+          }
+        }
+      }
+    },
     "Needs about %@ of the %@ a model may use." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -573,6 +727,17 @@
         }
       }
     },
+    "No model found here." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun modèle trouvé ici."
+          }
+        }
+      }
+    },
     "Not enough free disk space for this model." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -580,6 +745,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pas assez d’espace disque libre pour ce modèle."
+          }
+        }
+      }
+    },
+    "Not enough free space: %@ needed, %@ free." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas assez de place : il faut %1$@, il reste %2$@."
           }
         }
       }
@@ -690,6 +866,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Port"
+          }
+        }
+      }
+    },
+    "Probably the same model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans doute le même modèle"
           }
         }
       }
@@ -859,6 +1046,17 @@
         }
       }
     },
+    "Several Ollama models can share one file, so only Ollama deletes them: after the copy, use “ollama rm”." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plusieurs modèles d'Ollama peuvent partager un fichier : seul Ollama les supprime. Après la copie, utilise « ollama rm »."
+          }
+        }
+      }
+    },
     "Show Log" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -881,6 +1079,17 @@
         }
       }
     },
+    "Show in Finder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher dans le Finder"
+          }
+        }
+      }
+    },
     "Size" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -888,6 +1097,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Taille"
+          }
+        }
+      }
+    },
+    "Some files of this model are missing or cannot be read." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des fichiers de ce modèle manquent ou sont illisibles."
           }
         }
       }
@@ -1013,6 +1233,28 @@
         }
       }
     },
+    "Stop Showing This Folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus afficher ce dossier"
+          }
+        }
+      }
+    },
+    "Stop showing this folder. Its files stay." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ne plus afficher ce dossier. Ses fichiers restent."
+          }
+        }
+      }
+    },
     "Stop the running model first." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1079,6 +1321,28 @@
         }
       }
     },
+    "The copy of %@ is not the same as the original, which was not touched. Try again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La copie de %@ diffère de l'original, qui n'a pas été touché. Réessaie."
+          }
+        }
+      }
+    },
+    "The disk “%@” is not connected." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le disque « %@ » n'est pas branché."
+          }
+        }
+      }
+    },
     "The keychain refused the token." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1086,6 +1350,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le trousseau a refusé le token."
+          }
+        }
+      }
+    },
+    "The model runs from where it is. Its first start takes longer: Splash reads all of it once." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle est utilisé là où il est. Son premier démarrage est plus long : Splash le lit une fois en entier."
           }
         }
       }
@@ -1112,6 +1387,17 @@
         }
       }
     },
+    "This folder is missing." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce dossier est introuvable."
+          }
+        }
+      }
+    },
     "This model asks you to accept its terms first." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1130,6 +1416,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce modèle demande d’accepter ses conditions sur Hugging Face."
+          }
+        }
+      }
+    },
+    "This model is already in that folder." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce modèle est déjà dans ce dossier."
+          }
+        }
+      }
+    },
+    "This model needs its speed-up model, which is downloaded once." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce modèle a besoin de son modèle d'accélération, à télécharger une seule fois."
           }
         }
       }
@@ -1251,6 +1559,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vitesse d’écriture"
+          }
+        }
+      }
+    },
+    "Your models folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton dossier de modèles"
+          }
+        }
+      }
+    },
+    "Your models folder already has another file named %@. Nothing was replaced." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ton dossier de modèles contient déjà un autre fichier nommé %@. Rien n'a été remplacé."
           }
         }
       }
