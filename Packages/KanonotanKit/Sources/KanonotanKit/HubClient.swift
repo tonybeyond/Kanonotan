@@ -48,6 +48,11 @@ public struct HubClient: Sendable {
         return nil
     }
 
+    /// Whether a GGUF says that its weights are rotated, as the Bonsai ones are. It does before its vocabulary, so its start is enough.
+    public func isRotated(_ file: HubFile, of id: String) async throws -> Bool {
+        try await get("/" + checked(id) + "/resolve/main/" + file.path, first: 1 << 18).range(of: Data(EngineSupport.rotatedTableKey.utf8)) != nil
+    }
+
     /// Throws `gated` or `unauthorized` where the token may not download the model.
     public func checkAccess(_ id: String) async throws {
         _ = try await get("/api/models/" + checked(id) + "/auth-check")
@@ -74,7 +79,7 @@ public struct HubClient: Sendable {
         return id
     }
 
-    private func get(_ path: String, _ query: [(String, String)] = []) async throws -> Data {
+    private func get(_ path: String, _ query: [(String, String)] = [], first bytes: Int? = nil) async throws -> Data {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = Self.host
@@ -83,6 +88,7 @@ public struct HubClient: Sendable {
         guard let url = parts.url else { throw HubError.invalidID }
         var request = URLRequest(url: url, timeoutInterval: 30)
         if let token, !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        if let bytes { request.setValue("bytes=0-\(bytes - 1)", forHTTPHeaderField: "Range") }
         let (data, response) = try await load(request)
         switch response.statusCode {
         case 200..<300: return data
@@ -96,6 +102,13 @@ public struct HubClient: Sendable {
     }
 
     public static let network: Load = { request in
+        if request.value(forHTTPHeaderField: "Range") != nil {
+            // Stopped at once if the server sends the whole model instead of its start.
+            let (bytes, response) = try await session.bytes(for: request, delegate: Redirects())
+            guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            guard response.statusCode != 200 else { bytes.task.cancel(); throw URLError(.dataLengthExceedsMaximum) }
+            return (try await bytes.reduce(into: Data()) { $0.append($1) }, response)
+        }
         let (data, response) = try await session.data(for: request, delegate: Redirects())
         guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         return (data, response)

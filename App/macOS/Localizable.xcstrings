@@ -1728,6 +1728,39 @@
         }
       }
     },
+    "Splash does not read the format of this model." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash ne lit pas le format de ce modèle."
+          }
+        }
+      }
+    },
+    "Splash does not read the format of this variant. Choose another one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash ne lit pas le format de cette variante. Choisis-en une autre."
+          }
+        }
+      }
+    },
+    "Splash does not read this format." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash ne lit pas ce format."
+          }
+        }
+      }
+    },
     "Splash does not use this part, which only makes the file larger. It speeds up writing with a small model of its own." : {
       "extractionState" : "manual",
       "localizations" : {

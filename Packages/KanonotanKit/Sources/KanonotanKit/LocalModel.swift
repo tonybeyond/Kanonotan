@@ -62,6 +62,8 @@ public struct LocalModel: Codable, Hashable, Sendable, Identifiable {
     public let shape: ModelShape?
     /// Every file is there.
     public let isComplete: Bool
+    /// Whether Splash reads the format of its weights. Nil when the files do not tell.
+    public var isReadable: Bool?
 
     public var id: String { (folder ?? files.first)?.path ?? name }
     public var isMLX: Bool { folder != nil }
@@ -69,7 +71,7 @@ public struct LocalModel: Codable, Hashable, Sendable, Identifiable {
     public var variant: String? { name.contains(":") ? String(name.drop { $0 != ":" }.dropFirst()) : nil }
 
     /// Nil when the files do not state the architecture.
-    public var isSupported: Bool? { architecture.map { EngineSupport.loads(architecture: $0, shape: shape) } }
+    public var isSupported: Bool? { isReadable == false ? false : architecture.map { EngineSupport.loads(architecture: $0, shape: shape) } }
 }
 
 /// Reads folders of models, and changes nothing in them.
@@ -151,7 +153,8 @@ public actor LocalFinder {
             let parts = own.first.flatMap { try? /-\d{5}-of-(\d{5})\.gguf$/.ignoresCase().firstMatch(in: $0.0.lastPathComponent) }.flatMap { Int($0.1) } ?? 1
             return LocalModel(place: place, name: name + (variant.selector.map { ":" + Self.word($0, limit: 64) } ?? ""), files: own.map(\.0), folder: nil,
                               projector: projector, size: variant.size, architecture: header?.architecture, shape: header?.shape,
-                              isComplete: header != nil && own.count == parts)
+                              isComplete: header != nil && own.count == parts,
+                              isReadable: EngineSupport.reads(variant: variant.name) ? header?.isReadable : false)
         }
     }
 
@@ -187,7 +190,7 @@ public actor LocalFinder {
             let owner = path[1] == "library" ? "ollama" : path[1]
             found.append(LocalModel(place: place, name: Self.word(owner, limit: 96) + "/" + Self.word(path[2], limit: 96) + ":" + Self.word(path[3], limit: 64),
                                     files: [weights], folder: nil, projector: blob("projector").flatMap { Self.stamp($0) == nil ? nil : $0 },
-                                    size: stamp?.size ?? 0, architecture: header?.architecture, shape: header?.shape, isComplete: header != nil))
+                                    size: stamp?.size ?? 0, architecture: header?.architecture, shape: header?.shape, isComplete: header != nil, isReadable: header?.isReadable))
         }
         return found
     }

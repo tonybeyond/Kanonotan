@@ -186,4 +186,23 @@ private let gib: Int64 = 1 << 30
         #expect(EngineSupport.loads(model, shape: shape(5120)) == true && EngineSupport.loads(model, shape: shape(2560)) == false)
         #expect(EngineSupport.loads(model, shape: shape(nil)) == true && EngineSupport.loads(model) == true)
     }
+
+    @Test func knowsTheFormatsSplashReads() {
+        for name in ["PQ2_0", "PQ2_0-mtp", "Q2_0", "UD-Q4_K_XL", "UD-IQ1_M", "Q4_0", "IQ4_NL", "MXFP4_MOE", "BF16", "tuned-model"] { #expect(EngineSupport.reads(variant: name)) }
+        for name in ["PTQ1_0", "PTQ1_0-mtp", "TQ1_0", "Qwen3.6-27B-TQ3_4S", "Q4_0_4_4", "IQ4_NL_4_4", "F32"] { #expect(!EngineSupport.reads(variant: name)) }
+        // The name is the same, the weights are not.
+        #expect(!EngineSupport.reads(variant: "Q2_0", isRotated: true) && !EngineSupport.reads(variant: "Q2_0-mtp", isRotated: true))
+        #expect(EngineSupport.reads(variant: "PQ2_0-mtp", isRotated: true))
+        #expect(EngineSupport.mayBeRotated(variant: "Q2_0-mtp") && !EngineSupport.mayBeRotated(variant: "PQ2_0") && !EngineSupport.mayBeRotated(variant: "UD-Q2_K_XL"))
+    }
+
+    @Test func readsOnlyTheStartOfAFile() async throws {
+        let file = HubFile(path: "sub/a b-Q2_0.gguf", size: 7_000_000_000)
+        let rotated = client(status: 206, body: "GGUF…prism.hadamard.inverse_weight_names…", seen: { request in
+            #expect(request.value(forHTTPHeaderField: "Range") == "bytes=0-262143")
+            #expect(request.url?.path() == "/a/b/resolve/main/sub/a%20b-Q2_0.gguf")
+        })
+        #expect(try await rotated.isRotated(file, of: "a/b"))
+        #expect(try await client(status: 206, body: "GGUF").isRotated(file, of: "a/b") == false)
+    }
 }

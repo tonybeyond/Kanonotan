@@ -21,4 +21,25 @@ public enum EngineSupport {
         guard let widths = widths[architecture.replacing(/_text$/, with: "")] else { return false }
         return shape?.width.map(widths.contains) ?? true
     }
+
+    // MARK: Formats
+
+    /// The GGUF tensor types the engine of Splash 1.9 knows, asked with `splash model-check`; it refuses a file with any other.
+    static let tensorTypes: Set<UInt32> = [0, 1, 2, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 39, 40, 42, 142]
+    /// PQ2_0, the only type it takes for the token table of a model with rotated weights, as the Bonsai ones are.
+    static let rotatedTableType: UInt32 = 142
+    /// The metadata of such a model.
+    static let rotatedTableKey = "prism.hadamard.inverse_weight_names"
+
+    /// Whether Splash reads the format a variant is named after. `isRotated` is what `HubClient.isRotated` tells.
+    public static func reads(variant name: String, isRotated: Bool = false) -> Bool {
+        let words = name.uppercased().split { $0 == "-" || $0 == "." }
+        if isRotated, !words.contains("PQ2_0") { return false }
+        return !words.contains { $0.wholeMatch(of: /F32|P?TQ\d.*|I?Q4_(?:0|NL)_\d+_\d+/) != nil }
+    }
+
+    /// Whether the name leaves a doubt that the start of the file settles: rotated or not, Q2_0 is called the same.
+    public static func mayBeRotated(variant name: String) -> Bool {
+        name.uppercased().split { $0 == "-" || $0 == "." }.contains("Q2_0")
+    }
 }

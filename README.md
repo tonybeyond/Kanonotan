@@ -7,7 +7,7 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 **Status: early development.** What works today:
 
 - **Search Hugging Face** for GGUF and MLX models, with those Splash does not load marked as such.
-- **Will it run on this Mac?** Each variant is rated from its size, the context you choose and the memory Metal gives a program, before you download anything.
+- **Will it run on this Mac?** Each variant is rated from its size, the context you choose and the memory Metal gives a program, before you download anything. Variants in a format Splash does not read are marked too.
 - **Fast enough for your agents?** Claude Code sends about 26,500 tokens before your first question. The app estimates how long a model takes to read them, then replaces the estimate with the speed measured on your Mac.
 - **Settings kept for each model**: context, memory, sampling, thinking, Neural Engine and more.
 - **Reasoning effort that fits the model**: only the levels it knows, with its usual one. You can also impose yours on the agents.

@@ -10,6 +10,8 @@ struct ModelDetail: View {
         let title: String
         let size: Int64
         var hasMTP = false
+        /// Splash knows its format.
+        var isReadable = true
     }
 
     @Environment(AppModel.self) private var app
@@ -33,14 +35,16 @@ struct ModelDetail: View {
             if EngineSupport.loads(model, shape: shape) == false {
                 Label("Splash does not load this model: its architecture or its size.", systemImage: "xmark.octagon")
             }
-            if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title) }
+            if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title, isReadable: selected.isReadable) }
             Section("Will it run on this Mac?") {
                 if loading { ProgressView().controlSize(.small) }
                 ForEach(choices) { choice in
                     ChoiceRow(choice: choice, fit: app.fit(choice.id, size: choice.size, shape: shape), chosen: chosen == choice.id) { chosen = choice.id }
                 }
                 if !loading, choices.isEmpty, problem == nil { Text("No model files found.").foregroundStyle(.secondary) }
-                if let selected, EngineSupport.loads(model, shape: shape) != false { WaitRow(wait: app.wait(selected.id, shape: shape)) }
+                if let selected, !selected.isReadable {
+                    Text("Splash does not read the format of this variant. Choose another one.").font(.callout).foregroundStyle(.secondary)
+                } else if let selected, EngineSupport.loads(model, shape: shape) != false { WaitRow(wait: app.wait(selected.id, shape: shape)) }
             }
             if let selected {
                 ModelSettings(id: selected.id, maximumContext: shape?.maximumContext ?? model.contextLength, architecture: model.architecture)
@@ -74,14 +78,24 @@ struct ModelDetail: View {
         }
         do {
             let files = try await app.hub.files(model.id)
+            let variants = model.format == .gguf ? HubDecoding.variants(files) : []
+            // Of the few whose name leaves a doubt; without an answer, the name alone counts.
+            var rotated: Set<String> = []
+            for variant in variants where EngineSupport.mayBeRotated(variant: variant.name) {
+                if let file = variant.files.first, (try? await app.hub.isRotated(file, of: model.id)) == true { rotated.insert(variant.name) }
+            }
+            guard !Task.isCancelled else { return }
             choices = model.format == .gguf
-                ? HubDecoding.variants(files).map { Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size, hasMTP: $0.hasMTP) }
+                ? variants.map {
+                    Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size, hasMTP: $0.hasMTP,
+                           isReadable: EngineSupport.reads(variant: $0.name, isRotated: rotated.contains($0.name)))
+                }
                 : [Choice(id: model.id, title: "MLX", size: HubDecoding.weightBytes(files))].filter { $0.size > 0 }
             let found = try? await app.hub.shape(of: model)
             guard !Task.isCancelled else { return }
             shape = found
             // The largest that is comfortable: more bits, better answers.
-            if chosen == nil { chosen = (choices.last { !$0.hasMTP && app.fit($0.id, size: $0.size, shape: shape).verdict == .comfortable } ?? choices.first)?.id }
+            if chosen == nil { chosen = (choices.last { $0.isReadable && !$0.hasMTP && app.fit($0.id, size: $0.size, shape: shape).verdict == .comfortable } ?? choices.first(where: \.isReadable) ?? choices.first)?.id }
         } catch HubError.gated, HubError.unauthorized {
             needsTerms = true
         } catch {
@@ -140,6 +154,7 @@ struct ModelActions: View {
     let id: String
     let size: Int64
     var title: String?
+    var isReadable = true
     @State private var deleting = false
 
     private var installed: InstalledModel? { app.library.installed.first { $0.id == id } }
@@ -178,7 +193,7 @@ struct ModelActions: View {
                 }
             } else {
                 Button("Download \(size.formatted(.byteCount(style: .file)))", systemImage: "arrow.down.circle") { app.download(id) }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.borderedProminent).disabled(!isReadable)
             }
             if let failure = app.library.failures[id], app.library.current?.id != id {
                 Label(AppModel.words(failure), systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
@@ -272,12 +287,22 @@ private struct ChoiceRow: View {
                 if app.library.installed.contains(where: { $0.id == choice.id }) { Text("On this Mac").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Text(choice.size.formatted(.byteCount(style: .file))).foregroundStyle(.secondary)
-                VerdictLabel(fit: fit).frame(width: 130, alignment: .leading)
+                Group {
+                    if choice.isReadable { VerdictLabel(fit: fit) } else { UnreadableLabel() }
+                }
+                .frame(width: 130, alignment: .leading)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+}
+
+/// In place of the verdict: memory does not matter then.
+struct UnreadableLabel: View {
+    var body: some View {
+        Label("Not supported", systemImage: "nosign").foregroundStyle(.secondary).help("Splash does not read this format.")
     }
 }
 

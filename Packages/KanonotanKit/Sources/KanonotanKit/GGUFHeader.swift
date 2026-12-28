@@ -10,6 +10,8 @@ public struct GGUFHeader: Hashable, Sendable {
     public let headDimension: Int?
     public let contextLength: Int?
     public let mtpLayers: Int
+    /// Whether Splash knows the types of its tensors. Nil when their table cannot be read.
+    public let isReadable: Bool?
     let feedForward: Int?
     let experts: Int?
     let expertsUsed: Int?
@@ -40,7 +42,6 @@ public struct GGUFHeader: Hashable, Sendable {
             throw Failure.unsupportedVersion(version)
         }
 
-        // Tensor count is ignored, but still validated against the file size.
         let tensorCount = try reader.readUInt64()
         guard tensorCount <= fileSize else { throw Failure.invalid }
 
@@ -91,6 +92,26 @@ public struct GGUFHeader: Hashable, Sendable {
         self.expertsUsed = positive(state.scalars["\(architecture).expert_used_count"])
         self.expertWidth = positive(state.scalars["\(architecture).expert_feed_forward_length"])
         self.sharedWidth = positive(state.scalars["\(architecture).expert_shared_feed_forward_length"])
+        self.isReadable = try? Self.readsTensors(reader, count: tensorCount, isRotated: state.seenKeys.contains(EngineSupport.rotatedTableKey))
+    }
+}
+
+extension GGUFHeader {
+    /// The table of the tensors follows the metadata: a name, the dimensions, the type and the offset of each.
+    private static func readsTensors(_ reader: BufferedReader, count: UInt64, isRotated: Bool) throws -> Bool {
+        for _ in 0..<count {
+            let length = try reader.readUInt64()
+            guard length <= 65535 else { throw Failure.invalid }
+            let name = try reader.readBytes(count: Int(length))
+            let dimensions = try reader.readUInt32()
+            guard dimensions <= 4 else { throw Failure.invalid }
+            try reader.skip(UInt64(dimensions) * 8)
+            let type = try reader.readUInt32()
+            try reader.skip(8)
+            if !EngineSupport.tensorTypes.contains(type) { return false }
+            if isRotated, type != EngineSupport.rotatedTableType, name.elementsEqual("token_embd.weight".utf8) { return false }
+        }
+        return true
     }
 }
 

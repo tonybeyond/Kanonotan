@@ -78,10 +78,16 @@ struct LocalDetail: View {
             } else if !model.isComplete {
                 Label("Some files of this model are missing or cannot be read.", systemImage: "exclamationmark.triangle")
             }
-            if model.isSupported == false { Label("Splash does not load this model: its architecture or its size.", systemImage: "xmark.octagon") }
+            if model.isReadable == false {
+                Label("Splash does not read the format of this model.", systemImage: "xmark.octagon")
+            } else if model.isSupported == false {
+                Label("Splash does not load this model: its architecture or its size.", systemImage: "xmark.octagon")
+            }
             Section {
                 LabeledContent("Size", value: model.size.formatted(.byteCount(style: .file)))
-                LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.name, size: model.size, shape: model.shape)) }
+                LabeledContent("On this Mac") {
+                    if model.isReadable == false { UnreadableLabel() } else { VerdictLabel(fit: app.fit(model.name, size: model.size, shape: model.shape)) }
+                }
                 if model.isSupported != false { WaitRow(wait: app.wait(model.name, shape: model.shape)) }
                 ToolRow(score: app.facts[model.name]?.tools)
                 LabeledContent("Comes from") {

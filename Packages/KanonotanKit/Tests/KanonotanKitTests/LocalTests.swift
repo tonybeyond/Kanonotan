@@ -5,6 +5,7 @@ import Testing
 /// Writes GGUF headers, byte by byte.
 private struct GGUF {
     var pairs: [Data] = []
+    var tensors: [(name: String, type: UInt32)] = []
     static func number<T: FixedWidthInteger>(_ value: T) -> Data { withUnsafeBytes(of: value.littleEndian) { Data($0) } }
     static func string(_ text: String) -> Data { number(UInt64(text.utf8.count)) + Data(text.utf8) }
     mutating func text(_ key: String, _ value: String) { pairs.append(Self.string(key) + Self.number(UInt32(8)) + Self.string(value)) }
@@ -18,10 +19,13 @@ private struct GGUF {
         pairs.append(all)
     }
     func data(version: UInt32 = 3, count: UInt64? = nil) -> Data {
-        Data("GGUF".utf8) + Self.number(version) + Self.number(UInt64(0)) + Self.number(count ?? UInt64(pairs.count)) + pairs.reduce(into: Data()) { $0 += $1 }
+        Data("GGUF".utf8) + Self.number(version) + Self.number(UInt64(tensors.count)) + Self.number(count ?? UInt64(pairs.count)) + pairs.reduce(into: Data()) { $0 += $1 }
+            + tensors.reduce(into: Data()) { $0 += Self.string($1.name) + Self.number(UInt32(2)) + Self.number(UInt64(8)) + Self.number(UInt64(4)) + Self.number($1.type) + Self.number(UInt64(0)) }
     }
-    static func qwen(_ width: UInt32 = 5120, padding: Int = 0) -> Data {
+    static func qwen(_ width: UInt32 = 5120, padding: Int = 0, types: [UInt32] = [], isRotated: Bool = false) -> Data {
         var file = GGUF()
+        file.tensors = types.enumerated().map { ($0 == 0 ? "token_embd.weight" : "blk.\($0).ffn_up.weight", $1) }
+        if isRotated { file.texts("prism.hadamard.inverse_weight_names", ["token_embd.weight"]) }
         file.text("general.architecture", "qwen35")
         file.int("qwen35.block_count", 64); file.int("qwen35.embedding_length", width); file.int("qwen35.attention.head_count", 40)
         file.int("qwen35.attention.head_count_kv", 8); file.int("qwen35.attention.key_length", 128); file.int("qwen35.context_length", 262_144)
@@ -43,6 +47,23 @@ private struct GGUF {
     }
 
     // MARK: Header
+
+    @Test func readsTheTypesOfTheTensors() throws {
+        func readable(_ data: Data) throws -> Bool? { try GGUFHeader(contentsOf: write("t.gguf", data)).isReadable }
+        #expect(try readable(GGUF.qwen(types: [12, 0, 42])) == true)
+        #expect(try readable(GGUF.qwen(types: [12, 0, 143])) == false)
+        #expect(try readable(GGUF.qwen(types: [142, 0], isRotated: true)) == true)
+        #expect(try readable(GGUF.qwen(types: [42, 0], isRotated: true)) == false)
+        // A table cut short: no claim, and the rest still counts.
+        #expect(try readable(GGUF.qwen(types: [12, 12]).dropLast(20)) == nil)
+    }
+
+    @Test func refusesALocalModelOfAnUnknownFormat() async throws {
+        try write("me/Tiny/Tiny-PTQ1_0.gguf", GGUF.qwen(types: [143])); try write("me/Good/Good-Q4_K_M.gguf", GGUF.qwen(types: [12]))
+        let models = await LocalFinder().models(in: ModelPlace(kind: .folder, folder: root))
+        #expect(models.first { $0.repository == "me/Tiny" }?.isSupported == false)
+        #expect(models.first { $0.repository == "me/Good" }?.isSupported == true)
+    }
 
     @Test func readsAHeaderInAnyOrder() throws {
         var file = GGUF()
