@@ -139,6 +139,15 @@ public struct ServeRecord: Hashable, Sendable {
 }
 
 public struct ServerStatus: Hashable, Sendable {
+    /// The Neural Engine's part in reading prompts, all that Splash gives it to do.
+    public enum NeuralEngine: Hashable, Sendable {
+        case off, waiting, helping, stopped
+    }
+
+    /// Nil where the server does not tell.
+    public let neuralEngine: NeuralEngine?
+    /// Why, in Splash's words.
+    public let neuralEngineReason: String?
     public let contextTokens: Int?
     public let memoryBytes: Int64?
     public let tokensPerSecond: Double?
@@ -154,6 +163,15 @@ public struct ServerStatus: Hashable, Sendable {
 
     public init?(_ data: Data) {
         guard let object = jsonDictionary(data) else { return nil }
+
+        let ane = object["ane_ffn"] as? [String: Any]
+        self.neuralEngine = switch ane?["state"] as? String {
+        case "off": .off
+        case "stopped": .stopped
+        case "split": (jsonInt64(ane?["split_commands"]) ?? 0) > 0 ? .helping : .waiting
+        default: nil
+        }
+        self.neuralEngineReason = (ane?["reason"] as? String).flatMap { $0.isEmpty ? nil : $0 }
 
         let capabilities = object["capabilities"] as? [String: Any]
         let contextValue = capabilities.flatMap { jsonInt64($0["max_context_tokens"]) }

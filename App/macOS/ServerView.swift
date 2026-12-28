@@ -117,11 +117,40 @@ struct ServerView: View {
             LabeledContent("Writing speed", value: speed(server.status?.tokensPerSecond))
             LabeledContent("Speed-up model", value: server.status?.keptProposals.map { String(localized: "\($0.formatted(.percent.precision(.fractionLength(0)))) of its words kept") } ?? "–")
                 .help("A small model proposes the next words, and the large one checks them. The more are kept, the faster it writes.")
+            LabeledContent("Neural Engine", value: neuralEngine)
+                .help(server.status?.neuralEngineReason ?? String(localized: "It helps the GPU read long prompts, with dense models only. The GPU does the rest."))
             LabeledContent("Requests", value: server.status.map { String(localized: "\($0.activeRequests) running, \($0.completedRequests) done") } ?? "–")
             if server.status?.isReleased == true {
                 Label("Memory freed after a pause. The next request loads the model again.", systemImage: "moon.zzz").foregroundStyle(.secondary)
             }
+            if let model = server.model { WaitRow(wait: app.wait(model, shape: server.local?.shape ?? app.cached(model)?.shape)) }
+            speedTest
         }
+    }
+
+    private var neuralEngine: String {
+        switch server.status?.neuralEngine {
+        case .helping: String(localized: "Helps to read prompts")
+        case .waiting: String(localized: "Ready for long prompts")
+        case .off: String(localized: "Not used")
+        case .stopped: String(localized: "Stopped, the GPU took over")
+        case nil: "–"
+        }
+    }
+
+    @ViewBuilder private var speedTest: some View {
+        LabeledContent {
+            if server.isTesting {
+                ProgressView().controlSize(.small)
+                Button("Cancel") { server.cancelTest() }
+            } else {
+                Button("Test the Speed") { server.testSpeed() }.disabled(server.state != .ready || server.status?.activeRequests ?? 0 > 0)
+            }
+        } label: {
+            Text("Speed test")
+            Text("Reads about 2,800 tokens and writes 256, in a minute at most on most models.")
+        }
+        if let failure = server.testFailure { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled) }
     }
 
     private var agents: some View {

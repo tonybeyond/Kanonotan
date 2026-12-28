@@ -25,6 +25,10 @@ import Observation
     public let log: URL
     private let records: URL
     private let links: LocalLinks
+    /// Whether the speed test runs, and why the last one failed.
+    public private(set) var isTesting = false
+    public private(set) var testFailure: String?
+    @ObservationIgnored private var test: Task<Void, Never>?
     private var program: Program?
     private var settings = ServeSettings()
     private var facts = ModelFacts()
@@ -57,7 +61,7 @@ import Observation
     private func start(_ model: String, local: LocalModel?, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
         guard program == nil else { return }
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
-        (self.settings, facts) = (settings, ModelFacts())
+        (self.settings, facts, testFailure) = (settings, ModelFacts(), nil)
         do {
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -91,10 +95,56 @@ import Observation
         overdue.cancel()
     }
 
+    /// Has the model read and write enough for its speeds to be learned from the status.
+    public func testSpeed() {
+        guard state == .ready, !isTesting, let model, let url = URL(string: address + "/v1/chat/completions") else { return }
+        (isTesting, testFailure) = (true, nil)
+        test = Task {
+            defer { isTesting = false }
+            do {
+                var request = URLRequest(url: url, timeoutInterval: 900)
+                request.httpMethod = "POST"
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                request.httpBody = try Self.speedTest(model: model)
+                let (data, response) = try await Self.session.data(for: request)
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                    testFailure = Self.message(in: data)
+                    return
+                }
+                if let latest = await fetch("/status").flatMap(ServerStatus.init) {
+                    status = latest
+                    await learn(from: latest)
+                }
+            } catch {
+                // Cancelled, or the server stopped, which its own state tells.
+                if !Task.isCancelled, state == .ready { testFailure = error.localizedDescription }
+            }
+        }
+    }
+
+    public func cancelTest() { test?.cancel() }
+
+    /// About 2,800 tokens to read and 256 to write: a minute at most on a slow model.
+    static func speedTest(model: String) throws -> Data {
+        let text = (0..<150).map { "Item \($0): the value of sensor \($0 * 7 % 113) is \($0 * $0 % 977)." }.joined(separator: " ")
+        return try JSONSerialization.data(withJSONObject: [
+            "model": model, "max_tokens": 256, "ignore_eos": true,
+            // Else a second test would find the first one's prompt in the cache.
+            "cache_salt": UUID().uuidString,
+            "messages": [["role": "user", "content": text + "\nWrite a Swift type that stores these values and computes their mean, median and variance, with tests."]],
+        ] as [String: Any])
+    }
+
+    static func message(in answer: Data) -> String {
+        let error = (try? JSONSerialization.jsonObject(with: answer) as? [String: Any])?["error"]
+        return (error as? [String: Any])?["message"] as? String ?? error as? String ?? String(decoding: answer.prefix(200), as: UTF8.self)
+    }
+
     private func ended(_ pid: Int32) {
         // A failure is recorded under the server's own pid; a refusal before that only in the log.
         state = state == .stopping ? .stopped : .failed(record(of: pid)?.failure ?? Self.lastError(in: log))
         (program, status) = (nil, nil)
+        cancelTest()
     }
 
     private func follow(_ pid: Int32) async {

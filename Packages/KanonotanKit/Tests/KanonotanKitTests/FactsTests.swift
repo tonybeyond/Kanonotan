@@ -54,6 +54,23 @@ import Testing
         #expect(ServerStatus(Data(#"{"metrics":{"drafted_tokens":0,"draft_acceptance_rate":0}}"#.utf8))?.keptProposals == nil)
     }
 
+    @Test func readsTheNeuralEngine() {
+        func read(_ text: String) -> ServerStatus? { ServerStatus(Data(#"{"ane_ffn":\#(text)}"#.utf8)) }
+        #expect(read(#"{"state":"split","split_commands":0,"reason":""}"#)?.neuralEngine == .waiting)
+        #expect(read(#"{"state":"split","split_commands":12}"#)?.neuralEngine == .helping)
+        #expect(read(#"{"state":"off","reason":"mixture of experts"}"#)?.neuralEngineReason == "mixture of experts")
+        #expect(read(#"{"state":"stopped"}"#)?.neuralEngine == .stopped && read(#"{"state":"new"}"#)?.neuralEngine == nil && read("null")?.neuralEngine == nil)
+    }
+
+    @Test @MainActor func preparesTheSpeedTest() throws {
+        let one = try #require(JSONSerialization.jsonObject(with: ServerController.speedTest(model: "a/b")) as? [String: Any])
+        let two = try #require(JSONSerialization.jsonObject(with: ServerController.speedTest(model: "a/b")) as? [String: Any])
+        #expect(one["model"] as? String == "a/b" && one["max_tokens"] as? Int == 256)
+        #expect(one["cache_salt"] as? String != two["cache_salt"] as? String)
+        #expect(ServerController.message(in: Data(#"{"error":{"message":"too long"}}"#.utf8)) == "too long")
+        #expect(ServerController.message(in: Data("oops".utf8)) == "oops")
+    }
+
     @Test func marksMTPVariants() {
         let variants = HubDecoding.variants(["B-27B-PQ2_0.gguf", "B-27B-PQ2_0-mtp.gguf", "B-27B-Q2_0.gguf"].map { HubFile(path: $0, size: 1) })
         #expect(Set(variants.filter(\.hasMTP).map(\.name)) == ["PQ2_0-mtp"] && variants.count == 3)

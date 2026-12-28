@@ -573,6 +573,17 @@
         }
       }
     },
+    "Helps to read prompts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aide à lire les messages"
+          }
+        }
+      }
+    },
     "Hugging Face answered with error %lld." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -635,6 +646,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Installe-le avec Homebrew, puis vérifie à nouveau."
+          }
+        }
+      }
+    },
+    "It helps the GPU read long prompts, with dense models only. The GPU does the rest." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il aide le GPU à lire les longs messages, avec les modèles denses seulement. Le GPU fait le reste."
           }
         }
       }
@@ -815,6 +837,17 @@
         }
       }
     },
+    "Neural Engine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neural Engine"
+          }
+        }
+      }
+    },
     "No app opens terminal scripts on this Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -877,6 +910,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non pris en charge"
+          }
+        }
+      }
+    },
+    "Not used" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non utilisé"
           }
         }
       }
@@ -1046,6 +1090,17 @@
         }
       }
     },
+    "Reads about 2,800 tokens and writes 256, in a minute at most on most models." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lit environ 2 800 tokens et en écrit 256, en une minute au plus avec la plupart des modèles."
+          }
+        }
+      }
+    },
     "Ready" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1053,6 +1108,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Prêt"
+          }
+        }
+      }
+    },
+    "Ready for long prompts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Prêt pour les longs messages"
           }
         }
       }
@@ -1299,6 +1365,17 @@
         }
       }
     },
+    "Speed test" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test de vitesse"
+          }
+        }
+      }
+    },
     "Speed-up model" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1453,6 +1530,17 @@
         }
       }
     },
+    "Stopped, the GPU took over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêté, le GPU a pris le relais"
+          }
+        }
+      }
+    },
     "Stopping" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1471,6 +1559,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Température"
+          }
+        }
+      }
+    },
+    "Test the Speed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tester la vitesse"
           }
         }
       }
