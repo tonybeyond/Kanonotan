@@ -33,6 +33,7 @@ import SwiftUI
     /// The settings kept for each model.
     private(set) var settings: [String: ServeSettings] = [:]
     private(set) var settingsProblem: String?
+    @ObservationIgnored private var saving: Task<Void, Never>?
     /// What each model showed of itself while it ran.
     private(set) var facts: [String: ModelFacts] = [:]
     private static let factsFile = folder.appending(path: "facts.json")
@@ -78,7 +79,11 @@ import SwiftUI
     func cached(_ model: String) -> LocalModel? { local.models.first { $0.place.kind == .splash && $0.name == model } }
 
     func load() async {
-        for model in await store.models() where settings[model] == nil { settings[model] = await store.settings(for: model) }
+        for model in await store.models() {
+            let kept = await store.settings(for: model)
+            // What the user changed meanwhile counts.
+            if settings[model] == nil { settings[model] = kept }
+        }
         await library.refresh()
         await local.refresh()
     }
@@ -93,11 +98,16 @@ import SwiftUI
     func settings(for model: String) -> Binding<ServeSettings> {
         Binding { self.settings[model] ?? ServeSettings() } set: { new in
             self.settings[model] = new
-            Task {
+            // One after the other: the last change is the one that stays.
+            self.saving = Task { [before = self.saving] in
+                await before?.value
                 do { try await self.store.save(new, for: model); self.settingsProblem = nil } catch { self.settingsProblem = Self.words(error) }
             }
         }
     }
+
+    /// For the end of the app.
+    func finishSaving() async { await saving?.value }
 
     func fit(_ model: String, size: Int64, shape: ModelShape?) -> MemoryFit {
         let settings = settings[model] ?? ServeSettings()
@@ -119,9 +129,22 @@ import SwiftUI
         var title: String { switch self { case .installed(let id): id; case .local(let model): "\(model.name) (\(model.place.title))" } }
     }
 
+    /// Whether its files are about to go, moved or deleted.
+    func isLeaving(_ model: Startable) -> Bool {
+        let moved = local.copy.flatMap { $0.isMove ? $0.model : nil }
+        return switch model {
+        case .installed(let id): library.removing.contains(id) || moved?.place.kind == .splash && moved?.name == id
+        case .local(let model): moved?.id == model.id
+        }
+    }
+
+    /// Whether the server is free: a comparison keeps it from one model to the next.
+    var canStart: Bool { !server.isRunning && !comparison.isRunning }
+
     var startable: [Startable] {
-        library.installed.filter(\.isComplete).map { .installed($0.id) }
+        let all = library.installed.filter(\.isComplete).map { .installed($0.id) }
             + local.models.filter { $0.place.kind != .splash && $0.isComplete && $0.isSupported != false && !local.isAway($0) }.map(Startable.local)
+        return all.filter { !isLeaving($0) }
     }
 
     func compare(_ question: String, _ models: [Startable], port: Int) {
@@ -137,7 +160,7 @@ import SwiftUI
     func start(_ model: LocalModel, port: Int) { start(.local(model), port: port) }
 
     private func launch(_ model: Startable, port: Int) {
-        guard let runtime else { return }
+        guard let runtime, !isLeaving(model) else { return }
         func suited(_ name: String, _ architecture: String?) -> ServeSettings { (settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
         switch model {
         case .installed(let id): server.start(id, port: port, settings: suited(id, cached(id)?.architecture), runtime: runtime)

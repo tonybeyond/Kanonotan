@@ -129,7 +129,7 @@ public struct CacheUse: Hashable, Sendable {
         run(.speed) { [self] model in
             let before = await fetch("/status").flatMap(ServerStatus.init)
             _ = try await answer(to: Self.speedTest(model: model))
-            guard let after = await fetch("/status").flatMap(ServerStatus.init) else { return }
+            guard let after = await fetch("/status").flatMap(ServerStatus.init), !Task.isCancelled else { return }
             status = after
             if countsTools, let before {
                 facts.reading = Self.speed(from: (before.tokensRead, before.readingTokensPerSecond), to: (after.tokensRead, after.readingTokensPerSecond)) ?? facts.reading
@@ -257,17 +257,21 @@ public struct CacheUse: Hashable, Sendable {
 
     private func learn(from status: ServerStatus) async {
         guard let model else { return }
-        var new = facts
+        var reasoning: Reasoning?
         // With an effort for every request, Splash no longer tells what the model knows.
-        if new.reasoning == nil, !(settings.effortForAll && settings.reasoningEffort != nil), let data = await fetch("/v1/models") {
-            new.reasoning = Reasoning(models: data)
+        if facts.reasoning == nil, !(settings.effortForAll && settings.reasoningEffort != nil), let data = await fetch("/v1/models") {
+            reasoning = Reasoning(models: data)
             // Then it is the effort of the settings, not the model's.
-            if settings.reasoningEffort != nil { new.reasoning?.usual = nil }
+            if settings.reasoningEffort != nil { reasoning?.usual = nil }
         }
+        guard self.model == model, !Task.isCancelled else { return }
+        // Read only now: a test may have ended during the wait.
+        var new = facts
+        new.reasoning = new.reasoning ?? reasoning
         // Too few tokens tell little of the speed.
         if !countsTools, status.tokensRead >= 2000 { new.reading = status.readingTokensPerSecond }
         if !countsTools, status.tokensWritten >= 200 { new.writing = status.tokensPerSecond }
-        guard new != facts, self.model == model, !Task.isCancelled else { return }
+        guard new != facts else { return }
         facts = new
         learned(model, new)
     }

@@ -148,7 +148,7 @@ public actor LocalFinder {
             let header = header(first.0, first.1)
             // A projector or a draft under another name.
             if header?.architecture == "clip" { return nil }
-            let parts = own.first.flatMap { try? /-\d{5}-of-(\d{5})\.gguf$/.firstMatch(in: $0.0.lastPathComponent) }.flatMap { Int($0.1) } ?? 1
+            let parts = own.first.flatMap { try? /-\d{5}-of-(\d{5})\.gguf$/.ignoresCase().firstMatch(in: $0.0.lastPathComponent) }.flatMap { Int($0.1) } ?? 1
             return LocalModel(place: place, name: name + (variant.selector.map { ":" + Self.word($0, limit: 64) } ?? ""), files: own.map(\.0), folder: nil,
                               projector: projector, size: variant.size, architecture: header?.architecture, shape: header?.shape,
                               isComplete: header != nil && own.count == parts)

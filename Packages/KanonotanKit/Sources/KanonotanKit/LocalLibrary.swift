@@ -116,13 +116,15 @@ import Observation
             if trashes { try plan.removeOriginals(trash) }
         }
         copying = Task {
+            var isDone = false
             await withTaskCancellationHandler {
                 for await done in steps { copy?.done = done }
-                do { try await work.value } catch is CancellationError {} catch { failures[model.id] = error }
+                do { try await work.value; isDone = true } catch is CancellationError {} catch { failures[model.id] = error }
             } onCancel: { work.cancel() }
-            let isDone = failures[model.id] == nil && !work.isCancelled
             await refresh()
             copy = nil
+            // Once the original is in the Trash, a cancellation comes too late; before Splash deletes it, it does not.
+            if !trashes, Task.isCancelled { isDone = false }
             let targets = Set(plan.files.map { $0.target.resolvingSymlinksInPath().path })
             if isDone, let new = models.first(where: { $0.files.first.map { targets.contains($0.resolvingSymlinksInPath().path) } ?? false }) { finished(new) }
         }

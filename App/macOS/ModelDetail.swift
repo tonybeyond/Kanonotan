@@ -21,6 +21,8 @@ struct ModelDetail: View {
     @State private var problem: String?
     @State private var needsTerms = false
     @State private var loading = true
+    /// Another try cancels the one under way.
+    @State private var tries = 0
 
     private var selected: Choice? { choices.first { $0.id == chosen } }
 
@@ -48,7 +50,7 @@ struct ModelDetail: View {
         .navigationTitle(model.name)
         .navigationSubtitle(model.owner)
         .toolbar { HubButton(id: model.id) }
-        .task(id: app.hasToken) { await load() }
+        .task(id: [app.hasToken ? 1 : 0, tries]) { await load() }
     }
 
     private var terms: some View {
@@ -58,23 +60,26 @@ struct ModelDetail: View {
             HStack {
                 if let page = HubClient.page(model.id) { Button("Open Its Page") { openURL(page) } }
                 if !app.hasToken { SettingsLink { Text("Add a Token…") } }
-                Button("Check Again") { Task { await load() } }
+                Button("Check Again") { tries += 1 }
             }
         }
     }
 
     private func load() async {
         (loading, problem, needsTerms) = (true, nil, false)
-        defer { loading = false }
+        defer { if !Task.isCancelled { loading = false } }
         if model.gate != .open {
-            do { try await app.hub.checkAccess(model.id) } catch HubError.gated, HubError.unauthorized { needsTerms = true } catch { problem = AppModel.words(error) }
+            do { try await app.hub.checkAccess(model.id) } catch HubError.gated, HubError.unauthorized { needsTerms = true } catch { if !Task.isCancelled { problem = AppModel.words(error) } }
+            guard !Task.isCancelled else { return }
         }
         do {
             let files = try await app.hub.files(model.id)
             choices = model.format == .gguf
                 ? HubDecoding.variants(files).map { Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size, hasMTP: $0.hasMTP) }
                 : [Choice(id: model.id, title: "MLX", size: HubDecoding.weightBytes(files))].filter { $0.size > 0 }
-            shape = try? await app.hub.shape(of: model)
+            let found = try? await app.hub.shape(of: model)
+            guard !Task.isCancelled else { return }
+            shape = found
             // The largest that is comfortable: more bits, better answers.
             if chosen == nil { chosen = (choices.last { !$0.hasMTP && app.fit($0.id, size: $0.size, shape: shape).verdict == .comfortable } ?? choices.first)?.id }
         } catch HubError.gated, HubError.unauthorized {
@@ -162,13 +167,14 @@ struct ModelActions: View {
                     } else if installed.isComplete {
                         Button("Start", systemImage: "play.fill") { app.start(id, port: port) }
                             .buttonStyle(.borderedProminent)
-                            .disabled(app.server.isRunning)
+                            .disabled(!app.canStart || app.isLeaving(.installed(id)))
                         if app.server.isRunning { Text("Stop the running model first.").foregroundStyle(.secondary) }
                     } else {
                         Button("Download Again", systemImage: "arrow.down.circle") { app.download(id) }
                     }
                     Spacer()
-                    Button("Delete…", role: .destructive) { deleting = true }.disabled(served)
+                    Button("Delete…", role: .destructive) { deleting = true }
+                        .disabled(served || app.comparison.isRunning || app.isLeaving(.installed(id)) || app.library.isFetching(id))
                 }
             } else {
                 Button("Download \(size.formatted(.byteCount(style: .file)))", systemImage: "arrow.down.circle") { app.download(id) }

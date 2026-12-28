@@ -38,6 +38,8 @@ struct AccountView: View {
     }
 
     private func connect() {
+        // The Return key comes here too.
+        guard !checking, !token.isEmpty else { return }
         checking = true
         Task {
             defer { checking = false }

@@ -279,6 +279,8 @@ private func decodeString(
     let wanted = isFirst && (key == "general.architecture" || key == "general.name")
 
     if wanted {
+        // A damaged file must not ask for gigabytes of memory.
+        guard length <= 65535 else { throw GGUFHeader.Failure.invalid }
         guard let count = Int(exactly: length) else { throw GGUFHeader.Failure.invalid }
         let bytes = try reader.readBytes(count: count) // also rejects truncation before allocating
         guard let string = String(bytes: bytes, encoding: .utf8) else {

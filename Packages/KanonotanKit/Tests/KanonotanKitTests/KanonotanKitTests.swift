@@ -170,6 +170,8 @@ private let gib: Int64 = 1 << 30
         #expect(selectors("Bonsai-27B-PQ2_0.gguf", "Bonsai-27B-PQ2_0-mtp.gguf", "Bonsai-27B-PTQ1_0.gguf") == ["PQ2_0", "PQ2_0-mtp", "PTQ1_0"])
         #expect(selectors("tuned-model.gguf", "mmproj-BF16.gguf") == [nil])
         #expect(selectors("tuned-Q4_K_M.gguf") == ["Q4_K_M"])
+        // Two models in one folder are never one, even of one quantization.
+        #expect(selectors("One-7B-Q4_K_M.gguf", "Two-8B-Q4_K_M.gguf", "Two-8B-Q8_0.gguf") == ["One-7B-Q4_K_M", "Two-8B-Q4_K_M", "Q8_0"])
     }
 
     @Test func knowsWhatSplashLoads() throws {

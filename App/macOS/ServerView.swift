@@ -94,7 +94,7 @@ struct ServerView: View {
                         }
                     }
                     .fixedSize()
-                    .disabled(app.runtime == nil)
+                    .disabled(app.runtime == nil || !app.canStart)
                 }
                 Spacer()
                 if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }

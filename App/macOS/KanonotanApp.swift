@@ -35,8 +35,8 @@ final class Delegate: NSObject, NSApplicationDelegate {
         model.library.stopAll()
         model.local.cancel()
         model.comparison.cancel()
-        guard model.server.isRunning else { return .terminateNow }
         Task {
+            await model.finishSaving()
             await model.server.stop()
             sender.reply(toApplicationShouldTerminate: true)
         }

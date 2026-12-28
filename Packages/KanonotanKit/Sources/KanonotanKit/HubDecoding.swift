@@ -114,11 +114,13 @@ public enum HubDecoding: Sendable {
         let shared = words.dropFirst().reduce(words.first ?? []) { common, next in
             Array(zip(common, next).prefix { $0 == $1 }.map(\.0))
         }.count
+        // Two models of one quantization in one folder: its name alone would take them for one.
+        let owners = Dictionary(Set(stems.map(\.1)).compactMap { stem in NameParser.quantizationName(in: stem).map { ($0, 1) } }, uniquingKeysWith: +)
         var groups: [String: [HubFile]] = [:], unnamed: Set<String> = []
 
         for (file, stem) in stems {
             var name = stem
-            if let quantization = NameParser.quantizationName(in: stem) {
+            if let quantization = NameParser.quantizationName(in: stem), owners[quantization] == 1 {
                 name = quantization
             } else {
                 let own = stem.split(separator: "-").dropFirst(shared).joined(separator: "-")

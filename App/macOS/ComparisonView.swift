@@ -76,7 +76,10 @@ struct ComparisonView: View {
         if second.map(models.contains) != true { second = models.first { $0 != first } }
     }
 
-    private func run() { app.compare(question.trimmingCharacters(in: .whitespacesAndNewlines), chosen, port: port) }
+    private func run() {
+        guard canRun else { return }
+        app.compare(question.trimmingCharacters(in: .whitespacesAndNewlines), chosen, port: port)
+    }
 }
 
 private struct EntryView: View {

@@ -111,7 +111,7 @@ struct LocalDetail: View {
                         Button("Show Server") { app.selection = .server }
                     } else {
                         Button("Start", systemImage: "play.fill") { app.start(model, port: port) }
-                            .buttonStyle(.borderedProminent).disabled(!usable || app.server.isRunning)
+                            .buttonStyle(.borderedProminent).disabled(!usable || !app.canStart)
                         if app.server.isRunning { Text("Stop the running model first.").foregroundStyle(.secondary) }
                     }
                 }
@@ -154,7 +154,7 @@ struct Migration: View {
             } else if app.local.destination != nil {
                 HStack {
                     Button("Copy to This Folder") { app.copy(model, isMove: false) }
-                    if model.place.kind != .ollama { Button("Move to This Folder…") { confirming = true }.disabled(served) }
+                    if model.place.kind != .ollama { Button("Move to This Folder…") { confirming = true }.disabled(served || app.comparison.isRunning) }
                 }
                 .disabled(away || app.local.copy != nil)
             }

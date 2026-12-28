@@ -124,7 +124,7 @@ struct DownloadProgress: View {
                 } else {
                     Text("\(download.done.formatted(.byteCount(style: .file))) of \(download.total.formatted(.byteCount(style: .file)))").monospacedDigit()
                     // Splash speeds a model up with a small second one.
-                    if !download.id.hasPrefix(download.repository) { Text("Speed-up model") }
+                    if download.id.prefix(while: { $0 != ":" }) != download.repository { Text("Speed-up model") }
                 }
             }
             .font(.caption).foregroundStyle(.secondary)

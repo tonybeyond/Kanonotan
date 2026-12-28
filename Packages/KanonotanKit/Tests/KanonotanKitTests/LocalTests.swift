@@ -75,6 +75,9 @@ private struct GGUF {
         #expect(failure(huge.data()) == .invalid)
         huge.pairs = [GGUF.string("x") + GGUF.number(UInt32(8)) + GGUF.number(UInt64.max)]
         #expect(failure(huge.data()) == .invalid)
+        huge.pairs = []
+        huge.text("general.architecture", String(repeating: "a", count: 70_000))
+        #expect(failure(huge.data()) == .invalid)
         huge.pairs = [GGUF.string("x") + GGUF.number(UInt32(77))]
         #expect(failure(huge.data()) == .invalid)
     }
@@ -188,6 +191,12 @@ private struct GGUF {
         #expect(LocalFinder.word("...", limit: 9) == "model" && LocalFinder.word("Q4_K_M", limit: 64) == "Q4_K_M")
     }
 
+    @Test func keepsModelsOfOneFolderApart() async throws {
+        for name in ["One-27B-Q4_K_M.gguf", "Two-27B-Q4_K_M.gguf", "Three-Q8_0-00001-of-00002.GGUF", "Three-Q8_0-00002-of-00002.GGUF"] { try write("mine/" + name, GGUF.qwen()) }
+        let models = await LocalFinder().models(in: ModelPlace(kind: .folder, folder: root.appending(path: "mine")))
+        #expect(models.map(\.files.count).sorted() == [1, 1, 2] && models.allSatisfy(\.isComplete))
+    }
+
     // MARK: Copy
 
     private func model(_ kind: ModelPlace.Kind = .lmStudio) async throws -> LocalModel {
@@ -275,6 +284,24 @@ private struct GGUF {
         #expect(name == model.name)
         #expect(!FileManager.default.fileExists(atPath: model.id))
         #expect(library.models.map(\.place.kind) == [.folder])
+    }
+
+    @MainActor private final class Holder { var library: LocalLibrary? }
+
+    /// The copy is then the only one left: it must not count as cancelled.
+    @MainActor @Test(.timeLimit(.minutes(1))) func finishesAMoveCancelledTooLate() async throws {
+        _ = try await model()
+        let place = ModelPlace(kind: .lmStudio, folder: root.appending(path: "from")), holder = Holder()
+        let library = LocalLibrary(file: root.appending(path: "memory.json"), usual: { _ in [place] }, ollama: { nil }, trash: { file in
+            DispatchQueue.main.sync { MainActor.assumeIsolated { holder.library?.cancel() } }
+            try FileManager.default.removeItem(at: file)
+        })
+        holder.library = library
+        await library.setDestination(root.appending(path: "to"))
+        var name: String?
+        library.start(try #require(library.models.first), isMove: true) { name = $0.name }
+        try await finish(library)
+        #expect(name != nil && library.failures.isEmpty)
     }
 
     @MainActor @Test func remembersTheModelsOfADiskThatIsAway() async throws {

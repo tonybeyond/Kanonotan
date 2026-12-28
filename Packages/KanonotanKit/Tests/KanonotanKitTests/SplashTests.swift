@@ -183,6 +183,20 @@ import Testing
         #expect(library.failures.isEmpty)
     }
 
+    /// The variants of a repository share files, which a removal would take from under a download.
+    @Test func neverRemovesDuringADownloadOfTheSameRepository() async throws {
+        let library = ModelLibrary(runtime: try runtime(python: #"for last; do :; done; echo "start $last" >> done; sleep 0.4; echo "end $last" >> done"#))
+        library.download("a/b:Q4", textOnly: false, token: nil)
+        try await wait("the download") { library.current != nil }
+        async let removal: Void = library.remove("a/b:Q8")
+        try await wait("the removal") { library.removing.contains("a/b:Q8") }
+        library.download("a/b:Q2", textOnly: false, token: nil)
+        await removal
+        try await wait("the end") { library.current == nil && library.waiting.isEmpty }
+        let done = try String(contentsOf: folder.appending(path: "opt/splash/libexec/done"), encoding: .utf8).split(separator: "\n").map { $0.split(separator: " ")[0] }
+        #expect(done == ["start", "end", "start", "end", "start", "end"] && library.failures.isEmpty)
+    }
+
     /// Splash unlinks the snapshot and leaves the shared file.
     @Test func freesTheSharedFilesSplashLeaves() async throws {
         let cache = try SharedCache(in: folder.appending(path: "hub"))

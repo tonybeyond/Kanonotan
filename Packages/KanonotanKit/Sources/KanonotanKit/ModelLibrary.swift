@@ -28,6 +28,8 @@ import Observation
     private var queue: [Request] = []
     private var program: Program?
     private var cancelled = false
+    private var isWorking = false
+    private var refreshes = 0
     @ObservationIgnored public var runtime: SplashRuntime?
 
     private let cache: HubCache
@@ -40,9 +42,12 @@ import Observation
 
     public func refresh() async {
         guard let runtime, let program = try? Program(runtime.list()) else { return }
+        refreshes += 1
+        let refresh = refreshes
         var text = ""
         for await line in program.lines { text += line + "\n" }
-        if await program.exit.value == 0 { installed = InstalledModel.list(text) }
+        // A list asked for later is already there, or on its way.
+        if await program.exit.value == 0, refresh == refreshes { installed = InstalledModel.list(text) }
     }
 
     public func download(_ id: String, textOnly: Bool, token: String?) {
@@ -73,10 +78,19 @@ import Observation
         program?.stop()
     }
 
+    /// Whether a download is under way in the repository of a model, whose variants share files.
+    public func isFetching(_ id: String) -> Bool {
+        current.map { [Self.repository($0.id), $0.repository].contains(Self.repository(id)) } ?? false
+    }
+
+    private static func repository(_ id: String) -> String { String(id.prefix { $0 != ":" }) }
+
+    /// Waits for a download in the same repository, as downloads wait for a removal there.
     public func remove(_ id: String) async {
         guard let runtime, removing.insert(id).inserted else { return }
         failures[id] = nil
-        let cache = cache, repository = String(id.prefix { $0 != ":" })
+        while isFetching(id) { try? await Task.sleep(for: .milliseconds(200)) }
+        let cache = cache, repository = Self.repository(id)
         let before = cache.used(by: repository)
         do {
             try await run(runtime.remove(id))
@@ -88,8 +102,15 @@ import Observation
 
     private func work() async {
         // Checked before each await, so that two calls never work at once.
-        guard current == nil else { return }
-        while let runtime, !queue.isEmpty {
+        guard !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        while let runtime, let next = queue.first {
+            // It may be cancelled during the wait, so the queue is read again.
+            if removing.contains(where: { Self.repository($0) == Self.repository(next.id) }) {
+                try? await Task.sleep(for: .milliseconds(200))
+                continue
+            }
             let request = queue.removeFirst()
             cancelled = false
             current = Download(id: request.id, repository: request.id)
