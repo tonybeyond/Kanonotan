@@ -1,0 +1,239 @@
+import Foundation
+import Testing
+@testable import KanonotanKit
+
+@Suite struct Output {
+    @Test func readsEvents() {
+        #expect(SplashEvent(line: #" {"event": "download", "repo": "a/b", "done": 12, "total": 9} "#) == .download(repository: "a/b", done: 9, total: 9))
+        #expect(SplashEvent(line: #"{"event":"download","repo":"a/b","done":true,"total":9}"#) == nil)
+        #expect(SplashEvent(line: #"{"event":"download","repo":"a/b","done":0,"total":0}"#) == nil)
+        #expect(SplashEvent(line: #"{"event":"prepared","outcome":"new"}"#) == .prepared)
+        #expect(SplashEvent(line: #"{"event":"removed","bytes":23200000000}"#) == .removed(bytes: 23_200_000_000))
+        #expect(SplashEvent(line: #"{"event":"error","kind":null,"message":"m","needed":1}"#) == .failure(kind: nil, message: "m"))
+        #expect(SplashEvent(line: #"{"event":"error","kind":"auth","message":"m"}"#) == .failure(kind: "auth", message: "m"))
+        #expect(SplashEvent(line: "error: no") == nil && SplashEvent(line: "") == nil && SplashEvent(line: "[1]") == nil)
+    }
+
+    @Test func readsTheList() {
+        let models = InstalledModel.list("""
+        mlx-community/Qwen3.6-35B-A3B-4bit      21.48 GB  38740b847e4c
+        unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M  23.20 GB  a483e9e6cbd5, 0123456789ab  files missing
+        No installed models.
+        """)
+        #expect(models == [
+            InstalledModel(id: "mlx-community/Qwen3.6-35B-A3B-4bit", size: 21_480_000_000, isComplete: true),
+            InstalledModel(id: "unsloth/Qwen3.6-35B-A3B-GGUF:UD-Q4_K_M", size: 23_200_000_000, isComplete: false),
+        ])
+        #expect(models[0].variant == nil && models[1].variant == "UD-Q4_K_M" && models[1].repository == "unsloth/Qwen3.6-35B-A3B-GGUF")
+    }
+
+    @Test func readsTheServeRecord() {
+        let warming = ServeRecord(Data(#"{"pid":17,"phase":"warming","warmup":{"steps_done":3,"steps":12}}"#.utf8))
+        #expect(warming?.phase == .warming && warming?.progress == 0.25 && warming?.failure == nil)
+        let failed = ServeRecord(Data(#"{"pid":17,"phase":"failed","failure":{"kind":"model","message":"no"}}"#.utf8))
+        #expect(failed?.failure == "no" && failed?.pid == 17)
+        let new = ServeRecord(Data(#"{"pid":17,"phase":"dreaming"}"#.utf8))
+        #expect(new != nil && new?.phase == nil)
+        #expect(ServeRecord(Data(#"{"pid":0,"phase":"ready"}"#.utf8)) == nil && ServeRecord(Data("x".utf8)) == nil)
+    }
+
+    @Test func readsTheStatus() {
+        let status = ServerStatus(Data(#"{"maximum_context_tokens":102400,"capabilities":{"max_context_tokens":65536},"memory_actual":{"current_bytes":4294967296},"metrics":{"decode_tokens_per_second":91.5},"active_requests":[{"id":7}],"requests":{"completed":2},"weights":{"released":true}}"#.utf8))
+        #expect(status?.contextTokens == 65_536 && status?.memoryBytes == 4_294_967_296 && status?.tokensPerSecond == 91.5)
+        #expect(status?.activeRequests == 1 && status?.completedRequests == 2 && status?.isReleased == true)
+        let empty = ServerStatus(Data(#"{"maximum_context_tokens":9,"metrics":{"decode_tokens_per_second":0}}"#.utf8))
+        #expect(empty?.contextTokens == 9 && empty?.tokensPerSecond == nil && empty?.isReleased == false)
+        #expect(ServerStatus(Data("[]".utf8)) == nil)
+    }
+}
+
+@Suite struct Agents {
+    @Test func quotesForBothShells() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "kanonotan \(UUID()) l'été $HOME")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // A program that tells where it runs and what it got.
+        let program = folder.appending(path: "it's splash")
+        try Data("#!/bin/sh\npwd -P\necho \"$@\"\n".utf8).write(to: program)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: program.path)
+        let script = try Agent.opencode.writeScript(in: folder.appending(path: "scripts"), program: program, port: 8123, folder: folder)
+        #expect(try FileManager.default.attributesOfItem(atPath: script.path)[.posixPermissions] as? Int == 0o700)
+        let run = Process(), pipe = Pipe()
+        (run.executableURL, run.standardOutput, run.environment) = (script, pipe, ["SHELL": "/bin/sh", "HOME": folder.path])
+        try run.run()
+        let said = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).split(separator: "\n")
+        #expect(said.last == "opencode --port 8123")
+        #expect(said.dropLast().last?.hasSuffix(folder.lastPathComponent) == true)
+    }
+
+    @Test func givesACommandToCopy() {
+        #expect(Agent.claude.command(port: 8000) == "splash claude --port 8000")
+        #expect(Shell.quoted("a/b:Q4_K") == "a/b:Q4_K" && Shell.quoted("it's") == #"'it'\''s'"# && Shell.quoted("") == "''")
+    }
+}
+
+/// Shell scripts in the place of Splash's programs.
+@MainActor @Suite(.timeLimit(.minutes(1))) final class Running {
+    private let folder = FileManager.default.temporaryDirectory.appending(path: "kanonotan-\(UUID())")
+
+    deinit { try? FileManager.default.removeItem(at: folder) }
+
+    private func runtime(python: String = "exit 0", splash: String = "exit 0") throws -> SplashRuntime {
+        let files = FileManager.default
+        for (path, text) in [("opt/splash/libexec/python/bin/python3", python), ("bin/splash", splash), ("opt/splash/libexec/install/models.py", "")] {
+            let file = folder.appending(path: path)
+            try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("#!/bin/sh\n\(text)\n".utf8).write(to: file)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path)
+        }
+        return try #require(SplashRuntime(prefix: folder))
+    }
+
+    private func wait(_ what: Comment, until done: () -> Bool) async throws {
+        for _ in 0..<500 where !done() { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(done(), what)
+    }
+
+    @Test func findsNothingWhereSplashIsMissing() {
+        #expect(SplashRuntime.find(in: [folder.path]) == nil)
+    }
+
+    @Test func keepsTheTokenOutOfTheArgumentsAndTheServer() throws {
+        let runtime = try runtime()
+        let download = runtime.download("a/b:Q4", textOnly: true, token: "hf_x")
+        #expect(download.environment["HF_TOKEN"] == "hf_x" && !download.arguments.joined().contains("hf_x"))
+        #expect(download.arguments.suffix(5) == ["--model", "a/b:Q4", "--language-only", "prepare", "--json-progress"])
+        let serve = runtime.serve("a/b", port: 8001, settings: ServeSettings(), owner: 42)
+        #expect(serve.environment["HF_TOKEN"] == nil && serve.environment["SPLASH_APP_PID"] == "42")
+        #expect(serve.arguments == ["serve", "--model", "a/b", "--port", "8001", "--no-webui", "--offline"])
+    }
+
+    @Test func downloadsOneAfterTheOther() async throws {
+        let library = ModelLibrary(runtime: try runtime(
+            python: #"echo '{"event":"download","repo":"a/b","done":5,"total":10}'; sleep 0.2; echo "$5" >> done; echo '{"event":"prepared","outcome":"x"}'"#,
+            splash: "echo 'a/b  1.00 GB  0123'"))
+        library.download("a/b", textOnly: false, token: nil)
+        library.download("c/d", textOnly: false, token: nil)
+        library.download("c/d", textOnly: false, token: nil)
+        try await wait("progress") { library.current?.fraction == 0.5 }
+        #expect(library.waiting.contains("c/d"))
+        try await wait("the end") { library.current == nil && library.waiting.isEmpty }
+        #expect(library.installed.map(\.id) == ["a/b"] && library.failures.isEmpty)
+        let done = try String(contentsOf: folder.appending(path: "opt/splash/libexec/done"), encoding: .utf8)
+        #expect(done == "a/b\nc/d\n")
+    }
+
+    @Test func tellsWhyADownloadFailed() async throws {
+        let library = ModelLibrary(runtime: try runtime(python: #"echo '{"event":"error","kind":"disk","message":"full"}'; echo 'error: full' >&2; exit 1"#))
+        library.download("a/b", textOnly: false, token: nil)
+        try await wait("the failure") { library.failures["a/b"] != nil && library.current == nil }
+        #expect(library.failures["a/b"] == .init(kind: "disk", message: "full"))
+    }
+
+    @Test func cancelsWithoutAFailure() async throws {
+        let library = ModelLibrary(runtime: try runtime(python: #"echo '{"event":"download","repo":"a/b","done":1,"total":10}'; exec sleep 30"#))
+        library.download("a/b", textOnly: false, token: nil)
+        try await wait("progress") { library.current?.fraction != nil }
+        library.cancel("a/b")
+        try await wait("the end") { library.current == nil }
+        #expect(library.failures.isEmpty)
+    }
+
+    /// Splash unlinks the snapshot and leaves the shared file.
+    @Test func freesTheSharedFilesSplashLeaves() async throws {
+        let cache = try SharedCache(in: folder.appending(path: "hub"))
+        try cache.add("a/b", "one", hash: "11aa")
+        try cache.add("a/b", "two", hash: "22bb")
+        try cache.add("c/d", "deux", hash: "22bb")
+        let library = ModelLibrary(runtime: try runtime(python: "rm -r '\(folder.path)/hub/models--a--b/snapshots/'*; echo '{\"event\":\"removed\",\"bytes\":0}'"), cache: HubCache(folder: cache.folder))
+        await library.remove("a/b:Q4")
+        #expect(library.failures.isEmpty)
+        #expect(!cache.has("blobs/11/11aa") && !cache.has("blobs/11/11aa.refs") && !cache.has("models--a--b"))
+        #expect(cache.has("blobs/22/22bb") && cache.has("models--c--d/snapshots/r/deux"))
+    }
+
+    @Test func keepsEverySharedFileWhenARemovalFails() async throws {
+        let cache = try SharedCache(in: folder.appending(path: "hub"))
+        try cache.add("a/b", "one", hash: "11aa")
+        let library = ModelLibrary(runtime: try runtime(python: "echo no >&2; exit 1"), cache: HubCache(folder: cache.folder))
+        await library.remove("a/b")
+        #expect(library.failures["a/b"]?.message == "no" && cache.has("models--a--b/snapshots/r/one"))
+    }
+
+    @Test func keepsWhatItIsUnsureOf() throws {
+        let cache = try SharedCache(in: folder.appending(path: "hub")), hub = HubCache(folder: cache.folder), files = FileManager.default
+        try cache.add("a/b", "kept", hash: "11aa")
+        try cache.add("a/b", "unregistered", hash: "22bb")
+        try files.removeItem(at: cache.folder.appending(path: "blobs/22/22bb.refs"))
+        try files.removeItem(at: cache.folder.appending(path: "models--a--b/snapshots/r/unregistered"))
+        hub.release(["kept", "unregistered", "missing"], of: "a/b")
+        #expect(cache.has("models--a--b/snapshots/r/kept") && cache.has("blobs/22/22bb"))
+        // Another version of the store.
+        try Data("2".utf8).write(to: cache.folder.appending(path: "blobs/.huggingface-shared-blobs"))
+        try files.removeItem(at: cache.folder.appending(path: "models--a--b/snapshots/r/kept"))
+        hub.release(["kept"], of: "a/b")
+        #expect(cache.has("blobs/11/11aa"))
+    }
+
+    private func server(_ script: String) throws -> (ServerController, SplashRuntime) {
+        let runtime = try runtime(splash: script)
+        return (ServerController(log: folder.appending(path: "logs/server.log"), records: folder), runtime)
+    }
+
+    @Test func followsAServerToItsEnd() async throws {
+        let (server, runtime) = try server(#"""
+        trap 'exit 0' TERM
+        echo "{\"pid\":$$,\"phase\":\"warming\",\"warmup\":{\"steps_done\":1,\"steps\":2}}" > "\#(folder.path)/serve-9.json"
+        sleep 1
+        echo "{\"pid\":$$,\"phase\":\"ready\"}" > "\#(folder.path)/serve-9.json"
+        while :; do sleep 0.1; done
+        """#)
+        server.start("a/b", port: 9, settings: ServeSettings(), runtime: runtime)
+        try await wait("warm-up") { server.state == .starting(0.5) }
+        try await wait("ready") { server.state == .ready }
+        #expect(server.isRunning && server.model == "a/b")
+        await server.stop()
+        try await wait("stopped") { server.state == .stopped && !server.isRunning }
+    }
+
+    @Test func tellsWhyAServerFailed() async throws {
+        let (recorded, runtime) = try server(#"echo "{\"pid\":$$,\"phase\":\"failed\",\"failure\":{\"kind\":\"model\",\"message\":\"too big\"}}" > "\#(folder.path)/serve-9.json"; exit 1"#)
+        recorded.start("a/b", port: 9, settings: ServeSettings(), runtime: runtime)
+        try await wait("the record") { recorded.state == .failed("too big") }
+    }
+
+    /// The record is then another server's.
+    @Test func readsTheLogWhereAnotherServerHoldsThePort() async throws {
+        let (refused, runtime) = try server(#"echo '{"pid":1,"phase":"ready"}' > "\#(folder.path)/serve-9.json"; echo 'error: Splash is already serving' >&2; echo bye; exit 1"#)
+        refused.start("a/b", port: 9, settings: ServeSettings(), runtime: runtime)
+        try await wait("the log") { refused.state == .failed("error: Splash is already serving") }
+    }
+}
+
+/// A cache as Hugging Face's tools of 2026 lay it out.
+private struct SharedCache {
+    let folder: URL
+    private let files = FileManager.default
+
+    init(in folder: URL) throws {
+        self.folder = folder
+        try files.createDirectory(at: folder.appending(path: "blobs"), withIntermediateDirectories: true)
+        try Data("1\n".utf8).write(to: folder.appending(path: "blobs/.huggingface-shared-blobs"))
+    }
+
+    func add(_ repository: String, _ name: String, hash: String) throws {
+        let model = "models--" + repository.replacing("/", with: "--"), shared = "blobs/\(hash.prefix(2))"
+        for path in [shared, model + "/blobs", model + "/snapshots/r"] {
+            try files.createDirectory(at: folder.appending(path: path), withIntermediateDirectories: true)
+        }
+        try Data("x".utf8).write(to: folder.appending(path: "\(shared)/\(hash)"))
+        let register = folder.appending(path: "\(shared)/\(hash).refs")
+        let links = (try? String(contentsOf: register, encoding: .utf8)) ?? ""
+        try Data((links + "\(model)/blobs/\(name)\n").utf8).write(to: register)
+        try files.createSymbolicLink(atPath: folder.appending(path: "\(model)/blobs/\(name)").path, withDestinationPath: "../../\(shared)/\(hash)")
+        try files.createSymbolicLink(atPath: folder.appending(path: "\(model)/snapshots/r/\(name)").path, withDestinationPath: "../../blobs/\(name)")
+    }
+
+    /// Follows links: a link to nothing does not count.
+    func has(_ path: String) -> Bool { files.fileExists(atPath: folder.appending(path: path).path) }
+}

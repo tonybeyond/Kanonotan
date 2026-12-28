@@ -31,7 +31,7 @@ private let gib: Int64 = 1 << 30
     @Test func groupsVariants() {
         let variants = HubDecoding.variants([
             file("Qwen3.6-35B-A3B-UD-Q4_K_M.gguf", 22), file("BF16/Model-BF16-00002-of-00002.gguf", 30),
-            file("BF16/Model-BF16-00001-of-00002.gguf", 40), file("model.q8_0.gguf", 25), file("mmproj-F16.gguf"),
+            file("BF16/Model-BF16-00001-of-00002.gguf", 40), file("model.q8_0.gguf", 25), file("mmproj-F16.gguf"), file("Model-mmproj-BF16.gguf"),
             file("imatrix_unsloth.gguf"), file("MTP/x-Q4_0.gguf"), file("Bonsai-PQ2_0.gguf", 5), file("Custom.gguf", 3), file("README.md"),
             file("m-UD-IQ2_XXS.gguf", 9),
         ])
@@ -53,7 +53,7 @@ private let gib: Int64 = 1 << 30
 
     @Test func readsASingleKeyValueHead() {
         let shape = ModelShape(configuration: Data(#"{"num_hidden_layers":1,"num_key_value_heads":1,"num_attention_heads":4,"hidden_size":64}"#.utf8))
-        #expect(shape == ModelShape(attentionLayers: 1, keyValueHeads: 1, headDimension: 16, maximumContext: nil))
+        #expect(shape == ModelShape(attentionLayers: 1, keyValueHeads: 1, headDimension: 16, maximumContext: nil, width: 64))
         #expect(ModelShape(configuration: Data(#"{"num_hidden_layers":true,"num_attention_heads":4,"hidden_size":64}"#.utf8)) == nil)
         #expect(ModelShape(configuration: Data("[]".utf8)) == nil)
     }
@@ -165,11 +165,23 @@ private let gib: Int64 = 1 << 30
         }
     }
 
+    @Test func namesVariantsAsSplashDoes() {
+        func selectors(_ paths: String...) -> [String?] { HubDecoding.variants(paths.enumerated().map { HubFile(path: $1, size: Int64($0)) }).map(\.selector) }
+        #expect(selectors("Bonsai-27B-PQ2_0.gguf", "Bonsai-27B-PQ2_0-mtp.gguf", "Bonsai-27B-PTQ1_0.gguf") == ["PQ2_0", "PQ2_0-mtp", "PTQ1_0"])
+        #expect(selectors("tuned-model.gguf", "mmproj-BF16.gguf") == [nil])
+        #expect(selectors("tuned-Q4_K_M.gguf") == ["Q4_K_M"])
+    }
+
     @Test func knowsWhatSplashLoads() throws {
         func loads(_ json: String) throws -> Bool? { try EngineSupport.loads(HubDecoding.model(Data(json.utf8))) }
         #expect(try loads(#"{"id":"a/b","tags":["mlx"],"config":{"model_type":"qwen3_5_moe_text"}}"#) == true)
         #expect(try loads(#"{"id":"a/b","tags":["gguf"],"gguf":{"architecture":"llama"}}"#) == false)
         #expect(try loads(#"{"id":"a/b","tags":["gguf"]}"#) == nil)
         #expect(try loads(#"{"id":"a/b","config":{"model_type":"qwen3_5"}}"#) == false)
+        // The same architecture: the 27B loads, a 4B does not.
+        let model = try HubDecoding.model(Data(#"{"id":"a/b","tags":["gguf"],"gguf":{"architecture":"qwen35"}}"#.utf8))
+        func shape(_ width: Int?) -> ModelShape { ModelShape(attentionLayers: 16, keyValueHeads: 8, headDimension: 128, maximumContext: nil, width: width) }
+        #expect(EngineSupport.loads(model, shape: shape(5120)) == true && EngineSupport.loads(model, shape: shape(2560)) == false)
+        #expect(EngineSupport.loads(model, shape: shape(nil)) == true && EngineSupport.loads(model) == true)
     }
 }

@@ -28,8 +28,11 @@ public struct ModelShape: Hashable, Sendable {
     public var keyValueHeads: Int
     public var headDimension: Int
     public var maximumContext: Int?
+    /// The size of its hidden state, by which the sizes of an architecture differ.
+    public var width: Int?
 
-    public init(attentionLayers: Int, keyValueHeads: Int, headDimension: Int, maximumContext: Int?) {
+    public init(attentionLayers: Int, keyValueHeads: Int, headDimension: Int, maximumContext: Int?, width: Int? = nil) {
+        self.width = width
         self.attentionLayers = attentionLayers
         self.keyValueHeads = keyValueHeads
         self.headDimension = headDimension
@@ -99,7 +102,8 @@ public struct ModelShape: Hashable, Sendable {
             attentionLayers: attentionLayers,
             keyValueHeads: keyValueHeads,
             headDimension: headDimension,
-            maximumContext: maximumContext
+            maximumContext: maximumContext,
+            width: integerValue(object["hidden_size"])
         )
     }
 

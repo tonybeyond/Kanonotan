@@ -2,6 +2,7 @@ import AppKit
 import KanonotanKit
 import SwiftUI
 
+/// A model of the Hub, with what it takes to run each of its variants.
 struct ModelDetail: View {
     /// A thing Splash can serve: a GGUF variant, or a whole MLX repository.
     struct Choice: Identifiable, Hashable {
@@ -10,66 +11,42 @@ struct ModelDetail: View {
         let size: Int64
     }
 
-    static let defaultContext = 65_536
-
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     let model: HubModel
     @State private var choices: [Choice] = []
     @State private var chosen: Choice.ID?
     @State private var shape: ModelShape?
-    @State private var settings = ServeSettings()
-    /// The choice `settings` belong to: nothing is saved before they are read.
-    @State private var settingsOwner: Choice.ID?
     @State private var problem: String?
     @State private var needsTerms = false
     @State private var loading = true
+
+    private var selected: Choice? { choices.first { $0.id == chosen } }
 
     var body: some View {
         Form {
             if needsTerms { terms }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
-            if EngineSupport.loads(model) == false {
-                Label("Splash does not load this architecture.", systemImage: "xmark.octagon")
+            if EngineSupport.loads(model, shape: shape) == false {
+                Label("Splash does not load this model: its architecture or its size.", systemImage: "xmark.octagon")
             }
+            if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title) }
             Section("Will it run on this Mac?") {
                 if loading { ProgressView().controlSize(.small) }
                 ForEach(choices) { choice in
-                    ChoiceRow(choice: choice, fit: fit(choice), chosen: chosen == choice.id) { chosen = choice.id }
+                    ChoiceRow(choice: choice, fit: app.fit(choice.id, size: choice.size, shape: shape), chosen: chosen == choice.id) { chosen = choice.id }
                 }
                 if !loading, choices.isEmpty, problem == nil { Text("No model files found.").foregroundStyle(.secondary) }
             }
-            if let choice = choices.first(where: { $0.id == chosen }), settingsOwner == choice.id {
-                SettingsForm(settings: $settings, maximumContext: shape?.maximumContext ?? model.contextLength)
-                Section("Start with Splash") {
-                    let command = (["splash"] + settings.arguments(model: choice.id, port: 8000)).map(Self.quoted).joined(separator: " ")
-                    Text(command).font(.callout.monospaced()).textSelection(.enabled)
-                    Button("Copy Command") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(command, forType: .string)
-                    }
-                }
+            if let selected {
+                ModelSettings(id: selected.id, maximumContext: shape?.maximumContext ?? model.contextLength)
             }
         }
         .formStyle(.grouped)
         .navigationTitle(model.name)
         .navigationSubtitle(model.owner)
-        .toolbar {
-            if let page = HubClient.page(model.id) {
-                Button("Open on Hugging Face", systemImage: "safari") { openURL(page) }
-            }
-        }
+        .toolbar { HubButton(id: model.id) }
         .task(id: app.hasToken) { await load() }
-        .task(id: chosen) {
-            guard let chosen else { return }
-            settings = await app.store.settings(for: chosen)
-            settingsOwner = chosen
-        }
-        .onChange(of: settings) {
-            guard let owner = settingsOwner, owner == chosen else { return }
-            let kept = settings
-            Task { do { try await app.store.save(kept, for: owner) } catch { problem = AppModel.words(error) } }
-        }
     }
 
     private var terms: some View {
@@ -84,13 +61,6 @@ struct ModelDetail: View {
         }
     }
 
-    private func fit(_ choice: Choice) -> MemoryFit {
-        let settings = settingsOwner == choice.id ? settings : ServeSettings()
-        let limit = settings.memoryLimitGB.map { min(app.mac.gpuLimit, Int64(clamping: $0) << 30) } ?? app.mac.gpuLimit
-        return .evaluate(weights: choice.size, shape: shape, context: settings.context ?? Self.defaultContext,
-                         precision: settings.cachePrecision.flatMap(CachePrecision.init) ?? .int8, limit: limit)
-    }
-
     private func load() async {
         (loading, problem, needsTerms) = (true, nil, false)
         defer { loading = false }
@@ -100,25 +70,162 @@ struct ModelDetail: View {
         do {
             let files = try await app.hub.files(model.id)
             choices = model.format == .gguf
-                ? HubDecoding.variants(files).map { Choice(id: model.id + ":" + $0.name, title: $0.name, size: $0.size) }
+                ? HubDecoding.variants(files).map { Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size) }
                 : [Choice(id: model.id, title: "MLX", size: HubDecoding.weightBytes(files))].filter { $0.size > 0 }
             shape = try? await app.hub.shape(of: model)
             // The largest that is comfortable: more bits, better answers.
-            if chosen == nil { chosen = (choices.last { fit($0).verdict == .comfortable } ?? choices.first)?.id }
+            if chosen == nil { chosen = (choices.last { app.fit($0.id, size: $0.size, shape: shape).verdict == .comfortable } ?? choices.first)?.id }
         } catch HubError.gated, HubError.unauthorized {
             needsTerms = true
         } catch {
             if !Task.isCancelled { problem = AppModel.words(error) }
         }
     }
+}
 
-    /// File names decide part of the command, so it is quoted for the shell.
-    static func quoted(_ word: String) -> String {
-        word.wholeMatch(of: /[A-Za-z0-9_.:\/=-]+/) != nil ? word : "'" + word.replacing("'", with: #"'\''"#) + "'"
+/// A model on this Mac. Works without the Hub, which only adds the memory verdict.
+struct InstalledDetail: View {
+    @Environment(AppModel.self) private var app
+    let model: InstalledModel
+    @State private var shape: ModelShape?
+
+    var body: some View {
+        Form {
+            if !model.isComplete { Label("Some files of this model are missing. Download it again.", systemImage: "exclamationmark.triangle") }
+            Section {
+                LabeledContent("Size", value: model.size.formatted(.byteCount(style: .file)))
+                // Always there, so that the buttons below never move under the pointer.
+                LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.id, size: model.size, shape: shape)) }
+            }
+            ModelActions(id: model.id, size: model.size)
+            ModelSettings(id: model.id, maximumContext: shape?.maximumContext)
+        }
+        .formStyle(.grouped)
+        .navigationTitle(model.repository.split(separator: "/").last.map(String.init) ?? model.id)
+        .navigationSubtitle(model.variant ?? "MLX")
+        .toolbar { HubButton(id: model.repository) }
+        .task {
+            guard let found = try? await app.hub.model(model.repository) else { return }
+            shape = try? await app.hub.shape(of: found)
+        }
+    }
+}
+
+private struct HubButton: View {
+    @Environment(\.openURL) private var openURL
+    let id: String
+
+    var body: some View {
+        if let page = HubClient.page(id) { Button("Open on Hugging Face", systemImage: "safari") { openURL(page) } }
+    }
+}
+
+/// Download, start or delete, by what the model is at now.
+struct ModelActions: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("port") private var port = 8000
+    let id: String
+    let size: Int64
+    var title: String?
+    @State private var deleting = false
+
+    private var installed: InstalledModel? { app.library.installed.first { $0.id == id } }
+    private var served: Bool { app.server.isRunning && app.server.model == id }
+
+    var body: some View {
+        Section {
+            if app.runtime == nil {
+                SplashMissing()
+            } else if let download = app.library.current, download.id == id {
+                DownloadProgress(download: download)
+                Button("Cancel Download") { app.library.cancel(id) }
+            } else if app.library.waiting.contains(id) {
+                HStack {
+                    Text("Waiting for the download before it.").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Cancel Download") { app.library.cancel(id) }
+                }
+            } else if app.library.removing.contains(id) {
+                HStack { ProgressView().controlSize(.small); Text("Deleting…") }
+            } else if let installed {
+                HStack {
+                    if served {
+                        Button("Show Server") { app.selection = .server }
+                    } else if installed.isComplete {
+                        Button("Start", systemImage: "play.fill") { app.start(id, port: port) }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(app.server.isRunning)
+                        if app.server.isRunning { Text("Stop the running model first.").foregroundStyle(.secondary) }
+                    } else {
+                        Button("Download Again", systemImage: "arrow.down.circle") { app.download(id) }
+                    }
+                    Spacer()
+                    Button("Delete…", role: .destructive) { deleting = true }.disabled(served)
+                }
+            } else {
+                Button("Download \(size.formatted(.byteCount(style: .file)))", systemImage: "arrow.down.circle") { app.download(id) }
+                    .buttonStyle(.borderedProminent)
+            }
+            if let failure = app.library.failures[id], app.library.current?.id != id {
+                Label(AppModel.words(failure), systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
+            }
+        } header: {
+            if let title { Text(verbatim: title) }
+        } footer: {
+            if app.runtime != nil, installed == nil { Text("Splash adds the files for images and a small speed-up model, often 2 to 5 GB more.") }
+        }
+        .confirmationDialog("Delete \(id)?", isPresented: $deleting) {
+            Button("Delete", role: .destructive) { Task { await app.library.remove(id) } }
+        } message: {
+            Text("Its files leave the Hugging Face cache, which other apps share. Files another Splash model uses stay. This cannot be undone.")
+        }
+    }
+}
+
+struct SplashMissing: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Splash, which runs the models, is not installed.", systemImage: "shippingbox")
+            Text("Install it with Homebrew, then check again.").foregroundStyle(.secondary)
+            Text(verbatim: SplashRuntime.installCommand).font(.callout.monospaced()).textSelection(.enabled)
+        }
+        HStack {
+            CopyButton(title: "Copy Command", text: SplashRuntime.installCommand)
+            Button("Check Again") { Task { await app.refresh() } }
+        }
+    }
+}
+
+struct CopyButton: View {
+    let title: LocalizedStringKey
+    let text: String
+
+    var body: some View {
+        Button(title) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+    }
+}
+
+private struct ModelSettings: View {
+    @Environment(AppModel.self) private var app
+    let id: String
+    let maximumContext: Int?
+
+    var body: some View {
+        if app.server.isRunning, app.server.model == id {
+            Label("Changes apply at the next start.", systemImage: "info.circle").foregroundStyle(.secondary)
+        }
+        if let problem = app.settingsProblem { Label(problem, systemImage: "exclamationmark.triangle") }
+        SettingsForm(settings: app.settings(for: id), maximumContext: maximumContext)
     }
 }
 
 private struct ChoiceRow: View {
+    @Environment(AppModel.self) private var app
     let choice: ModelDetail.Choice
     let fit: MemoryFit
     let chosen: Bool
@@ -129,15 +236,23 @@ private struct ChoiceRow: View {
             HStack {
                 Image(systemName: chosen ? "largecircle.fill.circle" : "circle").foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 Text(verbatim: choice.title).monospaced()
+                if app.library.installed.contains(where: { $0.id == choice.id }) { Text("On this Mac").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Text(choice.size.formatted(.byteCount(style: .file))).foregroundStyle(.secondary)
-                verdict.frame(width: 130, alignment: .leading)
+                VerdictLabel(fit: fit).frame(width: 130, alignment: .leading)
             }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(chosen ? .isSelected : [])
-        .help(help)
+    }
+}
+
+private struct VerdictLabel: View {
+    let fit: MemoryFit
+
+    var body: some View {
+        verdict.help(help)
     }
 
     private var help: String {

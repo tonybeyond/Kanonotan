@@ -1,0 +1,303 @@
+import Foundation
+
+public enum SplashEvent: Hashable, Sendable {
+    case download(repository: String, done: Int64, total: Int64)
+    case prepared
+    case removed(bytes: Int64)
+    case failure(kind: String?, message: String)
+
+    public init?(line: String) {
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let data = Data(trimmed.utf8)
+        guard let object = jsonDictionary(data),
+              let event = object["event"] as? String else { return nil }
+
+        switch event {
+        case "download":
+            guard let repository = object["repo"] as? String,
+                  let rawDone = jsonInt64(object["done"]),
+                  let total = jsonInt64(object["total"]),
+                  total > 0 else { return nil }
+            let done = min(max(rawDone, 0), total)
+            self = .download(repository: repository, done: done, total: total)
+
+        case "prepared":
+            self = .prepared
+
+        case "removed":
+            guard let bytes = jsonInt64(object["bytes"]) else { return nil }
+            self = .removed(bytes: bytes)
+
+        case "error":
+            guard let message = object["message"] as? String else { return nil }
+            let kind: String?
+            if let rawKind = object["kind"], !(rawKind is NSNull) {
+                guard let string = rawKind as? String else { return nil }
+                kind = string
+            } else {
+                kind = nil
+            }
+            self = .failure(kind: kind, message: message)
+
+        default:
+            return nil
+        }
+    }
+}
+
+public struct InstalledModel: Identifiable, Hashable, Sendable {
+    public let id: String
+    public let size: Int64
+    public let isComplete: Bool
+
+    public init(id: String, size: Int64, isComplete: Bool) {
+        self.id = id
+        self.size = size
+        self.isComplete = isComplete
+    }
+
+    public var repository: String {
+        guard let colon = id.firstIndex(of: ":") else { return id }
+        return String(id[..<colon])
+    }
+
+    public var variant: String? {
+        guard let colon = id.firstIndex(of: ":") else { return nil }
+        return String(id[id.index(after: colon)...])
+    }
+
+    public static func list(_ text: String) -> [InstalledModel] {
+        var models: [InstalledModel] = []
+
+        for rawLine in text.components(separatedBy: .newlines) {
+            let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !line.isEmpty else { continue }
+
+            let columns = splitColumns(line)
+            guard columns.count == 3 || columns.count == 4 else { continue }
+
+            let id = columns[0]
+            let idParts = id.split(separator: "/", omittingEmptySubsequences: false)
+            guard idParts.count == 2,
+                  !idParts[0].isEmpty,
+                  !idParts[1].isEmpty,
+                  id.rangeOfCharacter(from: .whitespacesAndNewlines) == nil,
+                  isCommitList(columns[2]),
+                  let size = parseGB(columns[1]) else { continue }
+
+            let complete: Bool
+            if columns.count == 4 {
+                guard columns[3] == "files missing" else { continue }
+                complete = false
+            } else {
+                complete = true
+            }
+
+            models.append(InstalledModel(id: id, size: size, isComplete: complete))
+        }
+
+        return models
+    }
+}
+
+public struct ServeRecord: Hashable, Sendable {
+    public enum Phase: String, Sendable {
+        case starting, loading, warming, ready, recovering, failed
+    }
+
+    public let pid: Int32
+    public let phase: Phase?
+    public let progress: Double?
+    public let failure: String?
+
+    public init?(_ data: Data) {
+        guard let object = jsonDictionary(data),
+              let pidValue = jsonInt64(object["pid"]),
+              pidValue > 0,
+              let pid = Int32(exactly: pidValue),
+              let phaseName = object["phase"] as? String else { return nil }
+
+        let phase = Phase(rawValue: phaseName)
+        self.pid = pid
+        self.phase = phase
+
+        if let phase, phase == .warming {
+            self.progress = warmupProgress(object["warmup"])
+        } else {
+            self.progress = nil
+        }
+
+        if let phase, phase == .failed,
+           let failureObject = object["failure"] as? [String: Any],
+           let message = failureObject["message"] as? String {
+            self.failure = message
+        } else {
+            self.failure = nil
+        }
+    }
+}
+
+public struct ServerStatus: Hashable, Sendable {
+    public let contextTokens: Int?
+    public let memoryBytes: Int64?
+    public let tokensPerSecond: Double?
+    public let activeRequests: Int
+    public let completedRequests: Int
+    public let isReleased: Bool
+
+    public init?(_ data: Data) {
+        guard let object = jsonDictionary(data) else { return nil }
+
+        let capabilities = object["capabilities"] as? [String: Any]
+        let contextValue = capabilities.flatMap { jsonInt64($0["max_context_tokens"]) }
+            ?? jsonInt64(object["maximum_context_tokens"])
+        self.contextTokens = contextValue.flatMap { Int(exactly: $0) }
+
+        let memoryActual = object["memory_actual"] as? [String: Any]
+        self.memoryBytes = memoryActual.flatMap { jsonInt64($0["current_bytes"]) }
+
+        let metrics = object["metrics"] as? [String: Any]
+        let rawTokensPerSecond = metrics.flatMap { jsonDouble($0["decode_tokens_per_second"]) }
+        if let rawTokensPerSecond, rawTokensPerSecond > 0 {
+            self.tokensPerSecond = rawTokensPerSecond
+        } else {
+            self.tokensPerSecond = nil
+        }
+
+        self.activeRequests = (object["active_requests"] as? [Any])?.count ?? 0
+
+        let requests = object["requests"] as? [String: Any]
+        let completed = requests.flatMap { jsonInt64($0["completed"]) }
+        self.completedRequests = completed.flatMap { Int(exactly: $0) } ?? 0
+
+        let weights = object["weights"] as? [String: Any]
+        self.isReleased = weights.flatMap { jsonBool($0["released"]) } ?? false
+    }
+}
+
+private func jsonDictionary(_ data: Data) -> [String: Any]? {
+    guard !data.isEmpty,
+          let object = try? JSONSerialization.jsonObject(with: data, options: []),
+          let dictionary = object as? [String: Any] else { return nil }
+    return dictionary
+}
+
+// JSONSerialization represents booleans as NSNumber; the CF type check separates them.
+private func isJSONBoolean(_ value: Any) -> Bool {
+    guard let number = value as? NSNumber else { return false }
+    return CFGetTypeID(number) == CFBooleanGetTypeID()
+}
+
+private func jsonInt64(_ value: Any?) -> Int64? {
+    guard let value,
+          !isJSONBoolean(value),
+          let number = value as? NSNumber else { return nil }
+
+    let type = String(cString: number.objCType)
+
+    switch type {
+    case "d", "f":
+        let doubleValue = number.doubleValue
+        guard doubleValue.isFinite,
+              doubleValue.rounded(.towardZero) == doubleValue,
+              doubleValue >= -9_223_372_036_854_775_808.0,
+              doubleValue < 9_223_372_036_854_775_808.0 else { return nil }
+        return Int64(doubleValue)
+
+    case "C", "S", "I", "L", "Q":
+        let unsigned = number.uint64Value
+        return unsigned <= UInt64(Int64.max) ? Int64(unsigned) : nil
+
+    default:
+        return number.int64Value
+    }
+}
+
+private func jsonDouble(_ value: Any?) -> Double? {
+    guard let value,
+          !isJSONBoolean(value),
+          let number = value as? NSNumber else { return nil }
+    let doubleValue = number.doubleValue
+    return doubleValue.isFinite ? doubleValue : nil
+}
+
+private func jsonBool(_ value: Any?) -> Bool? {
+    guard let value,
+          isJSONBoolean(value),
+          let number = value as? NSNumber else { return nil }
+    return number.boolValue
+}
+
+private func warmupProgress(_ value: Any?) -> Double? {
+    guard let warmup = value as? [String: Any],
+          let steps = jsonInt64(warmup["steps"]),
+          steps > 0 else { return nil }
+
+    let done: Int64
+    if let rawDone = warmup["steps_done"] {
+        guard let parsedDone = jsonInt64(rawDone) else { return nil }
+        done = parsedDone
+    } else {
+        done = 0
+    }
+
+    let ratio = Double(done) / Double(steps)
+    return min(max(ratio, 0), 1)
+}
+
+// Two or more spaces delimit columns; single spaces stay inside a column.
+private func splitColumns(_ line: String) -> [String] {
+    var columns: [String] = []
+    var current = ""
+    var spaceRun = 0
+
+    for character in line {
+        if character == " " {
+            spaceRun += 1
+            continue
+        }
+
+        if spaceRun >= 2 {
+            if !current.isEmpty { columns.append(current) }
+            current = ""
+        } else if spaceRun == 1, !current.isEmpty {
+            current.append(" ")
+        }
+
+        spaceRun = 0
+        current.append(character)
+    }
+
+    if !current.isEmpty { columns.append(current) }
+    return columns
+}
+
+private func isCommitList(_ text: String) -> Bool {
+    let commits = text.components(separatedBy: ", ")
+    return commits.allSatisfy { commit in
+        !commit.isEmpty && commit.allSatisfy { !$0.isWhitespace && $0 != "," }
+    }
+}
+
+private func parseGB(_ column: String) -> Int64? {
+    guard column.hasSuffix(" GB") else { return nil }
+    let numberText = String(column.dropLast(3))
+    guard isDecimal(numberText),
+          let gigabytes = Double(numberText),
+          gigabytes.isFinite else { return nil }
+
+    let roundedBytes = (gigabytes * 1_000_000_000.0).rounded()
+    guard roundedBytes.isFinite,
+          roundedBytes >= 0,
+          roundedBytes < 9_223_372_036_854_775_808.0 else { return nil }
+    return Int64(roundedBytes)
+}
+
+private func isDecimal(_ text: String) -> Bool {
+    let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+    guard parts.count == 1 || parts.count == 2 else { return false }
+    return parts.allSatisfy { part in
+        !part.isEmpty && part.allSatisfy { $0.isASCII && $0.isNumber }
+    }
+}

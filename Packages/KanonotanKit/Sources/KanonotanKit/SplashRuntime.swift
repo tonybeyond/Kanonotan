@@ -1,0 +1,63 @@
+import Foundation
+
+/// A program to run, with all it needs.
+public struct SplashCommand: Hashable, Sendable {
+    public var program: URL
+    public var arguments: [String]
+    public var environment: [String: String]
+    public var directory: URL
+}
+
+/// The Splash that Homebrew installed. It is only run, never changed.
+public struct SplashRuntime: Hashable, Sendable {
+    public static let installCommand = "brew install incoai/tap/splash"
+
+    public let program: URL
+    private let root: URL
+    private let python: URL
+
+    public static func find(in prefixes: [String] = ["/opt/homebrew", "/usr/local"]) -> SplashRuntime? {
+        prefixes.lazy.compactMap { SplashRuntime(prefix: URL(filePath: $0)) }.first
+    }
+
+    init?(prefix: URL) {
+        program = prefix.appending(path: "bin/splash")
+        root = prefix.appending(path: "opt/splash/libexec")
+        python = root.appending(path: "python/bin/python3")
+        let files = FileManager.default
+        guard files.isExecutableFile(atPath: program.path), files.isExecutableFile(atPath: python.path),
+              files.fileExists(atPath: root.appending(path: "install/models.py").path) else { return nil }
+    }
+
+    public func list() -> SplashCommand { command(program, ["list"]) }
+
+    /// What Splash's own app runs to download: a model and its draft, with the progress as JSON lines.
+    /// The token goes in the environment, where other users' `ps` does not show it.
+    public func download(_ model: String, textOnly: Bool, token: String?) -> SplashCommand {
+        var command = installer(["--model", model] + (textOnly ? ["--language-only"] : []) + ["prepare", "--json-progress"])
+        if let token, !token.isEmpty { command.environment["HF_TOKEN"] = token }
+        return command
+    }
+
+    public func remove(_ model: String) -> SplashCommand { installer(["--model", model, "remove"]) }
+
+    /// Offline: a start never downloads. The server stops by itself once the process `owner` has ended.
+    public func serve(_ model: String, port: Int, settings: ServeSettings, owner: Int32) -> SplashCommand {
+        var command = command(program, settings.arguments(model: model, port: port) + ["--offline"])
+        command.environment["SPLASH_APP_PID"] = String(owner)
+        command.environment["HF_TOKEN"] = nil
+        return command
+    }
+
+    private func installer(_ arguments: [String]) -> SplashCommand {
+        command(python, ["-s", "-u", root.appending(path: "install/models.py").path] + arguments)
+    }
+
+    private func command(_ program: URL, _ arguments: [String]) -> SplashCommand {
+        var environment = ProcessInfo.processInfo.environment
+        // Bytecode would be written into Homebrew's folder.
+        environment["PYTHONDONTWRITEBYTECODE"] = "1"
+        environment["PYTHONNOUSERSITE"] = "1"
+        return SplashCommand(program: program, arguments: arguments, environment: environment, directory: root)
+    }
+}

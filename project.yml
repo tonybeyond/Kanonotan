@@ -41,6 +41,9 @@ targets:
         CFBundleLocalizations: [en, fr]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # The server on this Mac answers over HTTP.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         LSApplicationCategoryType: public.app-category.developer-tools
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSHumanReadableCopyright: "© 2026 Kanonotan contributors. MIT License."

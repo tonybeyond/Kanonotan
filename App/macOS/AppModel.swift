@@ -1,12 +1,31 @@
 import Foundation
 import KanonotanKit
 import Observation
+import SwiftUI
 
 @Observable final class AppModel {
     enum Loading: Equatable { case idle, running, failed(String) }
 
+    enum Item: Hashable {
+        case server
+        case installed(InstalledModel.ID)
+        case hub(HubModel)
+    }
+
+    /// The context assumed where the user leaves it to Splash.
+    static let defaultContext = 65_536
+    private static let folder = URL.applicationSupportDirectory.appending(path: "Kanonotan")
+
     let mac = MacCapacity.current()
-    let store = SettingsStore(file: .applicationSupportDirectory.appending(path: "Kanonotan/settings.json"))
+    let library: ModelLibrary
+    let server = ServerController(log: .libraryDirectory.appending(path: "Logs/Kanonotan/server.log"))
+    private(set) var runtime: SplashRuntime?
+    var selection: Item? = .server
+
+    private let store = SettingsStore(file: folder.appending(path: "settings.json"))
+    /// The settings kept for each model.
+    private(set) var settings: [String: ServeSettings] = [:]
+    private(set) var settingsProblem: String?
     private let tokens = TokenStore(service: "Kanonotan")
 
     var query = ""
@@ -16,8 +35,53 @@ import Observation
     private var token: String?
 
     init() {
+        let found = SplashRuntime.find()
+        (runtime, library) = (found, ModelLibrary(runtime: found))
         token = try? tokens.token()
         hasToken = token != nil
+    }
+
+    func load() async {
+        for model in await store.models() where settings[model] == nil { settings[model] = await store.settings(for: model) }
+        await library.refresh()
+    }
+
+    /// Splash may have been installed, or models changed, while another app was in front.
+    func refresh() async {
+        if runtime == nil { runtime = .find(); library.runtime = runtime }
+        if library.current == nil { await library.refresh() }
+    }
+
+    func settings(for model: String) -> Binding<ServeSettings> {
+        Binding { self.settings[model] ?? ServeSettings() } set: { new in
+            self.settings[model] = new
+            Task {
+                do { try await self.store.save(new, for: model); self.settingsProblem = nil } catch { self.settingsProblem = Self.words(error) }
+            }
+        }
+    }
+
+    func fit(_ model: String, size: Int64, shape: ModelShape?) -> MemoryFit {
+        let settings = settings[model] ?? ServeSettings()
+        let limit = settings.memoryLimitGB.map { min(mac.gpuLimit, Int64(clamping: $0) << 30) } ?? mac.gpuLimit
+        return .evaluate(weights: size, shape: shape, context: settings.context ?? Self.defaultContext,
+                         precision: settings.cachePrecision.flatMap(CachePrecision.init) ?? .int8, limit: limit)
+    }
+
+    func download(_ model: String) {
+        library.download(model, textOnly: settings[model]?.textOnly ?? false, token: token)
+    }
+
+    func start(_ model: String, port: Int) {
+        guard let runtime else { return }
+        server.start(model, port: port, settings: settings[model] ?? ServeSettings(), runtime: runtime)
+        selection = .server
+    }
+
+    /// Writes a script that opens the agent, for the user's terminal.
+    func script(for agent: Agent, in folder: URL) throws -> URL? {
+        guard let runtime else { return nil }
+        return try agent.writeScript(in: Self.folder.appending(path: "agents"), program: runtime.program, port: server.port, folder: folder)
     }
 
     var hub: HubClient { HubClient(token: token) }
@@ -58,6 +122,14 @@ import Observation
         case HubError.notFound: String(localized: "Hugging Face does not have this model.")
         case HubError.rateLimited: String(localized: "Too many requests. Try again in a few minutes.")
         case HubError.http(let code): String(localized: "Hugging Face answered with error \(code).")
+        case let failure as ModelLibrary.Failure:
+            switch failure.kind {
+            case "auth": String(localized: "Hugging Face refuses this model: accept its terms on its page, and check your token in Settings.")
+            case "not_found": String(localized: "Hugging Face does not have this model.")
+            case "offline", "interrupted": String(localized: "The connection to Hugging Face failed. Download again to go on from here.")
+            case "disk": String(localized: "Not enough free disk space for this model.")
+            default: failure.message
+            }
         case is TokenStore.Failure: String(localized: "The keychain refused the token.")
         default: error.localizedDescription
         }

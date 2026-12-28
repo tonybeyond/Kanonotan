@@ -1,0 +1,133 @@
+import AppKit
+import KanonotanKit
+import SwiftUI
+
+extension ServerController.State {
+    var title: LocalizedStringKey {
+        switch self {
+        case .stopped: "Stopped"
+        case .starting: "Starting"
+        case .ready: "Ready"
+        case .recovering: "Restarting its engine"
+        case .stopping: "Stopping"
+        case .failed: "Failed"
+        }
+    }
+
+    var color: Color {
+        switch self {
+        case .stopped: .secondary
+        case .starting, .recovering, .stopping: .orange
+        case .ready: .green
+        case .failed: .red
+        }
+    }
+}
+
+struct ServerView: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("port") private var port = 8000
+    @AppStorage("agentFolder") private var folderPath = ""
+    @State private var choosingFolder = false
+    @State private var problem: String?
+
+    private var server: ServerController { app.server }
+    private var folder: URL { folderPath.isEmpty ? .homeDirectory : URL(filePath: folderPath) }
+
+    var body: some View {
+        Form {
+            if app.runtime == nil { Section { SplashMissing() } }
+            state
+            if server.isRunning { activity }
+            agents
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Server")
+        .navigationSubtitle(server.isRunning ? server.model ?? "" : "")
+        .fileImporter(isPresented: $choosingFolder, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { folderPath = url.path }
+        }
+    }
+
+    private var state: some View {
+        Section {
+            LabeledContent("State") {
+                HStack(spacing: 6) {
+                    if case .starting(let progress) = server.state {
+                        if let progress { ProgressView(value: progress).frame(width: 120) } else { ProgressView().controlSize(.small) }
+                    }
+                    Circle().fill(server.state.color).frame(width: 8, height: 8)
+                    Text(server.state.title)
+                }
+            }
+            if case .failed(let reason) = server.state { Text(verbatim: reason).foregroundStyle(.red).textSelection(.enabled) }
+            if server.isRunning {
+                LabeledContent("Model", value: server.model ?? "")
+                LabeledContent("Address") {
+                    Text(verbatim: server.address).monospaced().textSelection(.enabled)
+                    CopyButton(title: "Copy", text: server.address)
+                }
+            } else {
+                TextField("Port", value: $port, format: .number.grouping(.never))
+                    .onChange(of: port) { port = min(max(port, 1024), 65_535) }
+            }
+            HStack {
+                if server.isRunning {
+                    Button("Stop", systemImage: "stop.fill") { Task { await server.stop() } }.disabled(server.state == .stopping)
+                } else if app.library.installed.isEmpty {
+                    Text("Download a model to start the server.").foregroundStyle(.secondary)
+                } else {
+                    Menu("Start a Model") {
+                        ForEach(app.library.installed.filter(\.isComplete)) { model in
+                            Button { app.start(model.id, port: port) } label: { Text(verbatim: model.id) }
+                        }
+                    }
+                    .fixedSize()
+                    .disabled(app.runtime == nil)
+                }
+                Spacer()
+                if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }
+            }
+        } footer: {
+            Text("Only this Mac can reach the server. It stops when you quit Kanonotan.")
+        }
+    }
+
+    private var activity: some View {
+        Section("Activity") {
+            LabeledContent("Memory used", value: server.status?.memoryBytes?.formatted(.byteCount(style: .memory)) ?? "–")
+            LabeledContent("Context", value: server.status?.contextTokens.map { String(localized: "\($0.formatted()) tokens") } ?? "–")
+            LabeledContent("Writing speed", value: server.status?.tokensPerSecond.map { String(localized: "\($0.formatted(.number.precision(.fractionLength(0)))) tokens/s") } ?? "–")
+            LabeledContent("Requests", value: server.status.map { String(localized: "\($0.activeRequests) running, \($0.completedRequests) done") } ?? "–")
+            if server.status?.isReleased == true {
+                Label("Memory freed after a pause. The next request loads the model again.", systemImage: "moon.zzz").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var agents: some View {
+        Section {
+            LabeledContent("Folder to work in") {
+                Text(verbatim: (folder.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.head)
+                Button("Choose…") { choosingFolder = true }
+            }
+            ForEach(Agent.allCases) { agent in
+                LabeledContent(agent.title) {
+                    CopyButton(title: "Copy Command", text: agent.command(port: server.isRunning ? server.port : port))
+                    Button("Open") { open(agent) }.disabled(server.state != .ready)
+                }
+            }
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
+        } header: {
+            Text("Coding agents")
+        } footer: {
+            Text("Opens the agent in your terminal, connected to the running model. The agent must be installed.")
+        }
+    }
+
+    private func open(_ agent: Agent) {
+        do {
+            if let script = try app.script(for: agent, in: folder) { problem = NSWorkspace.shared.open(script) ? nil : String(localized: "No app opens terminal scripts on this Mac.") }
+        } catch { problem = AppModel.words(error) }
+    }
+}

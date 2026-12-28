@@ -1,0 +1,120 @@
+import Foundation
+import Observation
+
+/// The models Splash has on this Mac, and their downloads, one at a time.
+@MainActor @Observable public final class ModelLibrary {
+    public struct Download: Hashable, Sendable {
+        public let id: String
+        /// The repository being fetched: the model's, then its draft's.
+        public fileprivate(set) var repository: String
+        public fileprivate(set) var done: Int64 = 0
+        public fileprivate(set) var total: Int64 = 0
+
+        public var fraction: Double? { total > 0 ? Double(done) / Double(total) : nil }
+    }
+
+    public struct Failure: Error, Hashable, Sendable {
+        /// Splash's word for it: auth, not_found, offline, interrupted, disk, or nil.
+        public let kind: String?
+        public let message: String
+    }
+
+    private struct Request { let id: String; let textOnly: Bool; let token: String? }
+
+    public private(set) var installed: [InstalledModel] = []
+    public private(set) var current: Download?
+    public private(set) var failures: [String: Failure] = [:]
+    public private(set) var removing: Set<String> = []
+    private var queue: [Request] = []
+    private var program: Program?
+    private var cancelled = false
+    @ObservationIgnored public var runtime: SplashRuntime?
+
+    private let cache: HubCache
+
+    public convenience init(runtime: SplashRuntime?) { self.init(runtime: runtime, cache: HubCache()) }
+
+    init(runtime: SplashRuntime?, cache: HubCache) { (self.runtime, self.cache) = (runtime, cache) }
+
+    public var waiting: [String] { queue.map(\.id) }
+
+    public func refresh() async {
+        guard let runtime, let program = try? Program(runtime.list()) else { return }
+        var text = ""
+        for await line in program.lines { text += line + "\n" }
+        if await program.exit.value == 0 { installed = InstalledModel.list(text) }
+    }
+
+    public func download(_ id: String, textOnly: Bool, token: String?) {
+        guard current?.id != id, !waiting.contains(id) else { return }
+        failures[id] = nil
+        queue.append(Request(id: id, textOnly: textOnly, token: token))
+        if current == nil { Task { await work() } }
+    }
+
+    /// What came stays in the cache: the next download goes on from there.
+    public func cancel(_ id: String) {
+        queue.removeAll { $0.id == id }
+        if current?.id == id { cancelled = true; program?.stop() }
+    }
+
+    /// For the end of the app.
+    public func stopAll() {
+        queue = []
+        cancelled = true
+        program?.stop()
+    }
+
+    public func remove(_ id: String) async {
+        guard let runtime, removing.insert(id).inserted else { return }
+        failures[id] = nil
+        let cache = cache, repository = String(id.prefix { $0 != ":" })
+        let before = cache.used(by: repository)
+        do {
+            try await run(runtime.remove(id))
+            await Task.detached { cache.release(before, of: repository) }.value
+        } catch { failures[id] = Self.failure(error) }
+        await refresh()
+        removing.remove(id)
+    }
+
+    private func work() async {
+        // Checked before each await, so that two calls never work at once.
+        guard current == nil else { return }
+        while let runtime, !queue.isEmpty {
+            let request = queue.removeFirst()
+            cancelled = false
+            current = Download(id: request.id, repository: request.id)
+            do {
+                try await run(runtime.download(request.id, textOnly: request.textOnly, token: request.token)) { self.program = $0 }
+            } catch {
+                if !cancelled { failures[request.id] = Self.failure(error) }
+            }
+            program = nil
+            await refresh()
+            current = nil
+        }
+    }
+
+    private func run(_ command: SplashCommand, started: (Program) -> Void = { _ in }) async throws {
+        let program = try Program(command)
+        started(program)
+        var failure: Failure?, last = ""
+        for await line in program.lines {
+            switch SplashEvent(line: line) {
+            case .download(let repository, let done, let total):
+                current?.repository = repository
+                current?.done = done
+                current?.total = total
+            case .failure(let kind, let message): failure = Failure(kind: kind, message: message)
+            case .prepared, .removed: break
+            case nil: last = line
+            }
+        }
+        if await program.exit.value != 0 { throw failure ?? Failure(kind: nil, message: last) }
+    }
+
+    private static func failure(_ error: any Error) -> Failure {
+        error as? Failure ?? Failure(kind: nil, message: error.localizedDescription)
+    }
+}

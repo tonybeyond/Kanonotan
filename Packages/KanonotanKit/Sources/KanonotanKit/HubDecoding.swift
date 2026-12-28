@@ -60,10 +60,13 @@ public struct HubFile: Hashable, Sendable {
 public struct HubVariant: Identifiable, Hashable, Sendable {
     public let name: String
     public let files: [HubFile]
+    /// What names it to Splash after `OWNER/REPO:`. Nil for the only file of a repository, which takes no name.
+    public let selector: String?
 
-    public init(name: String, files: [HubFile]) {
+    public init(name: String, files: [HubFile], selector: String?) {
         self.name = name
         self.files = files
+        self.selector = selector
     }
 
     public var id: String { name }
@@ -102,16 +105,28 @@ public enum HubDecoding: Sendable {
     }
 
     public static func variants(_ files: [HubFile]) -> [HubVariant] {
-        var groups: [String: [HubFile]] = [:]
+        let stems = files.compactMap { file in NameParser.stem(of: file.path).map { (file, $0) } }
+        // As Splash does: a file with no usual ending is named by the words the names do not share.
+        let words = Set(stems.map(\.1)).map { $0.split(separator: "-") }
+        let shared = words.dropFirst().reduce(words.first ?? []) { common, next in
+            Array(zip(common, next).prefix { $0 == $1 }.map(\.0))
+        }.count
+        var groups: [String: [HubFile]] = [:], unnamed: Set<String> = []
 
-        for file in files {
-            guard let name = NameParser.variantName(for: file.path) else { continue }
+        for (file, stem) in stems {
+            var name = stem
+            if let quantization = NameParser.quantizationName(in: stem) {
+                name = quantization
+            } else {
+                let own = stem.split(separator: "-").dropFirst(shared).joined(separator: "-")
+                if own.isEmpty || words.count == 1 { unnamed.insert(stem) } else { name = own }
+            }
             groups[name, default: []].append(file)
         }
 
         let variants = groups.map { entry -> HubVariant in
             let sortedFiles = entry.value.sorted { $0.path < $1.path }
-            return HubVariant(name: entry.key, files: sortedFiles)
+            return HubVariant(name: entry.key, files: sortedFiles, selector: unnamed.contains(entry.key) ? nil : entry.key)
         }
 
         return variants.sorted { lhs, rhs in
@@ -345,7 +360,8 @@ private struct LfsDTO: Decodable, Sendable {
 }
 
 private enum NameParser: Sendable {
-    static func variantName(for path: String) -> String? {
+    /// Nil for a file that is no model.
+    static func stem(of path: String) -> String? {
         guard path.lowercased().hasSuffix(".gguf") else { return nil }
 
         let components = path.split(separator: "/")
@@ -354,7 +370,7 @@ private enum NameParser: Sendable {
         let fileName = String(last)
         let lowerName = fileName.lowercased()
 
-        if lowerName.hasPrefix("mmproj") || lowerName.contains("imatrix") {
+        if lowerName.contains("mmproj") || lowerName.contains("imatrix") {
             return nil
         }
 
@@ -363,12 +379,10 @@ private enum NameParser: Sendable {
         }
 
         let withoutExtension = String(fileName.dropLast(5))
-        let stem = strippingShardSuffix(withoutExtension)
-
-        return quantizationName(in: stem) ?? stem
+        return strippingShardSuffix(withoutExtension)
     }
 
-    private static func quantizationName(in stem: String) -> String? {
+    static func quantizationName(in stem: String) -> String? {
         // Optional UD- plus a quantization suffix at the end.
         let pattern = #/(?i)(?:^|[-.])((?:UD-)?(?:IQ[0-9]_[A-Z0-9_]+|PQ[0-9]_[0-9]|Q[0-9]_[A-Z0-9_]+|BF16|F16|F32))$/#
 
