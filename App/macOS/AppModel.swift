@@ -8,6 +8,7 @@ import SwiftUI
 
     enum Item: Hashable {
         case server
+        case comparison
         case installed(InstalledModel.ID)
         case hub(HubModel)
         case local(LocalModel.ID)
@@ -22,6 +23,9 @@ import SwiftUI
     let library: ModelLibrary
     let local = LocalLibrary(file: folder.appending(path: "folders.json"))
     let server = ServerController(log: .libraryDirectory.appending(path: "Logs/Kanonotan/server.log"))
+    let comparison = Comparison()
+    /// The next one to compare models on.
+    var question = ""
     private(set) var runtime: SplashRuntime?
     var selection: Item? = .server
 
@@ -106,16 +110,39 @@ import SwiftUI
         library.download(model, textOnly: settings[model]?.textOnly ?? false, token: token)
     }
 
-    func start(_ model: String, port: Int) {
-        guard let runtime else { return }
-        server.start(model, port: port, settings: (settings[model] ?? ServeSettings()).suiting(reasoning(model, architecture: cached(model)?.architecture)), runtime: runtime)
+    /// A model that can be started, from Splash's cache or from elsewhere on this Mac.
+    enum Startable: Hashable {
+        case installed(String)
+        case local(LocalModel)
+
+        var name: String { switch self { case .installed(let id): id; case .local(let model): model.name } }
+        var title: String { switch self { case .installed(let id): id; case .local(let model): "\(model.name) (\(model.place.title))" } }
+    }
+
+    var startable: [Startable] {
+        library.installed.filter(\.isComplete).map { .installed($0.id) }
+            + local.models.filter { $0.place.kind != .splash && $0.isComplete && $0.isSupported != false && !local.isAway($0) }.map(Startable.local)
+    }
+
+    func compare(_ question: String, _ models: [Startable], port: Int) {
+        comparison.run(question, on: server, models: models.map { model in (model.name, { @MainActor [weak self] in self?.launch(model, port: port) }) })
+    }
+
+    func start(_ model: Startable, port: Int) {
+        launch(model, port: port)
         selection = .server
     }
 
-    func start(_ model: LocalModel, port: Int) {
+    func start(_ model: String, port: Int) { start(.installed(model), port: port) }
+    func start(_ model: LocalModel, port: Int) { start(.local(model), port: port) }
+
+    private func launch(_ model: Startable, port: Int) {
         guard let runtime else { return }
-        server.start(model, port: port, settings: (settings[model.name] ?? ServeSettings()).suiting(reasoning(model.name, architecture: model.architecture)), runtime: runtime)
-        selection = .server
+        func suited(_ name: String, _ architecture: String?) -> ServeSettings { (settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
+        switch model {
+        case .installed(let id): server.start(id, port: port, settings: suited(id, cached(id)?.architecture), runtime: runtime)
+        case .local(let model): server.start(model, port: port, settings: suited(model.name, model.architecture), runtime: runtime)
+        }
     }
 
     /// The copy keeps the settings of the original.

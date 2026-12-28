@@ -49,10 +49,6 @@ struct ServerView: View {
         }
     }
 
-    private var startable: [LocalModel] {
-        app.local.models.filter { $0.isComplete && $0.isSupported != false && !app.local.isAway($0) }
-    }
-
     private var state: some View {
         Section {
             LabeledContent("State") {
@@ -75,6 +71,13 @@ struct ServerView: View {
                     Text(verbatim: server.address).monospaced().textSelection(.enabled)
                     CopyButton(title: "Copy", text: server.address)
                 }
+                LabeledContent {
+                    Text(verbatim: ServeSettings.clientName).monospaced().textSelection(.enabled)
+                    CopyButton(title: "Copy", text: ServeSettings.clientName)
+                } label: {
+                    Text("Model name for your agents")
+                    Text("It stays the same whatever the model, so you can change models without changing their settings.")
+                }
             } else {
                 TextField("Port", value: $port, format: .number.grouping(.never))
                     .onChange(of: port) { port = min(max(port, 1024), 65_535) }
@@ -82,16 +85,12 @@ struct ServerView: View {
             HStack {
                 if server.isRunning {
                     Button("Stop", systemImage: "stop.fill") { Task { await server.stop() } }.disabled(server.state == .stopping)
-                } else if app.library.installed.isEmpty, startable.isEmpty {
+                } else if app.startable.isEmpty {
                     Text("Download a model to start the server.").foregroundStyle(.secondary)
                 } else {
                     Menu("Start a Model") {
-                        ForEach(app.library.installed.filter(\.isComplete)) { model in
-                            Button { app.start(model.id, port: port) } label: { Text(verbatim: model.id) }
-                        }
-                        if !startable.isEmpty { Divider() }
-                        ForEach(startable) { model in
-                            Button { app.start(model, port: port) } label: { Text(verbatim: "\(model.name) (\(model.place.title))") }
+                        ForEach(app.startable, id: \.self) { model in
+                            Button { app.start(model, port: port) } label: { Text(verbatim: model.title) }
                         }
                     }
                     .fixedSize()
@@ -119,6 +118,8 @@ struct ServerView: View {
                 .help("A small model proposes the next words, and the large one checks them. The more are kept, the faster it writes.")
             LabeledContent("Neural Engine", value: neuralEngine)
                 .help(server.status?.neuralEngineReason ?? String(localized: "It helps the GPU read long prompts, with dense models only. The GPU does the rest."))
+            LabeledContent("Read from the cache", value: cacheUse)
+                .help("What the model had already read, such as the agent's instructions, and did not read again. The larger the share, the sooner it answers.")
             LabeledContent("Requests", value: server.status.map { String(localized: "\($0.activeRequests) running, \($0.completedRequests) done") } ?? "–")
             if server.status?.isReleased == true {
                 Label("Memory freed after a pause. The next request loads the model again.", systemImage: "moon.zzz").foregroundStyle(.secondary)
@@ -129,6 +130,11 @@ struct ServerView: View {
             }
             tests
         }
+    }
+
+    private var cacheUse: String {
+        guard let last = server.lastCacheUse else { return "–" }
+        return String(localized: "\(last.share.formatted(.percent.precision(.fractionLength(0)))) of the last \(last.total.formatted()) tokens")
     }
 
     private var neuralEngine: String {

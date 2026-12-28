@@ -13,6 +13,7 @@ struct BrowserView: View {
         NavigationSplitView {
             List(selection: $app.selection) {
                 ServerRow().tag(AppModel.Item.server)
+                Label("Compare", systemImage: "rectangle.split.2x1").tag(AppModel.Item.comparison)
                 if searching {
                     Section("On Hugging Face") {
                         ForEach(app.results) { ModelRow(model: $0).tag(AppModel.Item.hub($0)) }
@@ -51,6 +52,7 @@ struct BrowserView: View {
                 if let model = app.library.installed.first(where: { $0.id == id }) { InstalledDetail(model: model).id(id) } else { ServerView() }
             case .local(let id):
                 if let model = app.local.models.first(where: { $0.id == id }) { LocalDetail(model: model).id(id) } else { ServerView() }
+            case .comparison: ComparisonView()
             case .server, nil: ServerView()
             }
         }

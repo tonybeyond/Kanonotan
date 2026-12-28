@@ -47,6 +47,30 @@ import Testing
     }
 }
 
+@Suite struct Answers {
+    private func status(_ prompt: Int, _ reused: Int) throws -> ServerStatus {
+        try #require(ServerStatus(Data(#"{"cache":{"prompt_tokens":\#(prompt),"reused_tokens":\#(reused)}}"#.utf8)))
+    }
+
+    @Test func tellsTheCacheOfTheLastPrompts() throws {
+        #expect(CacheUse(from: nil, to: try status(0, 0)) == nil)
+        #expect(CacheUse(from: nil, to: try status(1000, 0))?.share == 0)
+        let second = try #require(CacheUse(from: try status(1000, 0), to: try status(3000, 1500)))
+        #expect(second.cached == 1500 && second.total == 2000 && second.share == 0.75)
+        #expect(CacheUse(from: try status(3000, 1500), to: try status(3000, 1500)) == nil)
+        // After a restart of the engine.
+        #expect(CacheUse(from: try status(3000, 1500), to: try status(400, 100))?.total == 400)
+    }
+
+    @Test func readsAnAnswer() throws {
+        let answer = try #require(ModelAnswer(Data(#"{"choices":[{"message":{"content":"\n Hi "},"finish_reason":"length"}],"timings":{"prompt_ms":1500,"predicted_n":40,"predicted_per_second":20.5}}"#.utf8)))
+        #expect(answer.text == "Hi" && answer.isCut && answer.tokensWritten == 40 && answer.writingSpeed == 20.5 && answer.wait == 1.5)
+        let bare = try #require(ModelAnswer(Data(#"{"choices":[{"message":{"content":null},"finish_reason":"stop"}]}"#.utf8)))
+        #expect(bare.text.isEmpty && !bare.isCut && bare.writingSpeed == nil && bare.wait == nil)
+        #expect(ModelAnswer(Data(#"{"error":{"message":"no"}}"#.utf8)) == nil)
+    }
+}
+
 @Suite struct Agents {
     @Test func quotesForBothShells() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "kanonotan \(UUID()) l'été $HOME")
@@ -105,7 +129,7 @@ import Testing
         #expect(download.arguments.suffix(5) == ["--model", "a/b:Q4", "--language-only", "prepare", "--json-progress"])
         let serve = runtime.serve("a/b", port: 8001, settings: ServeSettings(), owner: 42)
         #expect(serve.environment["HF_TOKEN"] == nil && serve.environment["SPLASH_APP_PID"] == "42")
-        #expect(serve.arguments == ["serve", "--model", "a/b", "--port", "8001", "--no-webui", "--offline"])
+        #expect(serve.arguments == ["serve", "--model", "a/b", "--port", "8001", "--no-webui", "--served-model-name", "kanonotan", "--announce-served-name", "--offline"])
     }
 
     @Test func downloadsOneAfterTheOther() async throws {
@@ -214,6 +238,45 @@ import Testing
         #expect(server.isRunning && server.model == "a/b")
         await server.stop()
         try await wait("stopped") { server.state == .stopped && !server.isRunning }
+    }
+
+    @Test func comparesOneAfterTheOther() async throws {
+        // The second one serves, but nothing answers on its port.
+        let (server, runtime) = try server(#"""
+        echo "$3" >> "\#(folder.path)/started"
+        if [ "$3" = a/b ]; then echo 'error: too big' >&2; exit 1; fi
+        trap 'exit 0' TERM
+        echo "{\"pid\":$$,\"phase\":\"ready\"}" > "\#(folder.path)/serve-9.json"
+        while :; do sleep 0.1; done
+        """#)
+        let comparison = Comparison()
+        func models(_ names: String...) -> [(name: String, start: @MainActor () -> Void)] {
+            names.map { name in (name, { @MainActor in server.start(name, port: 9, settings: ServeSettings(), runtime: runtime) }) }
+        }
+        server.start("c/d", port: 9, settings: ServeSettings(), runtime: runtime)
+        try await wait("ready") { server.state == .ready }
+        comparison.run("Why?", on: server, models: models("a/b", "c/d"))
+        try await wait("the end") { !comparison.isRunning }
+        #expect(!server.isRunning && comparison.entries.count == 2 && comparison.entries.first?.step == .failed("error: too big"))
+        if case .failed = comparison.entries.last?.step {} else { Issue.record("no failure without an answer") }
+        #expect(try String(contentsOf: folder.appending(path: "started"), encoding: .utf8) == "c/d\na/b\nc/d\n")
+    }
+
+    @Test func endsAComparison() async throws {
+        let (server, runtime) = try server("trap 'exit 0' TERM; while :; do sleep 0.1; done")
+        let comparison = Comparison()
+        let models: [(name: String, start: @MainActor () -> Void)] = ["a/b", "c/d"].map { name in (name, { @MainActor in server.start(name, port: 9, settings: ServeSettings(), runtime: runtime) }) }
+        comparison.run("Why?", on: server, models: models)
+        try await wait("a start") { server.isRunning }
+        comparison.cancel()
+        try await wait("the cancellation") { !comparison.isRunning }
+        #expect(!server.isRunning && comparison.entries.isEmpty)
+        // Stopped from the server's page.
+        comparison.run("Why?", on: server, models: models)
+        try await wait("a start") { server.isRunning }
+        await server.stop()
+        try await wait("the end") { !comparison.isRunning }
+        #expect(!server.isRunning && comparison.entries.map(\.step) == [.stopped])
     }
 
     @Test func tellsWhyAServerFailed() async throws {

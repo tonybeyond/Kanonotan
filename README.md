@@ -14,9 +14,11 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Models that need approval**: your Hugging Face token is kept in the macOS keychain, and the app opens the page where you accept the terms.
 - **Models you already have**: those of Ollama and LM Studio, and of any folder you add, run from where they are. You can also copy or move them, and those of Splash, to a folder of your own.
 - **Downloads and deletions**, through Splash: one download at a time, with its progress. A cancelled one goes on from where it stopped.
-- **The server**: start it, stop it, and see its state, memory, reading and writing speeds, how much the speed-up model helps, and whether the Neural Engine takes part. A speed test takes a minute at most on most models.
+- **The server**: start it, stop it, and see its state, memory, reading and writing speeds, how much the speed-up model helps, how much of the last prompts came from the cache, and whether the Neural Engine takes part. A speed test takes a minute at most on most models.
 - **Does it use its tools?** Twenty questions that need a tool, such as reading a file, show whether a model looks before it answers or makes things up. No tool is run.
 - **Your agents**: Claude Code, OpenCode or Hermes open in your terminal, in the folder you choose, connected to the running model.
+- **One name for every model**: your agents can ask for `kanonotan`, whichever model runs. Change models without touching their settings; the model's own name works too.
+- **Compare two models** on a question of yours. They answer one after the other, since memory rarely holds both, and you see their answers side by side with their speeds.
 
 The interface is in English and French.
 
@@ -49,6 +51,8 @@ Kanonotan talks to huggingface.co and to the server on your Mac, which only your
 - The waiting time is a rough estimate until the model has run, drawn from two models measured on one M3 Pro. It counts the GPU cores but not their generation, so newer chips should do better.
 - The Neural Engine helps to read long prompts, with dense models only. Splash does the rest on the GPU, and leaves only small steps to the CPU.
 - The tool test is short, and its result can change by one or two from one run to the next. It says nothing of how good the code is.
+- With one name for every model, an agent does not see which one answers, nor that a new one has a shorter context. The Server page shows both.
+- A comparison asks without reasoning, as the tool test does, and stops an answer at 1,500 tokens. It says nothing of long work with tools.
 - Splash does not use the MTP heads of a model, and speeds up writing with a small model of its own. The app marks the `-mtp` variants and does not pick them by default.
 - Splash loads certain sizes of each architecture, from about 27 billion parameters: Qwen3.8-27B, but no Qwen3.5-4B. The app marks the others from what Hugging Face states, and Splash checks each model before it downloads its weights.
 - Models live in the Hugging Face cache, `~/.cache/huggingface`. An app opened from the Finder does not see the variables of your shell, such as `HF_HUB_CACHE` or `SPLASH_DATA_DIR`.

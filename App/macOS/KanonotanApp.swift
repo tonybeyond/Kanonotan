@@ -26,7 +26,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
     /// With its window closed, the app goes on serving and downloading.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         guard let model else { return true }
-        return !model.server.isRunning && model.library.current == nil && model.local.copy == nil
+        return !model.server.isRunning && !model.comparison.isRunning && model.library.current == nil && model.local.copy == nil
     }
 
     /// The server ends with the app; a download would go on alone.
@@ -34,6 +34,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
         guard let model else { return .terminateNow }
         model.library.stopAll()
         model.local.cancel()
+        model.comparison.cancel()
         guard model.server.isRunning else { return .terminateNow }
         Task {
             await model.server.stop()

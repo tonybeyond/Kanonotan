@@ -1,6 +1,21 @@
 import Foundation
 import Observation
 
+/// How much of the latest prompts was read before, and so did not have to be read again.
+public struct CacheUse: Hashable, Sendable {
+    public let cached: Int64
+    public let total: Int64
+    public var share: Double { Double(cached) / Double(total) }
+
+    /// Nil without a new prompt between the two.
+    init?(from old: ServerStatus?, to new: ServerStatus) {
+        // An engine that restarted counts from zero again.
+        let old = old.flatMap { $0.promptTokens <= new.promptTokens && $0.cachedTokens <= new.cachedTokens ? $0 : nil }
+        (cached, total) = (new.cachedTokens - (old?.cachedTokens ?? 0), new.promptTokens - (old?.promptTokens ?? 0))
+        if total <= 0 || cached > total { return nil }
+    }
+}
+
 /// Starts, follows and stops one Splash server.
 @MainActor @Observable public final class ServerController {
     public enum State: Hashable, Sendable {
@@ -19,7 +34,11 @@ import Observation
     /// That model, when it is another app's or in a folder of the user's.
     public private(set) var local: LocalModel?
     public private(set) var port = 8000
-    public private(set) var status: ServerStatus?
+    public private(set) var status: ServerStatus? {
+        didSet { if let status, let new = CacheUse(from: oldValue, to: status) { lastCacheUse = new } }
+    }
+    /// For the latest request, or the few that came together.
+    public private(set) var lastCacheUse: CacheUse?
     /// Called with what a running model shows of itself.
     @ObservationIgnored public var learned: (String, ModelFacts) -> Void = { _, _ in }
     public let log: URL
@@ -28,6 +47,7 @@ import Observation
     public enum Testing: Hashable, Sendable {
         case speed
         case tools(done: Int)
+        case question
     }
 
     public static let toolQuestions = ToolTest.questions.count
@@ -70,6 +90,7 @@ import Observation
         guard program == nil else { return }
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
         (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
+        lastCacheUse = nil
         do {
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -140,7 +161,19 @@ import Observation
         }
     }
 
-    private struct TestFailure: Error { let message: String }
+    /// Asks one question, for a comparison.
+    func ask(_ question: String) async throws -> ModelAnswer {
+        guard state == .ready, testing == nil, let model else { throw CancellationError() }
+        testing = .question
+        defer { testing = nil }
+        let data = try await answer(to: ModelAnswer.request(question, model: model))
+        guard let answer = ModelAnswer(data) else { throw TestFailure(message: Self.message(in: data)) }
+        return answer
+    }
+
+    struct TestFailure: Error { let message: String }
+
+    static func words(_ error: any Error) -> String { (error as? TestFailure)?.message ?? error.localizedDescription }
 
     private func run(_ kind: Testing, _ body: @escaping (String) async throws -> Void) {
         guard state == .ready, testing == nil, let model else { return }
@@ -149,7 +182,7 @@ import Observation
             defer { testing = nil }
             do { try await body(model) } catch {
                 // Cancelled, or the server stopped, which its own state tells.
-                if !Task.isCancelled, state == .ready { testFailure = (error as? TestFailure)?.message ?? error.localizedDescription }
+                if !Task.isCancelled, state == .ready { testFailure = Self.words(error) }
             }
         }
     }

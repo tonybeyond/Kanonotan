@@ -56,6 +56,17 @@
         }
       }
     },
+    "%@ of the last %@ tokens" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ des %2$@ derniers tokens"
+          }
+        }
+      }
+    },
     "%@ tokens" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -100,6 +111,17 @@
         }
       }
     },
+    "%lld tokens at %@ tokens/s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld tokens à %2$@ tokens/s"
+          }
+        }
+      }
+    },
     "%lld waiting" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -118,6 +140,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un petit modèle propose les mots suivants, et le grand les vérifie. Plus il en garde, plus il écrit vite."
+          }
+        }
+      }
+    },
+    "A task like those you give your agents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une tâche comme celles que tu donnes à tes agents"
           }
         }
       }
@@ -173,6 +206,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Adresse"
+          }
+        }
+      }
+    },
+    "Answering" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répond"
           }
         }
       }
@@ -375,6 +419,17 @@
         }
       }
     },
+    "Compare" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparer"
+          }
+        }
+      }
+    },
     "Connected as %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -474,6 +529,17 @@
         }
       }
     },
+    "Cut at %lld tokens" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Coupé à %lld tokens"
+          }
+        }
+      }
+    },
     "Delete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -562,6 +628,28 @@
         }
       }
     },
+    "Download two models to compare them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharge deux modèles pour les comparer."
+          }
+        }
+      }
+    },
+    "Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. Nothing is kept once you quit." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque modèle démarre à son tour avec ses propres réglages, répond sans raisonner d’abord, sauf si tu lui imposes un effort, puis s’arrête. Rien n’est gardé après la fermeture de l’app."
+          }
+        }
+      }
+    },
     "Every file is checked before the original is touched. On the same disk, a copy takes no extra space." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -613,6 +701,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fichiers manquants"
+          }
+        }
+      }
+    },
+    "First model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premier modèle"
+          }
+        }
+      }
+    },
+    "First word after %@ s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premier mot après %@ s"
           }
         }
       }
@@ -771,6 +881,17 @@
         }
       }
     },
+    "It stays the same whatever the model, so you can change models without changing their settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il reste le même quel que soit le modèle : tu peux en changer sans toucher à leurs réglages."
+          }
+        }
+      }
+    },
     "Its files leave the Hugging Face cache, which other apps share. Files another Splash model uses stay. This cannot be undone." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -892,6 +1013,17 @@
         }
       }
     },
+    "Model name for your agents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nom du modèle pour tes agents"
+          }
+        }
+      }
+    },
     "Models you copy or move go there. Downloads stay in the Hugging Face cache, where Splash keeps them." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -976,6 +1108,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neural Engine"
+          }
+        }
+      }
+    },
+    "No answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas de réponse"
           }
         }
       }
@@ -1211,6 +1354,28 @@
         }
       }
     },
+    "Question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Question"
+          }
+        }
+      }
+    },
+    "Read from the cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relu depuis le cache"
+          }
+        }
+      }
+    },
     "Reading speed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1394,6 +1559,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La recherche a échoué"
+          }
+        }
+      }
+    },
+    "Second model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Second modèle"
           }
         }
       }
@@ -1629,6 +1805,17 @@
         }
       }
     },
+    "Stop It and Compare" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’arrêter et comparer"
+          }
+        }
+      }
+    },
     "Stop Showing This Folder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1658,6 +1845,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrête d’abord le modèle en cours."
+          }
+        }
+      }
+    },
+    "Stop the running model?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le modèle en cours ?"
           }
         }
       }
@@ -1735,6 +1933,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Texte seulement"
+          }
+        }
+      }
+    },
+    "The agents connected to it lose their connection." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les agents qui y sont connectés perdent leur connexion."
           }
         }
       }
@@ -2010,6 +2219,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En attente du téléchargement précédent."
+          }
+        }
+      }
+    },
+    "Waiting its turn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attend son tour"
+          }
+        }
+      }
+    },
+    "What the model had already read, such as the agent's instructions, and did not read again. The larger the share, the sooner it answers." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que le modèle avait déjà lu, comme les consignes de l’agent, et n’a pas eu à relire. Plus la part est grande, plus il répond vite."
           }
         }
       }

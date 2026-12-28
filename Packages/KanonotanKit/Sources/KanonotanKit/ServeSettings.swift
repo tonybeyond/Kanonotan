@@ -150,8 +150,12 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         return settings
     }
 
+    /// The name every model answers to, so that a client keeps its settings when the model changes. The model's own works too.
+    public static let clientName = "kanonotan"
+
     public func arguments(model: String, port: Int) -> [String] {
         var args = ["serve", "--model", model, "--port", String(port), "--no-webui"]
+        args += ["--served-model-name", Self.clientName, "--announce-served-name"]
         let invalid = problems
 
         if let context, !invalid.contains(.context) {

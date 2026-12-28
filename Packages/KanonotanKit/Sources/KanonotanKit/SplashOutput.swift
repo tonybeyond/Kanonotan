@@ -157,6 +157,9 @@ public struct ServerStatus: Hashable, Sendable {
     public let tokensWritten: Int64
     /// The share of the small model's proposals that the large one kept; nil before the first.
     public let keptProposals: Double?
+    /// Tokens of all prompts, and those of them that the cache spared.
+    public let promptTokens: Int64
+    public let cachedTokens: Int64
     public let activeRequests: Int
     public let completedRequests: Int
     public let isReleased: Bool
@@ -195,6 +198,10 @@ public struct ServerStatus: Hashable, Sendable {
         self.tokensWritten = metrics.flatMap { jsonInt64($0["decode_output_tokens"]) } ?? 0
         let proposed = metrics.flatMap { jsonInt64($0["drafted_tokens"]) } ?? 0
         self.keptProposals = proposed > 0 ? metrics.flatMap { jsonDouble($0["draft_acceptance_rate"]) } : nil
+
+        let cache = object["cache"] as? [String: Any]
+        self.promptTokens = cache.flatMap { jsonInt64($0["prompt_tokens"]) } ?? 0
+        self.cachedTokens = min(cache.flatMap { jsonInt64($0["reused_tokens"]) } ?? 0, promptTokens)
 
         self.activeRequests = (object["active_requests"] as? [Any])?.count ?? 0
 
