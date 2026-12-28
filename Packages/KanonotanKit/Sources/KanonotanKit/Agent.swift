@@ -34,6 +34,28 @@ public enum Agent: String, CaseIterable, Identifiable, Sendable {
 }
 
 public enum Shell {
+    /// What a variable is in the user's terminal, which an app opened from the Finder does not see.
+    /// Their shell reads its own settings to tell; one that takes too long is stopped.
+    @MainActor public static func value(of name: String, shell: URL = user, wait: Duration = .seconds(5)) async -> String? {
+        let mark = "kanonotan:" + name + "="
+        let ask = SplashCommand(program: shell, arguments: ["-ilc", "printf '\\n\(mark)%s\\n' \"$\(name)\""], environment: ProcessInfo.processInfo.environment, directory: .homeDirectory)
+        guard let program = try? Program(ask) else { return nil }
+        let answer = Task { () -> String? in
+            for await line in program.lines where line.hasPrefix(mark) { return String(line.dropFirst(mark.count)) }
+            return nil
+        }
+        let limit = Task {
+            try await Task.sleep(for: wait)
+            answer.cancel()
+            program.kill()
+        }
+        let value = await answer.value
+        limit.cancel()
+        return value.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    public static var user: URL { URL(filePath: getpwuid(getuid()).flatMap { $0.pointee.pw_shell }.map { String(cString: $0) } ?? "/bin/zsh") }
+
     /// Writes a script where only this user can change it, and returns it.
     static func write(_ script: String, as name: String, in directory: URL) throws -> URL {
         let files = FileManager.default

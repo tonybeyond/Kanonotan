@@ -146,6 +146,38 @@ private struct GGUF {
         #expect(ModelPlace.usual(home: root, environment: ["OLLAMA_MODELS": "/Volumes/No Such Disk/Ollama"]).map(\.kind) == [.ollama])
     }
 
+    @MainActor @Test(.timeLimit(.minutes(1))) func findsTheFolderTheTerminalGivesToOllama() async throws {
+        func shell(_ name: String, _ script: String) throws -> URL { try Shell.write("#!/bin/sh\n" + script, as: name, in: root) }
+        // Settings may print anything first; the question itself is run as the user's shell would.
+        let chatty = try shell("chatty", "echo Welcome; OLLAMA_MODELS='/Volumes/No Such Disk/Ollama'; eval \"$2\"")
+        let told = await Shell.value(of: "OLLAMA_MODELS", shell: chatty)
+        #expect(told == "/Volumes/No Such Disk/Ollama")
+        #expect(ModelPlace.usual(ollama: told, home: root, environment: [:]).map(\.missingDisk) == ["No Such Disk"])
+        let silent = await Shell.value(of: "KANONOTAN_NOT_SET", shell: try shell("silent", "eval \"$2\"")), none = await Shell.value(of: "A", shell: root.appending(path: "none"))
+        #expect(silent == nil && none == nil)
+        let start = ContinuousClock.now
+        let stuck = await Shell.value(of: "A", shell: try shell("stuck", "exec sleep 30"), wait: .milliseconds(300))
+        #expect(stuck == nil && ContinuousClock.now - start < .seconds(10))
+
+        let library = LocalLibrary(file: root.appending(path: "memory.json"), usual: { ModelPlace.usual(ollama: $0, home: .temporaryDirectory.appending(path: "none"), environment: [:]) }, ollama: { told })
+        await library.refresh()
+        #expect(library.places.map(\.kind) == [.ollama])
+    }
+
+    @MainActor @Test(.timeLimit(.minutes(1))) func readsAProgramWhileAnotherIsSilent() async throws {
+        func run(_ script: String) throws -> Program {
+            try Program(SplashCommand(program: URL(filePath: "/bin/sh"), arguments: ["-c", script], environment: [:], directory: root))
+        }
+        let silent = try run("exec sleep 8")
+        try await Task.sleep(for: .milliseconds(200))
+        let start = ContinuousClock.now
+        var lines: [String] = []
+        for await line in try run(#"printf 'one\r50 %%\r\n\nété\nlast'"#).lines { lines.append(line) }
+        #expect(lines == ["one", "50 %", "été", "last"])
+        #expect(ContinuousClock.now - start < .seconds(5))
+        silent.kill()
+    }
+
     @Test func knowsAFolderWithOrWithoutAFinalSlash() throws {
         let one = ModelPlace(kind: .folder, folder: root), other = try JSONDecoder().decode(ModelPlace.self, from: Data(#"{"kind":"folder","folder":"file://\#(root.path)/"}"#.utf8))
         #expect(one == other && Set([one, other]).count == 1)
@@ -224,7 +256,7 @@ private struct GGUF {
 
     @MainActor private func library(_ folder: String = "from") -> LocalLibrary {
         let place = ModelPlace(kind: .lmStudio, folder: root.appending(path: folder))
-        return LocalLibrary(file: root.appending(path: "memory.json"), usual: { [place] }, trash: { try FileManager.default.removeItem(at: $0) })
+        return LocalLibrary(file: root.appending(path: "memory.json"), usual: { _ in [place] }, ollama: { nil }, trash: { try FileManager.default.removeItem(at: $0) })
     }
 
     @MainActor private func finish(_ library: LocalLibrary) async throws {

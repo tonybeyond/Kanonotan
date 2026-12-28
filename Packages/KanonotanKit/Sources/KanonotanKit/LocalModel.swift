@@ -30,10 +30,9 @@ public struct ModelPlace: Codable, Hashable, Sendable, Identifiable {
         return FileManager.default.fileExists(atPath: "/Volumes/" + parts[2]) ? nil : parts[2]
     }
 
-    /// Where Ollama and LM Studio keep their models unless told otherwise. An app opened from the Finder
-    /// does not see the variables of a terminal: the user can also choose a folder.
-    public static func usual(home: URL = .homeDirectory, environment: [String: String] = ProcessInfo.processInfo.environment) -> [ModelPlace] {
-        let ollama = environment["OLLAMA_MODELS"].flatMap { $0.isEmpty ? nil : URL(filePath: $0) } ?? home.appending(path: ".ollama/models")
+    /// Where Ollama and LM Studio keep their models. `ollama` is the folder the user's terminal gives.
+    public static func usual(ollama told: String? = nil, home: URL = .homeDirectory, environment: [String: String] = ProcessInfo.processInfo.environment) -> [ModelPlace] {
+        let ollama = (environment["OLLAMA_MODELS"] ?? told).flatMap { $0.isEmpty ? nil : URL(filePath: $0) } ?? home.appending(path: ".ollama/models")
         var studio = [home.appending(path: ".lmstudio/models"), home.appending(path: ".cache/lm-studio/models")]
         for settings in [".lmstudio/settings.json", ".cache/lm-studio/settings.json"] {
             guard let data = try? Data(contentsOf: home.appending(path: settings)),

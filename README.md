@@ -52,7 +52,7 @@ Kanonotan talks to huggingface.co and to the server on your Mac, which only your
 - Splash does not use the MTP heads of a model, and speeds up writing with a small model of its own. The app marks the `-mtp` variants and does not pick them by default.
 - Splash loads certain sizes of each architecture, from about 27 billion parameters: Qwen3.8-27B, but no Qwen3.5-4B. The app marks the others from what Hugging Face states, and Splash checks each model before it downloads its weights.
 - Models live in the Hugging Face cache, `~/.cache/huggingface`. An app opened from the Finder does not see the variables of your shell, such as `HF_HUB_CACHE` or `SPLASH_DATA_DIR`.
-- Kanonotan looks for Ollama's models in `~/.ollama/models` and LM Studio's in the folder of its settings. If yours are elsewhere, on another disk for example, add that folder in the settings.
+- Kanonotan looks for Ollama's models in the folder that `OLLAMA_MODELS` gives in your terminal, or else in `~/.ollama/models`, and for LM Studio's in the folder of its settings. If yours are elsewhere, on another disk for example, add that folder in the settings.
 - A model from another app needs the small speed-up model of its family, which Splash does not make optional. The app offers to download it, once.
 - Kanonotan never deletes Ollama's files, since several of its models can share one. After a copy, use `ollama rm`.
 - Splash 1.9 leaves behind the large files of a model that came from the newer `hf` tool. Kanonotan removes them after a deletion, unless another model uses them.

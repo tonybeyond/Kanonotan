@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// A running command: its output line by line, and its exit status.
 @MainActor final class Program {
@@ -26,9 +27,19 @@ import Foundation
         self.lines = lines
         do { try process.run() } catch { end.finish(); output.finish(); throw error }
         guard let reading = pipe?.fileHandleForReading else { output.finish(); return }
-        Task.detached {
-            do { for try await line in reading.bytes.lines { output.yield(line) } } catch {}
-            output.finish()
+        // `FileHandle.bytes` reads one file at a time: a silent program would hold up all the others.
+        let rest = Mutex(Data())
+        reading.readabilityHandler = { file in
+            let new = file.availableData
+            let found = rest.withLock { rest in
+                rest += new
+                var parts = rest.split(omittingEmptySubsequences: false) { $0 == 10 || $0 == 13 }
+                // The last line may not be whole yet.
+                rest = new.isEmpty ? Data() : Data(parts.removeLast())
+                return parts.filter { !$0.isEmpty }.map { String(decoding: $0, as: UTF8.self) }
+            }
+            for line in found { output.yield(line) }
+            if new.isEmpty { file.readabilityHandler = nil; output.finish() }
         }
     }
 

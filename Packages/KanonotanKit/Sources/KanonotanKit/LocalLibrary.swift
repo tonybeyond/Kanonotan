@@ -28,14 +28,19 @@ import Observation
     private var memory: Memory
     private var copying: Task<Void, Never>?
     private let file: URL
-    private let usual: @Sendable () -> [ModelPlace]
+    private let usual: @Sendable (_ ollama: String?) -> [ModelPlace]
+    /// Ollama's folder in the user's terminal, asked once.
+    private let asking: Task<String?, Never>
+    private var ollama: String?
     private let trash: @Sendable (URL) throws -> Void
     private let finder = LocalFinder()
     private var searches = 0
 
-    public init(file: URL, usual: @escaping @Sendable () -> [ModelPlace] = { ModelPlace.usual() },
+    public init(file: URL, usual: @escaping @Sendable (_ ollama: String?) -> [ModelPlace] = { ModelPlace.usual(ollama: $0) },
+                ollama: @escaping @MainActor @Sendable () async -> String? = { await Shell.value(of: "OLLAMA_MODELS") },
                 trash: @escaping @Sendable (URL) throws -> Void = ModelCopy.trash) {
         (self.file, self.usual, self.trash) = (file, usual, trash)
+        asking = Task { await ollama() }
         memory = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Memory.self, from: $0) } ?? Memory()
         places = allPlaces()
         models = places.flatMap { memory.seen[$0.id] ?? [] }
@@ -50,6 +55,7 @@ import Observation
     public func isAway(_ model: LocalModel) -> Bool { away.contains(model.place.id) }
 
     public func refresh() async {
+        ollama = await asking.value
         searches += 1
         let search = searches
         places = allPlaces()
@@ -129,7 +135,7 @@ import Observation
 
     private func allPlaces() -> [ModelPlace] {
         var all: [ModelPlace] = []
-        for place in memory.chosen + usual() + [memory.destination.map { ModelPlace(kind: .folder, folder: $0) }].compactMap(\.self)
+        for place in memory.chosen + usual(ollama) + [memory.destination.map { ModelPlace(kind: .folder, folder: $0) }].compactMap(\.self)
         where !all.contains(where: { $0.folder.path == place.folder.path }) { all.append(place) }
         return all
     }
