@@ -107,7 +107,7 @@ struct ServerView: View {
 
     private var agents: some View {
         Section {
-            LabeledContent("Folder to work in") {
+            LabeledContent("Project folder for the agent") {
                 Text(verbatim: (folder.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.head)
                 Button("Choose…") { choosingFolder = true }
             }

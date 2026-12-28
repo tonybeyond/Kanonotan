@@ -364,17 +364,6 @@
         }
       }
     },
-    "Folder to work in" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dossier de travail"
-          }
-        }
-      }
-    },
     "Free the memory after (minutes)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -701,6 +690,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Port"
+          }
+        }
+      }
+    },
+    "Project folder for the agent" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossier du projet pour l’agent"
           }
         }
       }
