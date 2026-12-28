@@ -71,6 +71,60 @@ import Testing
         #expect(ServerController.message(in: Data("oops".utf8)) == "oops")
     }
 
+    @Test @MainActor func measuresBetweenTwoReadings() throws {
+        // 100 tokens at 10/s, then 200 more at 40/s: 300 in 15 s.
+        #expect(try abs(#require(ServerController.speed(from: (100, 10), to: (300, 20))) - 40) < 0.001)
+        #expect(ServerController.speed(from: (0, nil), to: (300, 20)) == 20)
+        #expect(ServerController.speed(from: (300, 20), to: (300, 20)) == nil && ServerController.speed(from: (0, nil), to: (0, nil)) == nil)
+    }
+
+    @Test func offersToInstallSplash() throws {
+        let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        #expect(SplashRuntime.homebrew(in: [folder.path]) == nil)
+        let bin = folder.appending(path: "it's/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        try Data("#!/bin/sh\necho \"$@\"\n".utf8).write(to: bin.appending(path: "brew"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.appending(path: "brew").path)
+        let brew = try #require(SplashRuntime.homebrew(in: ["/nowhere", folder.appending(path: "it's").path]))
+        let script = try SplashRuntime.writeInstaller(in: folder, homebrew: brew)
+        let process = Process(), output = Pipe()
+        (process.executableURL, process.standardOutput) = (script, output)
+        try process.run()
+        process.waitUntilExit()
+        #expect(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self) == "install incoai/tap/splash\n")
+    }
+
+    @Test func judgesToolCalls() throws {
+        func judge(_ message: String, _ index: Int) -> ToolTest.Outcome? {
+            ToolTest.outcome(of: Data(#"{"choices":[{"message":\#(message)}]}"#.utf8), to: ToolTest.questions[index])
+        }
+        func call(_ name: String, _ arguments: String) -> String {
+            let quoted = String(decoding: try! JSONEncoder().encode(arguments), as: UTF8.self)
+            return #"{"content":null,"tool_calls":[{"function":{"name":"\#(name)","arguments":\#(quoted)}}]}"#
+        }
+        #expect(judge(call("read_file", #"{"path":"./config/app.yaml"}"#), 0) == .right)
+        #expect(judge(call("run_command", #"{"command":"head -45 config/app.yaml"}"#), 0) == .right)
+        #expect(judge(call("read_file", #"{"path":"app.yaml"}"#), 0) == .wrong && judge(call("fetch_page", #"{"url":"config/app.yaml"}"#), 0) == .wrong)
+        #expect(judge(call("read_file", #"{"path":"config/app.yaml""#), 0) == .wrong)
+        #expect(judge(#"{"content":"Here are the first 45 lines"}"#, 0) == .withoutTool && judge(#"{"content":"x","tool_calls":[]}"#, 0) == .withoutTool)
+        #expect(judge(call("write_file", #"{"path":"salut.txt","content":"Bonjour"}"#), 15) == .right)
+        #expect(ToolTest.outcome(of: Data("{}".utf8), to: ToolTest.questions[0]) == nil)
+    }
+
+    @Test func asksWithTools() throws {
+        #expect(ToolTest.questions.count == 20)
+        let names: Set = ["read_file", "write_file", "list_folder", "search_text", "run_command", "fetch_page"]
+        for question in ToolTest.questions {
+            #expect(!question.tools.isEmpty && question.tools.isSubset(of: names))
+            let body = try #require(JSONSerialization.jsonObject(with: ToolTest.request(question, model: "a/b")) as? [String: Any])
+            #expect((body["tools"] as? [Any])?.count == names.count)
+        }
+        #expect(ToolScore(right: 19, total: 20).isReliable && !ToolScore(right: 18, total: 20).isReliable && !ToolScore().isReliable)
+        // Facts kept by an earlier version.
+        #expect(try JSONDecoder().decode(ModelFacts.self, from: Data(#"{"reading":9}"#.utf8)) == ModelFacts(reading: 9))
+    }
+
     @Test func marksMTPVariants() {
         let variants = HubDecoding.variants(["B-27B-PQ2_0.gguf", "B-27B-PQ2_0-mtp.gguf", "B-27B-Q2_0.gguf"].map { HubFile(path: $0, size: 1) })
         #expect(Set(variants.filter(\.hasMTP).map(\.name)) == ["PQ2_0-mtp"] && variants.count == 3)

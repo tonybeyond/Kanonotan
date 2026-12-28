@@ -16,7 +16,22 @@ public struct SplashRuntime: Hashable, Sendable {
     private let root: URL
     private let python: URL
 
-    public static func find(in prefixes: [String] = ["/opt/homebrew", "/usr/local"]) -> SplashRuntime? {
+    /// Homebrew's usual folders, or the one of `defaults write com.… HomebrewPrefix`.
+    public static var prefixes: [String] {
+        UserDefaults.standard.string(forKey: "HomebrewPrefix").map { [$0] } ?? ["/opt/homebrew", "/usr/local"]
+    }
+
+    /// Homebrew itself, which installs Splash.
+    public static func homebrew(in prefixes: [String] = prefixes) -> URL? {
+        prefixes.lazy.map { URL(filePath: $0).appending(path: "bin/brew") }.first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
+
+    /// Writes a script for the user's terminal, where Homebrew shows what it does and may ask for a password.
+    public static func writeInstaller(in directory: URL, homebrew: URL) throws -> URL {
+        try Shell.write("#!/bin/sh\nexec \(Shell.quoted(homebrew.path)) install incoai/tap/splash\n", as: "Splash.command", in: directory)
+    }
+
+    public static func find(in prefixes: [String] = prefixes) -> SplashRuntime? {
         prefixes.lazy.compactMap { SplashRuntime(prefix: URL(filePath: $0)) }.first
     }
 

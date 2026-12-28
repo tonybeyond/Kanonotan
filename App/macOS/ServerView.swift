@@ -123,8 +123,11 @@ struct ServerView: View {
             if server.status?.isReleased == true {
                 Label("Memory freed after a pause. The next request loads the model again.", systemImage: "moon.zzz").foregroundStyle(.secondary)
             }
-            if let model = server.model { WaitRow(wait: app.wait(model, shape: server.local?.shape ?? app.cached(model)?.shape)) }
-            speedTest
+            if let model = server.model {
+                WaitRow(wait: app.wait(model, shape: server.local?.shape ?? app.cached(model)?.shape))
+                ToolRow(score: app.facts[model]?.tools)
+            }
+            tests
         }
     }
 
@@ -138,17 +141,30 @@ struct ServerView: View {
         }
     }
 
-    @ViewBuilder private var speedTest: some View {
+    private var canTest: Bool { server.state == .ready && server.testing == nil && server.status?.activeRequests ?? 0 == 0 }
+
+    @ViewBuilder private var tests: some View {
         LabeledContent {
-            if server.isTesting {
+            if server.testing == .speed {
                 ProgressView().controlSize(.small)
                 Button("Cancel") { server.cancelTest() }
             } else {
-                Button("Test the Speed") { server.testSpeed() }.disabled(server.state != .ready || server.status?.activeRequests ?? 0 > 0)
+                Button("Test the Speed") { server.testSpeed() }.disabled(!canTest)
             }
         } label: {
             Text("Speed test")
-            Text("Reads about 2,800 tokens and writes 256, in a minute at most on most models.")
+            Text("Reads about 2,800 tokens and writes 256 of code, in a minute at most on most models. Other texts are written more slowly.")
+        }
+        LabeledContent {
+            if case .tools(let done) = server.testing {
+                ProgressView(value: Double(done), total: Double(ServerController.toolQuestions)).frame(width: 120)
+                Button("Cancel") { server.cancelTest() }
+            } else {
+                Button("Test the Tools") { server.testTools() }.disabled(!canTest)
+            }
+        } label: {
+            Text("Tool test")
+            Text("Asks \(ServerController.toolQuestions) questions that need a tool, such as reading a file. No tool is run.")
         }
         if let failure = server.testFailure { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled) }
     }

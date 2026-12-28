@@ -53,7 +53,7 @@ import SwiftUI
         let old = facts[model]
         var reasoning = new.reasoning ?? old?.reasoning
         if reasoning?.usual == nil { reasoning?.usual = old?.reasoning?.usual }
-        facts[model] = ModelFacts(reasoning: reasoning, reading: new.reading ?? old?.reading, writing: new.writing ?? old?.writing)
+        facts[model] = ModelFacts(reasoning: reasoning, reading: new.reading ?? old?.reading, writing: new.writing ?? old?.writing, tools: new.tools ?? old?.tools)
         // Lost, it is learned again at the next start.
         try? JSONEncoder().encode(facts).write(to: Self.factsFile, options: .atomic)
     }
@@ -133,6 +133,10 @@ import SwiftUI
         library.downloadDraft(repository, token: token) { [self] in
             if server.missingDraft == repository, server.local == model { start(model, port: port) }
         }
+    }
+
+    func installer(_ homebrew: URL) throws -> URL {
+        try SplashRuntime.writeInstaller(in: Self.folder.appending(path: "agents"), homebrew: homebrew)
     }
 
     /// Writes a script that opens the agent, for the user's terminal.

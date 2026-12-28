@@ -15,6 +15,7 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Models you already have**: those of Ollama and LM Studio, and of any folder you add, run from where they are. You can also copy or move them, and those of Splash, to a folder of your own.
 - **Downloads and deletions**, through Splash: one download at a time, with its progress. A cancelled one goes on from where it stopped.
 - **The server**: start it, stop it, and see its state, memory, reading and writing speeds, how much the speed-up model helps, and whether the Neural Engine takes part. A speed test takes a minute at most on most models.
+- **Does it use its tools?** Twenty questions that need a tool, such as reading a file, show whether a model looks before it answers or makes things up. No tool is run.
 - **Your agents**: Claude Code, OpenCode or Hermes open in your terminal, in the folder you choose, connected to the running model.
 
 The interface is in English and French.
@@ -22,7 +23,7 @@ The interface is in English and French.
 ## Requirements
 
 - A Mac with Apple silicon, M3 or later, and macOS 27.
-- Splash: `brew install incoai/tap/splash`
+- Splash: `brew install incoai/tap/splash`. The app tells when it is missing, and can run this command in your terminal.
 
 ## Build
 
@@ -47,10 +48,11 @@ Kanonotan talks to huggingface.co and to the server on your Mac, which only your
 - The memory rating is an estimate: the weights, the conversation cache and 2 GB for the rest. It counts the whole model as held in memory, so it is stricter than Splash for models that Splash can partly read from the SSD.
 - The waiting time is a rough estimate until the model has run, drawn from two models measured on one M3 Pro. It counts the GPU cores but not their generation, so newer chips should do better.
 - The Neural Engine helps to read long prompts, with dense models only. Splash does the rest on the GPU, and leaves only small steps to the CPU.
+- The tool test is short, and its result can change by one or two from one run to the next. It says nothing of how good the code is.
 - Splash does not use the MTP heads of a model, and speeds up writing with a small model of its own. The app marks the `-mtp` variants and does not pick them by default.
 - Splash loads certain sizes of each architecture, from about 27 billion parameters: Qwen3.8-27B, but no Qwen3.5-4B. The app marks the others from what Hugging Face states, and Splash checks each model before it downloads its weights.
 - Models live in the Hugging Face cache, `~/.cache/huggingface`. An app opened from the Finder does not see the variables of your shell, such as `HF_HUB_CACHE` or `SPLASH_DATA_DIR`.
-- Kanonotan looks for Ollama's models in `~/.ollama/models` and LM Studio's in the folder of its settings. If yours are elsewhere, on another disk for example, add that folder yourself.
+- Kanonotan looks for Ollama's models in `~/.ollama/models` and LM Studio's in the folder of its settings. If yours are elsewhere, on another disk for example, add that folder in the settings.
 - A model from another app needs the small speed-up model of its family, which Splash does not make optional. The app offers to download it, once.
 - Kanonotan never deletes Ollama's files, since several of its models can share one. After a copy, use `ollama rm`.
 - Splash 1.9 leaves behind the large files of a model that came from the newer `hf` tool. Kanonotan removes them after a deletion, unless another model uses them.

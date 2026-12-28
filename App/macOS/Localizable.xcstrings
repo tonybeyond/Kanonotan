@@ -78,6 +78,17 @@
         }
       }
     },
+    "%lld of %lld right" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld justes sur %2$lld"
+          }
+        }
+      }
+    },
     "%lld running, %lld done" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -177,6 +188,28 @@
         }
       }
     },
+    "Answers without a tool: %lld. It may then make up what is in a file." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réponses sans outil : %lld. Il risque alors d'inventer le contenu d'un fichier."
+          }
+        }
+      }
+    },
+    "Asks %lld questions that need a tool, such as reading a file. No tool is run." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pose %lld questions qui demandent un outil, comme lire un fichier. Aucun outil n'est exécuté."
+          }
+        }
+      }
+    },
     "Automatic" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -239,6 +272,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les changements s’appliquent au prochain démarrage."
+          }
+        }
+      }
+    },
+    "Change…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier…"
           }
         }
       }
@@ -360,6 +404,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Précision de la conversation"
+          }
+        }
+      }
+    },
+    "Copies" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copies"
           }
         }
       }
@@ -562,6 +617,39 @@
         }
       }
     },
+    "Folders searched for models" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dossiers où chercher des modèles"
+          }
+        }
+      }
+    },
+    "Forget This Folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublier ce dossier"
+          }
+        }
+      }
+    },
+    "Forget this folder. Its files stay." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublier ce dossier. Ses fichiers restent."
+          }
+        }
+      }
+    },
     "Free the memory after (minutes)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -569,6 +657,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Libérer la mémoire après (minutes)"
+          }
+        }
+      }
+    },
+    "Get Homebrew" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Obtenir Homebrew"
           }
         }
       }
@@ -639,13 +738,13 @@
         }
       }
     },
-    "Install it with Homebrew, then check again." : {
+    "Install in Terminal" : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Installe-le avec Homebrew, puis vérifie à nouveau."
+            "value" : "Installer dans le terminal"
           }
         }
       }
@@ -657,6 +756,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il aide le GPU à lire les longs messages, avec les modèles denses seulement. Le GPU fait le reste."
+          }
+        }
+      }
+    },
+    "It is installed with Homebrew, which this Mac does not have either. Install Homebrew first, then run this command." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il s'installe avec Homebrew, absent lui aussi de ce Mac. Installe d'abord Homebrew, puis lance cette commande."
           }
         }
       }
@@ -679,6 +789,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kanonotan"
+          }
+        }
+      }
+    },
+    "Kanonotan can open your terminal and install it with this command." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan peut ouvrir ton terminal et l'installer avec cette commande."
           }
         }
       }
@@ -767,6 +888,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Modèle"
+          }
+        }
+      }
+    },
+    "Models you copy or move go there. Downloads stay in the Hugging Face cache, where Splash keeps them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les modèles que tu copies ou déplaces vont là. Les téléchargements restent dans le cache Hugging Face, où Splash les garde."
           }
         }
       }
@@ -877,6 +1009,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun modèle trouvé ici."
+          }
+        }
+      }
+    },
+    "None" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun"
           }
         }
       }
@@ -1090,13 +1233,13 @@
         }
       }
     },
-    "Reads about 2,800 tokens and writes 256, in a minute at most on most models." : {
+    "Reads about 2,800 tokens and writes 256 of code, in a minute at most on most models. Other texts are written more slowly." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Lit environ 2 800 tokens et en écrit 256, en une minute au plus avec la plupart des modèles."
+            "value" : "Lit environ 2 800 tokens et écrit 256 tokens de code, en une minute au plus avec la plupart des modèles. Les autres textes s'écrivent plus lentement."
           }
         }
       }
@@ -1574,6 +1717,17 @@
         }
       }
     },
+    "Test the Tools" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tester les outils"
+          }
+        }
+      }
+    },
     "Text only" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1728,6 +1882,17 @@
         }
       }
     },
+    "Those of Splash, Ollama and LM Studio are found by themselves in their usual places." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ceux de Splash, d'Ollama et de LM Studio sont trouvés tout seuls à leur emplacement habituel."
+          }
+        }
+      }
+    },
     "Tight" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1768,6 +1933,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trop de requêtes. Réessaie dans quelques minutes."
+          }
+        }
+      }
+    },
+    "Tool calls" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appels d'outils"
+          }
+        }
+      }
+    },
+    "Tool test" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test des outils"
           }
         }
       }

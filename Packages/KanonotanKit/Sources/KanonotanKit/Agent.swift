@@ -29,16 +29,21 @@ public enum Agent: String, CaseIterable, Identifiable, Sendable {
 
     /// Writes the script where only this user can change it, and returns it.
     public func writeScript(in directory: URL, program: URL, port: Int, folder: URL) throws -> URL {
-        let files = FileManager.default
-        try files.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let file = directory.appending(path: "\(title).command")
-        try Data(script(program: program, port: port, folder: folder).utf8).write(to: file, options: .atomic)
-        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
-        return file
+        try Shell.write(script(program: program, port: port, folder: folder), as: "\(title).command", in: directory)
     }
 }
 
 public enum Shell {
+    /// Writes a script where only this user can change it, and returns it.
+    static func write(_ script: String, as name: String, in directory: URL) throws -> URL {
+        let files = FileManager.default
+        try files.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let file = directory.appending(path: name)
+        try Data(script.utf8).write(to: file, options: .atomic)
+        try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        return file
+    }
+
     public static func quoted(_ word: String) -> String {
         word.wholeMatch(of: /[A-Za-z0-9_.:\/=-]+/) != nil ? word : "'" + word.replacing("'", with: #"'\''"#) + "'"
     }

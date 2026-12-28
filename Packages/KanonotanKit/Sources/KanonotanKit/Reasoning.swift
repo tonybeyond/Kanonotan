@@ -48,8 +48,10 @@ public struct ModelFacts: Codable, Hashable, Sendable {
     /// Tokens read and written a second.
     public var reading: Double?
     public var writing: Double?
+    /// From the test of its tool calls.
+    public var tools: ToolScore?
 
-    public init(reasoning: Reasoning? = nil, reading: Double? = nil, writing: Double? = nil) {
-        (self.reasoning, self.reading, self.writing) = (reasoning, reading, writing)
+    public init(reasoning: Reasoning? = nil, reading: Double? = nil, writing: Double? = nil, tools: ToolScore? = nil) {
+        (self.reasoning, self.reading, self.writing, self.tools) = (reasoning, reading, writing, tools)
     }
 }

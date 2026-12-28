@@ -102,6 +102,7 @@ struct InstalledDetail: View {
                 // Always there, so that the buttons below never move under the pointer.
                 LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.id, size: model.size, shape: known)) }
                 WaitRow(wait: app.wait(model.id, shape: known))
+                ToolRow(score: app.facts[model.id]?.tools)
             }
             ModelActions(id: model.id, size: model.size)
             if let local { Migration(model: local) }
@@ -191,17 +192,34 @@ struct ModelActions: View {
 
 struct SplashMissing: View {
     @Environment(AppModel.self) private var app
+    @State private var problem: String?
 
     var body: some View {
+        // Looked for again with each check, which the app also makes when it comes to the front.
+        let homebrew = SplashRuntime.homebrew()
         VStack(alignment: .leading, spacing: 6) {
             Label("Splash, which runs the models, is not installed.", systemImage: "shippingbox")
-            Text("Install it with Homebrew, then check again.").foregroundStyle(.secondary)
+            if homebrew == nil {
+                Text("It is installed with Homebrew, which this Mac does not have either. Install Homebrew first, then run this command.").foregroundStyle(.secondary)
+            } else {
+                Text("Kanonotan can open your terminal and install it with this command.").foregroundStyle(.secondary)
+            }
             Text(verbatim: SplashRuntime.installCommand).font(.callout.monospaced()).textSelection(.enabled)
         }
         HStack {
+            if let homebrew {
+                Button("Install in Terminal") { install(homebrew) }.buttonStyle(.borderedProminent)
+            } else if let site = URL(string: "https://brew.sh") {
+                Link("Get Homebrew", destination: site)
+            }
             CopyButton(title: "Copy Command", text: SplashRuntime.installCommand)
             Button("Check Again") { Task { await app.refresh() } }
         }
+        if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
+    }
+
+    private func install(_ homebrew: URL) {
+        do { problem = NSWorkspace.shared.open(try app.installer(homebrew)) ? nil : String(localized: "No app opens terminal scripts on this Mac.") } catch { problem = AppModel.words(error) }
     }
 }
 
@@ -318,5 +336,22 @@ struct WaitRow: View {
         // Rounded as roughly as it is known.
         let rounded = seconds < 60 ? max((seconds / 5).rounded() * 5, 5) : (seconds / 60).rounded() * 60
         return Duration.seconds(rounded).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
+    }
+}
+
+/// Whether the model looks before it answers. Shown only once it was tested.
+struct ToolRow: View {
+    let score: ToolScore?
+
+    var body: some View {
+        if let score {
+            LabeledContent("Tool calls") {
+                Label("\(score.right) of \(score.total) right", systemImage: score.isReliable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(score.isReliable ? .green : .orange)
+            }
+            if score.withoutTool > 0 {
+                Text("Answers without a tool: \(score.withoutTool). It may then make up what is in a file.").font(.callout).foregroundStyle(.secondary)
+            }
+        }
     }
 }

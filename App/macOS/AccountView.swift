@@ -1,5 +1,8 @@
+import AppKit
+import KanonotanKit
 import SwiftUI
 
+/// The settings of the app itself; those of a model are on its page.
 struct AccountView: View {
     @Environment(AppModel.self) private var app
     @State private var token = ""
@@ -27,10 +30,11 @@ struct AccountView: View {
             } footer: {
                 Text("A token with read access is enough. It is only sent to huggingface.co.")
             }
+            FolderSettings()
         }
         .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 560)
+        .frame(minHeight: 420, idealHeight: 560)
     }
 
     private func connect() {
@@ -42,6 +46,65 @@ struct AccountView: View {
                 token = ""
                 message = String(localized: "Connected as \(name).")
             } catch { message = AppModel.words(error) }
+        }
+    }
+}
+
+private struct FolderSettings: View {
+    @Environment(AppModel.self) private var app
+    @State private var choosing = false
+    @State private var adding = false
+
+    var body: some View {
+        Section {
+            LabeledContent("Your models folder") {
+                if let folder = app.local.destination {
+                    Text(verbatim: (folder.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.head).help(Text(verbatim: folder.path))
+                } else {
+                    Text("None").foregroundStyle(.secondary)
+                }
+                Button("Choose…") { choosing = true }
+                if app.local.destination != nil {
+                    Button("Forget This Folder", systemImage: "minus.circle") { Task { await app.local.setDestination(nil) } }.labelStyle(.iconOnly).buttonStyle(.plain)
+                        .help("Forget this folder. Its files stay.")
+                }
+            }
+            .disabled(app.local.copy != nil)
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+                if case .success(let url) = result { Task { await app.local.setDestination(url) } }
+            }
+        } header: {
+            Text("Copies")
+        } footer: {
+            Text("Models you copy or move go there. Downloads stay in the Hugging Face cache, where Splash keeps them.")
+        }
+        Section {
+            ForEach(app.local.places) { place in
+                LabeledContent {
+                    Button("Show in Finder", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([place.folder]) }
+                        .labelStyle(.iconOnly).buttonStyle(.plain).disabled(!place.exists).help("Show in Finder")
+                    if app.local.isChosen(place) {
+                        Button("Stop Showing This Folder", systemImage: "minus.circle") { Task { await app.local.remove(place) } }
+                            .labelStyle(.iconOnly).buttonStyle(.plain).help("Stop showing this folder. Its files stay.")
+                    }
+                } label: {
+                    Text(verbatim: place.title)
+                    Text(verbatim: (place.folder.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.head)
+                    if let disk = place.missingDisk {
+                        Text("The disk “\(disk)” is not connected.").foregroundStyle(.orange)
+                    } else if !place.exists {
+                        Text("This folder is missing.").foregroundStyle(.orange)
+                    }
+                }
+            }
+            Button("Add a Folder of Models…") { adding = true }
+                .fileImporter(isPresented: $adding, allowedContentTypes: [.folder]) { result in
+                    if case .success(let url) = result { Task { await app.local.add(url) } }
+                }
+        } header: {
+            Text("Folders searched for models")
+        } footer: {
+            Text("Those of Splash, Ollama and LM Studio are found by themselves in their usual places.")
         }
     }
 }

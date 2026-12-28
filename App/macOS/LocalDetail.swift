@@ -31,14 +31,7 @@ struct PlaceSection: View {
             }
             ForEach(models) { LocalRow(model: $0).tag(AppModel.Item.local($0.id)) }
         } header: {
-            HStack {
-                Text(verbatim: place.title).help(Text(verbatim: place.folder.path))
-                if app.local.isChosen(place) {
-                    Spacer()
-                    Button("Stop Showing This Folder", systemImage: "minus.circle") { Task { await app.local.remove(place) } }
-                        .labelStyle(.iconOnly).buttonStyle(.plain).help("Stop showing this folder. Its files stay.")
-                }
-            }
+            Text(verbatim: place.title).help(Text(verbatim: place.folder.path))
         }
     }
 }
@@ -90,6 +83,7 @@ struct LocalDetail: View {
                 LabeledContent("Size", value: model.size.formatted(.byteCount(style: .file)))
                 LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.name, size: model.size, shape: model.shape)) }
                 if model.isSupported != false { WaitRow(wait: app.wait(model.name, shape: model.shape)) }
+                ToolRow(score: app.facts[model.name]?.tools)
                 LabeledContent("Comes from") {
                     Text(verbatim: model.place.title)
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: model.id)]) }.disabled(away)
@@ -147,8 +141,12 @@ struct Migration: View {
     private var content: some View {
         Section {
             LabeledContent("Your models folder") {
-                if let folder = app.local.destination { Text(verbatim: (folder.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.head) }
-                Button("Choose…") { choosing = true }.disabled(app.local.copy != nil)
+                if let folder = app.local.destination {
+                    Text(verbatim: (folder.path as NSString).abbreviatingWithTildeInPath).lineLimit(1).truncationMode(.head)
+                    SettingsLink { Text("Change…") }
+                } else {
+                    Button("Choose…") { choosing = true }
+                }
             }
             if let copy = app.local.copy, copy.model.id == model.id {
                 ProgressView(value: copy.fraction) { Text(copy.isMove ? "Moving…" : "Copying…") }

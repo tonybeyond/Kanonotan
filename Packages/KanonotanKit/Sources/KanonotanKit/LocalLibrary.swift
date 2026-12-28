@@ -81,8 +81,9 @@ import Observation
         await refresh()
     }
 
-    public func setDestination(_ folder: URL) async {
-        memory.destination = folder.standardizedFileURL
+    /// Without one, models can no longer be copied; those already there stay.
+    public func setDestination(_ folder: URL?) async {
+        memory.destination = folder?.standardizedFileURL
         await refresh()
     }
 

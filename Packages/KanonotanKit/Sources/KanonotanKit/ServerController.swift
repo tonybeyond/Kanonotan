@@ -25,13 +25,21 @@ import Observation
     public let log: URL
     private let records: URL
     private let links: LocalLinks
-    /// Whether the speed test runs, and why the last one failed.
-    public private(set) var isTesting = false
+    public enum Testing: Hashable, Sendable {
+        case speed
+        case tools(done: Int)
+    }
+
+    public static let toolQuestions = ToolTest.questions.count
+    /// The test that runs, and why the last one failed.
+    public private(set) var testing: Testing?
     public private(set) var testFailure: String?
     @ObservationIgnored private var test: Task<Void, Never>?
     private var program: Program?
     private var settings = ServeSettings()
     private var facts = ModelFacts()
+    /// The short questions of the tool test say little of the speed an agent gets, and the status counts them too.
+    private var countsTools = false
 
     /// `records` is where Splash keeps the state of each server, whatever its settings.
     public init(log: URL, records: URL = .applicationSupportDirectory.appending(path: "Splash/runtime"),
@@ -61,7 +69,7 @@ import Observation
     private func start(_ model: String, local: LocalModel?, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
         guard program == nil else { return }
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
-        (self.settings, facts, testFailure) = (settings, ModelFacts(), nil)
+        (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
         do {
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -97,29 +105,64 @@ import Observation
 
     /// Has the model read and write enough for its speeds to be learned from the status.
     public func testSpeed() {
-        guard state == .ready, !isTesting, let model, let url = URL(string: address + "/v1/chat/completions") else { return }
-        (isTesting, testFailure) = (true, nil)
-        test = Task {
-            defer { isTesting = false }
-            do {
-                var request = URLRequest(url: url, timeoutInterval: 900)
-                request.httpMethod = "POST"
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-                request.httpBody = try Self.speedTest(model: model)
-                let (data, response) = try await Self.session.data(for: request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                    testFailure = Self.message(in: data)
-                    return
-                }
-                if let latest = await fetch("/status").flatMap(ServerStatus.init) {
-                    status = latest
-                    await learn(from: latest)
-                }
-            } catch {
-                // Cancelled, or the server stopped, which its own state tells.
-                if !Task.isCancelled, state == .ready { testFailure = error.localizedDescription }
+        run(.speed) { [self] model in
+            let before = await fetch("/status").flatMap(ServerStatus.init)
+            _ = try await answer(to: Self.speedTest(model: model))
+            guard let after = await fetch("/status").flatMap(ServerStatus.init) else { return }
+            status = after
+            if countsTools, let before {
+                facts.reading = Self.speed(from: (before.tokensRead, before.readingTokensPerSecond), to: (after.tokensRead, after.readingTokensPerSecond)) ?? facts.reading
+                facts.writing = Self.speed(from: (before.tokensWritten, before.tokensPerSecond), to: (after.tokensWritten, after.tokensPerSecond)) ?? facts.writing
+                learned(model, facts)
+            } else {
+                await learn(from: after)
             }
         }
+    }
+
+    /// Asks for what only a tool can tell, and counts the right calls.
+    public func testTools() {
+        run(.tools(done: 0)) { [self] model in
+            countsTools = true
+            var score = ToolScore(total: ToolTest.questions.count)
+            for (index, question) in ToolTest.questions.enumerated() {
+                let data = try await answer(to: ToolTest.request(question, model: model))
+                switch ToolTest.outcome(of: data, to: question) {
+                case .right: score.right += 1
+                case .withoutTool: score.withoutTool += 1
+                case .wrong: break
+                case nil: throw TestFailure(message: Self.message(in: data))
+                }
+                testing = .tools(done: index + 1)
+            }
+            facts.tools = score
+            learned(model, facts)
+        }
+    }
+
+    private struct TestFailure: Error { let message: String }
+
+    private func run(_ kind: Testing, _ body: @escaping (String) async throws -> Void) {
+        guard state == .ready, testing == nil, let model else { return }
+        (testing, testFailure) = (kind, nil)
+        test = Task {
+            defer { testing = nil }
+            do { try await body(model) } catch {
+                // Cancelled, or the server stopped, which its own state tells.
+                if !Task.isCancelled, state == .ready { testFailure = (error as? TestFailure)?.message ?? error.localizedDescription }
+            }
+        }
+    }
+
+    private func answer(to body: Data) async throws -> Data {
+        guard let url = URL(string: address + "/v1/chat/completions") else { throw URLError(.badURL) }
+        var request = URLRequest(url: url, timeoutInterval: 900)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        let (data, response) = try await Self.session.data(for: request)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw TestFailure(message: Self.message(in: data)) }
+        return data
     }
 
     public func cancelTest() { test?.cancel() }
@@ -133,6 +176,13 @@ import Observation
             "cache_salt": UUID().uuidString,
             "messages": [["role": "user", "content": text + "\nWrite a Swift type that stores these values and computes their mean, median and variance, with tests."]],
         ] as [String: Any])
+    }
+
+    /// The speed between two readings of a total and of its average speed.
+    static func speed(from old: (tokens: Int64, speed: Double?), to new: (tokens: Int64, speed: Double?)) -> Double? {
+        guard let speed = new.speed, speed > 0 else { return nil }
+        let seconds = Double(new.tokens) / speed - (old.speed.map { Double(old.tokens) / $0 } ?? 0)
+        return new.tokens > old.tokens && seconds > 0 ? Double(new.tokens - old.tokens) / seconds : nil
     }
 
     static func message(in answer: Data) -> String {
@@ -182,8 +232,8 @@ import Observation
             if settings.reasoningEffort != nil { new.reasoning?.usual = nil }
         }
         // Too few tokens tell little of the speed.
-        if status.tokensRead >= 2000 { new.reading = status.readingTokensPerSecond }
-        if status.tokensWritten >= 200 { new.writing = status.tokensPerSecond }
+        if !countsTools, status.tokensRead >= 2000 { new.reading = status.readingTokensPerSecond }
+        if !countsTools, status.tokensWritten >= 200 { new.writing = status.tokensPerSecond }
         guard new != facts, self.model == model, !Task.isCancelled else { return }
         facts = new
         learned(model, new)
