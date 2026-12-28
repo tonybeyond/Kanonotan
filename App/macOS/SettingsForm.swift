@@ -5,6 +5,23 @@ import SwiftUI
 struct SettingsForm: View {
     @Binding var settings: ServeSettings
     let maximumContext: Int?
+    /// Nil where nothing is known of the model yet.
+    var reasoning: Reasoning?
+
+    private var efforts: [String] { reasoning?.choices ?? ["none"] + Reasoning.all }
+
+    /// An effort kept from before that the model does not know counts as none.
+    private var effort: Binding<String?> {
+        Binding { settings.reasoningEffort.flatMap { efforts.contains($0) ? $0 : nil } } set: { new in
+            settings.reasoningEffort = new
+            if new == nil { settings.effortForAll = false }
+        }
+    }
+
+    private var automatic: Text {
+        if let usual = reasoning?.usual { return Text("Automatic (\(usual))") }
+        return reasoning?.efforts.isEmpty == true ? Text("Automatic (on)") : Text("Automatic")
+    }
 
     private var contexts: [Int] {
         var all = [16, 32, 64, 128, 256, 512, 1024].map { $0 * 1024 }.filter { $0 <= maximumContext ?? .max }
@@ -34,9 +51,19 @@ struct SettingsForm: View {
             NumberRow("Top P", $settings.topP, bad: settings.problems.contains(.topP))
             NumberRow("Top K", $settings.topK, bad: settings.problems.contains(.topK))
             NumberRow("Min P", $settings.minP, bad: settings.problems.contains(.minP))
-            Picker("Reasoning effort", selection: $settings.reasoningEffort) {
-                Text("Automatic").tag(String?.none)
-                ForEach(["none", "minimal", "low", "medium", "high", "xhigh"], id: \.self) { Text(verbatim: $0).tag(String?.some($0)) }
+            if efforts.isEmpty {
+                LabeledContent("Reasoning effort") { Text("The model decides").foregroundStyle(.secondary) }
+            } else {
+                Picker("Reasoning effort", selection: effort) {
+                    automatic.tag(String?.none)
+                    ForEach(efforts, id: \.self) { ($0 == "none" ? Text("Off") : Text(verbatim: $0)).tag(String?.some($0)) }
+                }
+                if effort.wrappedValue != nil {
+                    Toggle(isOn: $settings.effortForAll) {
+                        Text("Impose it on the agents")
+                        Text("Otherwise an agent that asks for its own effort gets it, as Claude Code does.")
+                    }
+                }
             }
             NumberRow("Thinking limit (tokens)", $settings.thinkingBudget, bad: settings.problems.contains(.thinkingBudget))
         }

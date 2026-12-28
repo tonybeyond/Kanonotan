@@ -71,6 +71,9 @@ public struct HubVariant: Identifiable, Hashable, Sendable {
 
     public var id: String { name }
 
+    /// With MTP heads, which make it larger and which Splash does not use.
+    public var hasMTP: Bool { name.lowercased().split(separator: "-").contains("mtp") }
+
     public var size: Int64 {
         files.reduce(into: Int64(0)) { total, file in
             total += file.size

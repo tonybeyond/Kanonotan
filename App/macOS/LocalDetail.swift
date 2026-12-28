@@ -89,6 +89,7 @@ struct LocalDetail: View {
             Section {
                 LabeledContent("Size", value: model.size.formatted(.byteCount(style: .file)))
                 LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.name, size: model.size, shape: model.shape)) }
+                if model.isSupported != false { WaitRow(wait: app.wait(model.name, shape: model.shape)) }
                 LabeledContent("Comes from") {
                     Text(verbatim: model.place.title)
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: model.id)]) }.disabled(away)
@@ -99,7 +100,7 @@ struct LocalDetail: View {
             }
             launch
             Migration(model: model)
-            ModelSettings(id: model.name, maximumContext: model.shape?.maximumContext)
+            ModelSettings(id: model.name, maximumContext: model.shape?.maximumContext, architecture: model.architecture)
         }
         .formStyle(.grouped)
         .navigationTitle(model.repository.split(separator: "/").last.map(String.init) ?? model.name)

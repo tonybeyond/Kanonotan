@@ -142,6 +142,12 @@ public struct ServerStatus: Hashable, Sendable {
     public let contextTokens: Int?
     public let memoryBytes: Int64?
     public let tokensPerSecond: Double?
+    /// The speed at which prompts are read, without what the cache spares.
+    public let readingTokensPerSecond: Double?
+    public let tokensRead: Int64
+    public let tokensWritten: Int64
+    /// The share of the small model's proposals that the large one kept; nil before the first.
+    public let keptProposals: Double?
     public let activeRequests: Int
     public let completedRequests: Int
     public let isReleased: Bool
@@ -164,6 +170,13 @@ public struct ServerStatus: Hashable, Sendable {
         } else {
             self.tokensPerSecond = nil
         }
+
+        let reading = metrics.flatMap { jsonDouble($0["prefill_tokens_per_second"]) } ?? 0
+        self.readingTokensPerSecond = reading > 0 ? reading : nil
+        self.tokensRead = metrics.flatMap { jsonInt64($0["prefill_input_tokens"]) } ?? 0
+        self.tokensWritten = metrics.flatMap { jsonInt64($0["decode_output_tokens"]) } ?? 0
+        let proposed = metrics.flatMap { jsonInt64($0["drafted_tokens"]) } ?? 0
+        self.keptProposals = proposed > 0 ? metrics.flatMap { jsonDouble($0["draft_acceptance_rate"]) } : nil
 
         self.activeRequests = (object["active_requests"] as? [Any])?.count ?? 0
 

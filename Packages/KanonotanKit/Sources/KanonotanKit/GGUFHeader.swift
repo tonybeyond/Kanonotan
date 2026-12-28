@@ -10,6 +10,11 @@ public struct GGUFHeader: Hashable, Sendable {
     public let headDimension: Int?
     public let contextLength: Int?
     public let mtpLayers: Int
+    let feedForward: Int?
+    let experts: Int?
+    let expertsUsed: Int?
+    let expertWidth: Int?
+    let sharedWidth: Int?
 
     public enum Failure: Error, Hashable, Sendable {
         case notGGUF
@@ -81,6 +86,11 @@ public struct GGUFHeader: Hashable, Sendable {
 
         let mtp = state.scalars["\(architecture).nextn_predict_layers"] ?? 0
         self.mtpLayers = mtp > 0 ? mtp : 0
+        self.feedForward = positive(state.scalars["\(architecture).feed_forward_length"])
+        self.experts = positive(state.scalars["\(architecture).expert_count"])
+        self.expertsUsed = positive(state.scalars["\(architecture).expert_used_count"])
+        self.expertWidth = positive(state.scalars["\(architecture).expert_feed_forward_length"])
+        self.sharedWidth = positive(state.scalars["\(architecture).expert_shared_feed_forward_length"])
     }
 }
 
@@ -353,6 +363,8 @@ extension GGUFHeader {
         let own = max(layers - mtpLayers, 1)
         // Qwen3.5 to 3.8 keep a cache for one layer in four; the file does not say so.
         let attention = architecture.hasPrefix("qwen35") ? max(own / 4, 1) : own
-        return ModelShape(attentionLayers: attention, keyValueHeads: heads, headDimension: dimension, maximumContext: contextLength, width: width)
+        return ModelShape(attentionLayers: attention, keyValueHeads: heads, headDimension: dimension, maximumContext: contextLength, width: width,
+                          activeParameters: ModelShape.active(layers: own, width: width, heads: self.heads, keyValueHeads: heads, headDimension: dimension, feedForward: feedForward,
+                                                              experts: experts, expertsUsed: expertsUsed, expertWidth: expertWidth, sharedWidth: sharedWidth))
     }
 }

@@ -18,6 +18,7 @@ import SwiftUI
     private static let folder = URL.applicationSupportDirectory.appending(path: "Kanonotan")
 
     let mac = MacCapacity.current()
+    let gpuCores = MacCapacity.gpuCores()
     let library: ModelLibrary
     let local = LocalLibrary(file: folder.appending(path: "folders.json"))
     let server = ServerController(log: .libraryDirectory.appending(path: "Logs/Kanonotan/server.log"))
@@ -28,6 +29,9 @@ import SwiftUI
     /// The settings kept for each model.
     private(set) var settings: [String: ServeSettings] = [:]
     private(set) var settingsProblem: String?
+    /// What each model showed of itself while it ran.
+    private(set) var facts: [String: ModelFacts] = [:]
+    private static let factsFile = folder.appending(path: "facts.json")
     private let tokens = TokenStore(service: "Kanonotan")
 
     var query = ""
@@ -41,7 +45,33 @@ import SwiftUI
         (runtime, library) = (found, ModelLibrary(runtime: found))
         token = try? tokens.token()
         hasToken = token != nil
+        facts = (try? Data(contentsOf: Self.factsFile)).flatMap { try? JSONDecoder().decode([String: ModelFacts].self, from: $0) } ?? [:]
+        server.learned = { [weak self] in self?.learn($0, $1) }
     }
+
+    private func learn(_ model: String, _ new: ModelFacts) {
+        let old = facts[model]
+        var reasoning = new.reasoning ?? old?.reasoning
+        if reasoning?.usual == nil { reasoning?.usual = old?.reasoning?.usual }
+        facts[model] = ModelFacts(reasoning: reasoning, reading: new.reading ?? old?.reading, writing: new.writing ?? old?.writing)
+        // Lost, it is learned again at the next start.
+        try? JSONEncoder().encode(facts).write(to: Self.factsFile, options: .atomic)
+    }
+
+    /// The server's word, else what is known of the family; nil where neither tells.
+    func reasoning(_ model: String, architecture: String?) -> Reasoning? {
+        let family = Reasoning(architecture: architecture, name: model)
+        guard var known = facts[model]?.reasoning else { return family }
+        known.usual = known.usual ?? family?.usual.flatMap { known.efforts.contains($0) ? $0 : nil }
+        return known
+    }
+
+    func wait(_ model: String, shape: ModelShape?) -> AgentWait? {
+        facts[model]?.reading.flatMap(AgentWait.init(measured:)) ?? AgentWait(shape: shape, gpuCores: gpuCores)
+    }
+
+    /// Splash's own models, as their files on this Mac describe them.
+    func cached(_ model: String) -> LocalModel? { local.models.first { $0.place.kind == .splash && $0.name == model } }
 
     func load() async {
         for model in await store.models() where settings[model] == nil { settings[model] = await store.settings(for: model) }
@@ -78,13 +108,13 @@ import SwiftUI
 
     func start(_ model: String, port: Int) {
         guard let runtime else { return }
-        server.start(model, port: port, settings: settings[model] ?? ServeSettings(), runtime: runtime)
+        server.start(model, port: port, settings: (settings[model] ?? ServeSettings()).suiting(reasoning(model, architecture: cached(model)?.architecture)), runtime: runtime)
         selection = .server
     }
 
     func start(_ model: LocalModel, port: Int) {
         guard let runtime else { return }
-        server.start(model, port: port, settings: settings[model.name] ?? ServeSettings(), runtime: runtime)
+        server.start(model, port: port, settings: (settings[model.name] ?? ServeSettings()).suiting(reasoning(model.name, architecture: model.architecture)), runtime: runtime)
         selection = .server
     }
 

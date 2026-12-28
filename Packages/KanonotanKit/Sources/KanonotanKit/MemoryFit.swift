@@ -30,9 +30,12 @@ public struct ModelShape: Codable, Hashable, Sendable {
     public var maximumContext: Int?
     /// The size of its hidden state, by which the sizes of an architecture differ.
     public var width: Int?
+    /// The parameters that work for each token: all of a dense model, a small part of one with experts.
+    public var activeParameters: Int64?
 
-    public init(attentionLayers: Int, keyValueHeads: Int, headDimension: Int, maximumContext: Int?, width: Int? = nil) {
+    public init(attentionLayers: Int, keyValueHeads: Int, headDimension: Int, maximumContext: Int?, width: Int? = nil, activeParameters: Int64? = nil) {
         self.width = width
+        self.activeParameters = activeParameters
         self.attentionLayers = attentionLayers
         self.keyValueHeads = keyValueHeads
         self.headDimension = headDimension
@@ -103,8 +106,30 @@ public struct ModelShape: Codable, Hashable, Sendable {
             keyValueHeads: keyValueHeads,
             headDimension: headDimension,
             maximumContext: maximumContext,
-            width: integerValue(object["hidden_size"])
+            width: integerValue(object["hidden_size"]),
+            activeParameters: Self.active(
+                layers: layers, width: integerValue(object["hidden_size"]), heads: integerValue(object["num_attention_heads"]),
+                keyValueHeads: keyValueHeads, headDimension: headDimension, feedForward: integerValue(object["intermediate_size"]),
+                experts: ["num_experts", "num_local_experts", "n_routed_experts"].lazy.compactMap { integerValue(object[$0]) }.first,
+                expertsUsed: integerValue(object["num_experts_per_tok"]), expertWidth: integerValue(object["moe_intermediate_size"]),
+                sharedWidth: integerValue(object["shared_expert_intermediate_size"]))
         )
+    }
+
+    /// The attention and the feed-forward part of each layer, near enough to compare speeds.
+    static func active(layers: Int, width: Int?, heads: Int?, keyValueHeads: Int, headDimension: Int, feedForward: Int?,
+                       experts: Int?, expertsUsed: Int?, expertWidth: Int?, sharedWidth: Int?) -> Int64? {
+        guard let width, let heads else { return nil }
+        let inner: Double
+        if let experts, experts > 0 {
+            guard let expertsUsed, let expertWidth else { return nil }
+            inner = Double(expertsUsed) * Double(expertWidth) + Double(sharedWidth ?? 0)
+        } else {
+            guard let feedForward else { return nil }
+            inner = Double(feedForward)
+        }
+        let attention = 2 * Double(headDimension) * (Double(heads) + Double(keyValueHeads))
+        return Int64(exactly: (Double(layers) * Double(width) * (attention + 3 * inner)).rounded())
     }
 
     public func cacheBytesPerToken(_ precision: CachePrecision) -> Int64 {

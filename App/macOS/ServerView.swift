@@ -105,11 +105,18 @@ struct ServerView: View {
         }
     }
 
+    private func speed(_ value: Double?) -> String {
+        value.map { String(localized: "\($0.formatted(.number.precision(.fractionLength(0)))) tokens/s") } ?? "–"
+    }
+
     private var activity: some View {
         Section("Activity") {
             LabeledContent("Memory used", value: server.status?.memoryBytes?.formatted(.byteCount(style: .memory)) ?? "–")
             LabeledContent("Context", value: server.status?.contextTokens.map { String(localized: "\($0.formatted()) tokens") } ?? "–")
-            LabeledContent("Writing speed", value: server.status?.tokensPerSecond.map { String(localized: "\($0.formatted(.number.precision(.fractionLength(0)))) tokens/s") } ?? "–")
+            LabeledContent("Reading speed", value: speed(server.status?.readingTokensPerSecond))
+            LabeledContent("Writing speed", value: speed(server.status?.tokensPerSecond))
+            LabeledContent("Speed-up model", value: server.status?.keptProposals.map { String(localized: "\($0.formatted(.percent.precision(.fractionLength(0)))) of its words kept") } ?? "–")
+                .help("A small model proposes the next words, and the large one checks them. The more are kept, the faster it writes.")
             LabeledContent("Requests", value: server.status.map { String(localized: "\($0.activeRequests) running, \($0.completedRequests) done") } ?? "–")
             if server.status?.isReleased == true {
                 Label("Memory freed after a pause. The next request loads the model again.", systemImage: "moon.zzz").foregroundStyle(.secondary)

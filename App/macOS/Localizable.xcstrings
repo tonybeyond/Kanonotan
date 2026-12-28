@@ -45,6 +45,17 @@
         }
       }
     },
+    "%@ of its words kept" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ de ses mots gardés"
+          }
+        }
+      }
+    },
     "%@ tokens" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -85,6 +96,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld en attente"
+          }
+        }
+      }
+    },
+    "A small model proposes the next words, and the large one checks them. The more are kept, the faster it writes." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un petit modèle propose les mots suivants, et le grand les vérifie. Plus il en garde, plus il écrit vite."
           }
         }
       }
@@ -166,6 +188,28 @@
         }
       }
     },
+    "Automatic (%@)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique (%@)"
+          }
+        }
+      }
+    },
+    "Automatic (on)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique (activé)"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -239,6 +283,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisir…"
+          }
+        }
+      }
+    },
+    "Claude Code waits about %@ for its first answer, as measured on this Mac. The next ones start at once." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code attend environ %@ avant sa première réponse, d'après une mesure sur ce Mac. Les suivantes commencent aussitôt."
+          }
+        }
+      }
+    },
+    "Claude Code would wait about %@ for its first answer: a rough estimate until the model has run. The next ones start at once." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Claude Code attendrait environ %@ avant sa première réponse : estimation grossière tant que le modèle n'a pas tourné. Les suivantes commencent aussitôt."
           }
         }
       }
@@ -463,6 +529,28 @@
         }
       }
     },
+    "Fair" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Correct"
+          }
+        }
+      }
+    },
+    "Fast" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapide"
+          }
+        }
+      }
+    },
     "Files missing" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -529,6 +617,17 @@
         }
       }
     },
+    "Impose it on the agents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'imposer aux agents"
+          }
+        }
+      }
+    },
     "Install it with Homebrew, then check again." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -569,6 +668,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Garder tout le modèle en mémoire"
+          }
+        }
+      }
+    },
+    "MTP part not used" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Partie MTP inutilisée"
           }
         }
       }
@@ -771,6 +881,17 @@
         }
       }
     },
+    "Off" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Désactivé"
+          }
+        }
+      }
+    },
     "On Hugging Face" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -859,6 +980,17 @@
         }
       }
     },
+    "Otherwise an agent that asks for its own effort gets it, as Claude Code does." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sinon, un agent qui demande son propre effort l'obtient, comme Claude Code."
+          }
+        }
+      }
+    },
     "Port" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -888,6 +1020,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dossier du projet pour l’agent"
+          }
+        }
+      }
+    },
+    "Reading speed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse de lecture"
+          }
+        }
+      }
+    },
+    "Reads %@ tokens/s. OpenCode and Hermes send less: about %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lit %1$@ tokens/s. OpenCode et Hermes envoient moins : environ %2$@."
           }
         }
       }
@@ -1101,6 +1255,17 @@
         }
       }
     },
+    "Slow" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lent"
+          }
+        }
+      }
+    },
     "Some files of this model are missing or cannot be read." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1163,6 +1328,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Splash ne charge pas ce modèle : son architecture ou sa taille."
+          }
+        }
+      }
+    },
+    "Splash does not use this part, which only makes the file larger. It speeds up writing with a small model of its own." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash n'utilise pas cette partie, qui alourdit seulement le fichier. Il accélère l'écriture avec son propre petit modèle."
           }
         }
       }
@@ -1350,6 +1526,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le trousseau a refusé le token."
+          }
+        }
+      }
+    },
+    "The model decides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle décide"
           }
         }
       }
@@ -1548,6 +1735,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce Mac peut-il le faire tourner ?"
+          }
+        }
+      }
+    },
+    "With coding agents" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec les agents de code"
           }
         }
       }

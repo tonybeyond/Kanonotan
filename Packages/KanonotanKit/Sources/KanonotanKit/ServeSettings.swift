@@ -15,6 +15,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
     public var topK: Int?
     public var minP: Double?
     public var reasoningEffort: String?
+    /// The effort goes for every request, whatever it asks.
+    public var effortForAll: Bool
     public var thinkingBudget: Int?
 
     public init() {
@@ -32,6 +34,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         topK = nil
         minP = nil
         reasoningEffort = nil
+        effortForAll = false
         thinkingBudget = nil
     }
 
@@ -50,6 +53,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         case topK
         case minP
         case reasoningEffort
+        case effortForAll
         case thinkingBudget
     }
 
@@ -70,6 +74,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         topK = try container.decodeIfPresent(Int.self, forKey: .topK)
         minP = try container.decodeIfPresent(Double.self, forKey: .minP)
         reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoningEffort)
+        effortForAll = try container.decodeIfPresent(Bool.self, forKey: .effortForAll) ?? false
         thinkingBudget = try container.decodeIfPresent(Int.self, forKey: .thinkingBudget)
     }
 
@@ -128,18 +133,21 @@ public struct ServeSettings: Codable, Hashable, Sendable {
             }
         }
         if let reasoningEffort {
-            switch reasoningEffort {
-            case "none", "minimal", "low", "medium", "high", "xhigh":
-                break
-            default:
-                result.insert(.reasoningEffort)
-            }
+            if reasoningEffort != "none", !Reasoning.all.contains(reasoningEffort) { result.insert(.reasoningEffort) }
         }
         if let thinkingBudget, !(0...1_000_000).contains(thinkingBudget) {
             result.insert(.thinkingBudget)
         }
 
         return result
+    }
+
+    /// Without an effort the model does not know: Splash refuses to start a Flint with one.
+    public func suiting(_ reasoning: Reasoning?) -> ServeSettings {
+        guard let reasoning, let reasoningEffort, !reasoning.choices.contains(reasoningEffort) else { return self }
+        var settings = self
+        (settings.reasoningEffort, settings.effortForAll) = (nil, false)
+        return settings
     }
 
     public func arguments(model: String, port: Int) -> [String] {
@@ -197,7 +205,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
             args.append("min_p=\(Self.formatDouble(minP))")
         }
         if let reasoningEffort, !invalid.contains(.reasoningEffort) {
-            args.append("--default-reasoning-effort")
+            args.append(effortForAll ? "--reasoning-effort" : "--default-reasoning-effort")
             args.append(reasoningEffort)
         }
         if let thinkingBudget, !invalid.contains(.thinkingBudget) {

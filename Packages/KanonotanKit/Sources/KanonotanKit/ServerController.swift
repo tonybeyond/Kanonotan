@@ -20,10 +20,14 @@ import Observation
     public private(set) var local: LocalModel?
     public private(set) var port = 8000
     public private(set) var status: ServerStatus?
+    /// Called with what a running model shows of itself.
+    @ObservationIgnored public var learned: (String, ModelFacts) -> Void = { _, _ in }
     public let log: URL
     private let records: URL
     private let links: LocalLinks
     private var program: Program?
+    private var settings = ServeSettings()
+    private var facts = ModelFacts()
 
     /// `records` is where Splash keeps the state of each server, whatever its settings.
     public init(log: URL, records: URL = .applicationSupportDirectory.appending(path: "Splash/runtime"),
@@ -53,6 +57,7 @@ import Observation
     private func start(_ model: String, local: LocalModel?, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
         guard program == nil else { return }
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
+        (self.settings, facts) = (settings, ModelFacts())
         do {
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -103,7 +108,10 @@ import Observation
                 case .failed, nil: break
                 }
             }
-            if state == .ready, let latest = await fetchStatus(), !Task.isCancelled { status = latest }
+            if state == .ready, let latest = await fetch("/status").flatMap(ServerStatus.init), !Task.isCancelled {
+                status = latest
+                await learn(from: latest)
+            }
             try? await Task.sleep(for: state == .ready ? .seconds(2) : .milliseconds(400))
         }
     }
@@ -114,10 +122,26 @@ import Observation
         return record
     }
 
-    private func fetchStatus() async -> ServerStatus? {
-        guard let url = URL(string: address + "/status") else { return nil }
-        let answer = try? await Self.session.data(for: URLRequest(url: url, timeoutInterval: 3))
-        return answer.flatMap { ServerStatus($0.0) }
+    private func learn(from status: ServerStatus) async {
+        guard let model else { return }
+        var new = facts
+        // With an effort for every request, Splash no longer tells what the model knows.
+        if new.reasoning == nil, !(settings.effortForAll && settings.reasoningEffort != nil), let data = await fetch("/v1/models") {
+            new.reasoning = Reasoning(models: data)
+            // Then it is the effort of the settings, not the model's.
+            if settings.reasoningEffort != nil { new.reasoning?.usual = nil }
+        }
+        // Too few tokens tell little of the speed.
+        if status.tokensRead >= 2000 { new.reading = status.readingTokensPerSecond }
+        if status.tokensWritten >= 200 { new.writing = status.tokensPerSecond }
+        guard new != facts, self.model == model, !Task.isCancelled else { return }
+        facts = new
+        learned(model, new)
+    }
+
+    private func fetch(_ path: String) async -> Data? {
+        guard let url = URL(string: address + path) else { return nil }
+        return try? await Self.session.data(for: URLRequest(url: url, timeoutInterval: 3)).0
     }
 
     /// No proxy: the server is on this Mac.

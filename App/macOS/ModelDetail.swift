@@ -9,6 +9,7 @@ struct ModelDetail: View {
         let id: String
         let title: String
         let size: Int64
+        var hasMTP = false
     }
 
     @Environment(AppModel.self) private var app
@@ -37,9 +38,10 @@ struct ModelDetail: View {
                     ChoiceRow(choice: choice, fit: app.fit(choice.id, size: choice.size, shape: shape), chosen: chosen == choice.id) { chosen = choice.id }
                 }
                 if !loading, choices.isEmpty, problem == nil { Text("No model files found.").foregroundStyle(.secondary) }
+                if let selected, EngineSupport.loads(model, shape: shape) != false { WaitRow(wait: app.wait(selected.id, shape: shape)) }
             }
             if let selected {
-                ModelSettings(id: selected.id, maximumContext: shape?.maximumContext ?? model.contextLength)
+                ModelSettings(id: selected.id, maximumContext: shape?.maximumContext ?? model.contextLength, architecture: model.architecture)
             }
         }
         .formStyle(.grouped)
@@ -70,11 +72,11 @@ struct ModelDetail: View {
         do {
             let files = try await app.hub.files(model.id)
             choices = model.format == .gguf
-                ? HubDecoding.variants(files).map { Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size) }
+                ? HubDecoding.variants(files).map { Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size, hasMTP: $0.hasMTP) }
                 : [Choice(id: model.id, title: "MLX", size: HubDecoding.weightBytes(files))].filter { $0.size > 0 }
             shape = try? await app.hub.shape(of: model)
             // The largest that is comfortable: more bits, better answers.
-            if chosen == nil { chosen = (choices.last { app.fit($0.id, size: $0.size, shape: shape).verdict == .comfortable } ?? choices.first)?.id }
+            if chosen == nil { chosen = (choices.last { !$0.hasMTP && app.fit($0.id, size: $0.size, shape: shape).verdict == .comfortable } ?? choices.first)?.id }
         } catch HubError.gated, HubError.unauthorized {
             needsTerms = true
         } catch {
@@ -83,11 +85,14 @@ struct ModelDetail: View {
     }
 }
 
-/// A model on this Mac. Works without the Hub, which only adds the memory verdict.
+/// A model on this Mac. Works without the Hub, which only completes what the files do not tell.
 struct InstalledDetail: View {
     @Environment(AppModel.self) private var app
     let model: InstalledModel
     @State private var shape: ModelShape?
+
+    private var local: LocalModel? { app.cached(model.id) }
+    private var known: ModelShape? { local?.shape ?? shape }
 
     var body: some View {
         Form {
@@ -95,11 +100,12 @@ struct InstalledDetail: View {
             Section {
                 LabeledContent("Size", value: model.size.formatted(.byteCount(style: .file)))
                 // Always there, so that the buttons below never move under the pointer.
-                LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.id, size: model.size, shape: shape)) }
+                LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.id, size: model.size, shape: known)) }
+                WaitRow(wait: app.wait(model.id, shape: known))
             }
             ModelActions(id: model.id, size: model.size)
-            if let local = app.local.models.first(where: { $0.place.kind == .splash && $0.name == model.id }) { Migration(model: local) }
-            ModelSettings(id: model.id, maximumContext: shape?.maximumContext)
+            if let local { Migration(model: local) }
+            ModelSettings(id: model.id, maximumContext: known?.maximumContext, architecture: local?.architecture)
         }
         .formStyle(.grouped)
         .navigationTitle(model.repository.split(separator: "/").last.map(String.init) ?? model.id)
@@ -215,13 +221,14 @@ struct ModelSettings: View {
     @Environment(AppModel.self) private var app
     let id: String
     let maximumContext: Int?
+    let architecture: String?
 
     var body: some View {
         if app.server.isRunning, app.server.model == id {
             Label("Changes apply at the next start.", systemImage: "info.circle").foregroundStyle(.secondary)
         }
         if let problem = app.settingsProblem { Label(problem, systemImage: "exclamationmark.triangle") }
-        SettingsForm(settings: app.settings(for: id), maximumContext: maximumContext)
+        SettingsForm(settings: app.settings(for: id), maximumContext: maximumContext, reasoning: app.reasoning(id, architecture: architecture))
     }
 }
 
@@ -237,6 +244,7 @@ private struct ChoiceRow: View {
             HStack {
                 Image(systemName: chosen ? "largecircle.fill.circle" : "circle").foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 Text(verbatim: choice.title).monospaced()
+                if choice.hasMTP { Text("MTP part not used").font(.caption).foregroundStyle(.secondary).help("Splash does not use this part, which only makes the file larger. It speeds up writing with a small model of its own.") }
                 if app.library.installed.contains(where: { $0.id == choice.id }) { Text("On this Mac").font(.caption).foregroundStyle(.secondary) }
                 Spacer()
                 Text(choice.size.formatted(.byteCount(style: .file))).foregroundStyle(.secondary)
@@ -268,5 +276,47 @@ struct VerdictLabel: View {
         case .tooLarge: Label("Too large", systemImage: "xmark.circle.fill").foregroundStyle(.red)
         case .unknown: Label("Unknown", systemImage: "questionmark.circle").foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Memory says whether a model runs, this whether one wants to work with it.
+struct WaitRow: View {
+    let wait: AgentWait?
+
+    var body: some View {
+        // Always there, as the verdict is.
+        LabeledContent("With coding agents") {
+            if let wait {
+                Label(title(wait.level), systemImage: wait.level == .slow ? "tortoise.fill" : wait.level == .fair ? "gauge.with.dots.needle.50percent" : "hare.fill")
+                    .foregroundStyle(wait.level == .slow ? .orange : wait.level == .fair ? .yellow : .green)
+                    .help(help(wait))
+            } else {
+                Label("Unknown", systemImage: "questionmark.circle").foregroundStyle(.secondary)
+            }
+        }
+        if let wait {
+            Text(wait.isMeasured ? "Claude Code waits about \(duration(wait, AgentWait.claudeCode)) for its first answer, as measured on this Mac. The next ones start at once."
+                                 : "Claude Code would wait about \(duration(wait, AgentWait.claudeCode)) for its first answer: a rough estimate until the model has run. The next ones start at once.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private func title(_ level: AgentWait.Level) -> LocalizedStringKey {
+        switch level {
+        case .fast: "Fast"
+        case .fair: "Fair"
+        case .slow: "Slow"
+        }
+    }
+
+    private func help(_ wait: AgentWait) -> String {
+        String(localized: "Reads \(wait.tokensPerSecond.formatted(.number.precision(.significantDigits(2)))) tokens/s. OpenCode and Hermes send less: about \(duration(wait, AgentWait.others)).")
+    }
+
+    private func duration(_ wait: AgentWait, _ tokens: Int) -> String {
+        let seconds = wait.seconds(for: tokens)
+        // Rounded as roughly as it is known.
+        let rounded = seconds < 60 ? max((seconds / 5).rounded() * 5, 5) : (seconds / 60).rounded() * 60
+        return Duration.seconds(rounded).formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))
     }
 }
