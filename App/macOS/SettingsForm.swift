@@ -1,0 +1,73 @@
+import KanonotanKit
+import SwiftUI
+
+/// The launch settings of one model.
+struct SettingsForm: View {
+    @Binding var settings: ServeSettings
+    let maximumContext: Int?
+
+    private var contexts: [Int] {
+        var all = [16, 32, 64, 128, 256, 512, 1024].map { $0 * 1024 }.filter { $0 <= maximumContext ?? .max }
+        if let kept = settings.context, !all.contains(kept) { all.append(kept) }
+        return all.sorted()
+    }
+
+    var body: some View {
+        Section("Memory") {
+            Picker("Context", selection: $settings.context) {
+                Text("Automatic").tag(Int?.none)
+                ForEach(contexts, id: \.self) { Text(verbatim: "\($0 / 1024)K").tag(Int?.some($0)) }
+            }
+            NumberRow("Memory limit (GB)", $settings.memoryLimitGB, bad: settings.problems.contains(.memoryLimit))
+            Picker("Conversation precision", selection: $settings.cachePrecision) {
+                Text("Automatic").tag(String?.none)
+                Text(verbatim: "int8").tag(String?.some("int8"))
+                Text(verbatim: "bf16").tag(String?.some("bf16"))
+            }
+            Toggle("Keep the whole model in memory", isOn: $settings.expertsInMemory)
+            Toggle("Text only", isOn: $settings.textOnly)
+            NumberRow("SSD cache for conversations (GB)", $settings.diskCacheGB, bad: settings.problems.contains(.diskCache))
+            NumberRow("Free the memory after (minutes)", $settings.idleReleaseMinutes, bad: settings.problems.contains(.idleRelease))
+        }
+        Section("Answers") {
+            NumberRow("Temperature", $settings.temperature, bad: settings.problems.contains(.temperature))
+            NumberRow("Top P", $settings.topP, bad: settings.problems.contains(.topP))
+            NumberRow("Top K", $settings.topK, bad: settings.problems.contains(.topK))
+            NumberRow("Min P", $settings.minP, bad: settings.problems.contains(.minP))
+            Picker("Reasoning effort", selection: $settings.reasoningEffort) {
+                Text("Automatic").tag(String?.none)
+                ForEach(["none", "minimal", "low", "medium", "high", "xhigh"], id: \.self) { Text(verbatim: $0).tag(String?.some($0)) }
+            }
+            NumberRow("Thinking limit (tokens)", $settings.thinkingBudget, bad: settings.problems.contains(.thinkingBudget))
+        }
+        Section("Speed") {
+            NumberRow("Requests at once", $settings.concurrentRequests, bad: settings.problems.contains(.concurrentRequests))
+            Toggle("Use the Neural Engine where it helps", isOn: $settings.neuralEngine)
+        }
+        if settings != ServeSettings() {
+            Button("Restore Defaults") { settings = ServeSettings() }
+        }
+    }
+}
+
+/// An optional number: an empty field leaves the choice to Splash.
+private struct NumberRow<Value: LosslessStringConvertible & Equatable & SendableMetatype>: View {
+    let title: LocalizedStringKey
+    @Binding var value: Value?
+    let bad: Bool
+    @State private var text = ""
+
+    init(_ title: LocalizedStringKey, _ value: Binding<Value?>, bad: Bool) {
+        (self.title, self._value, self.bad) = (title, value, bad)
+    }
+
+    private var parsed: Value? { Value(text.trimmingCharacters(in: .whitespaces).replacing(",", with: ".")) }
+
+    var body: some View {
+        TextField(title, text: $text, prompt: Text("Automatic"))
+            .foregroundStyle(bad || (!text.isEmpty && parsed == nil) ? .red : .primary)
+            .onAppear { text = value.map(String.init) ?? "" }
+            .onChange(of: text) { value = parsed }
+            .onChange(of: value) { if value != parsed { text = value.map(String.init) ?? "" } }
+    }
+}

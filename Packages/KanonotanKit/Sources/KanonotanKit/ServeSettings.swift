@@ -1,0 +1,393 @@
+import Foundation
+
+public struct ServeSettings: Codable, Hashable, Sendable {
+    public var context: Int?
+    public var memoryLimitGB: Int?
+    public var cachePrecision: String?
+    public var concurrentRequests: Int?
+    public var textOnly: Bool
+    public var expertsInMemory: Bool
+    public var neuralEngine: Bool
+    public var idleReleaseMinutes: Int?
+    public var diskCacheGB: Int?
+    public var temperature: Double?
+    public var topP: Double?
+    public var topK: Int?
+    public var minP: Double?
+    public var reasoningEffort: String?
+    public var thinkingBudget: Int?
+
+    public init() {
+        context = nil
+        memoryLimitGB = nil
+        cachePrecision = nil
+        concurrentRequests = nil
+        textOnly = false
+        expertsInMemory = false
+        neuralEngine = true
+        idleReleaseMinutes = nil
+        diskCacheGB = nil
+        temperature = nil
+        topP = nil
+        topK = nil
+        minP = nil
+        reasoningEffort = nil
+        thinkingBudget = nil
+    }
+
+    private enum CodingKeys: String, CodingKey, Sendable {
+        case context
+        case memoryLimitGB
+        case cachePrecision
+        case concurrentRequests
+        case textOnly
+        case expertsInMemory
+        case neuralEngine
+        case idleReleaseMinutes
+        case diskCacheGB
+        case temperature
+        case topP
+        case topK
+        case minP
+        case reasoningEffort
+        case thinkingBudget
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        context = try container.decodeIfPresent(Int.self, forKey: .context)
+        memoryLimitGB = try container.decodeIfPresent(Int.self, forKey: .memoryLimitGB)
+        cachePrecision = try container.decodeIfPresent(String.self, forKey: .cachePrecision)
+        concurrentRequests = try container.decodeIfPresent(Int.self, forKey: .concurrentRequests)
+        textOnly = try container.decodeIfPresent(Bool.self, forKey: .textOnly) ?? false
+        expertsInMemory = try container.decodeIfPresent(Bool.self, forKey: .expertsInMemory) ?? false
+        neuralEngine = try container.decodeIfPresent(Bool.self, forKey: .neuralEngine) ?? true
+        idleReleaseMinutes = try container.decodeIfPresent(Int.self, forKey: .idleReleaseMinutes)
+        diskCacheGB = try container.decodeIfPresent(Int.self, forKey: .diskCacheGB)
+        temperature = try container.decodeIfPresent(Double.self, forKey: .temperature)
+        topP = try container.decodeIfPresent(Double.self, forKey: .topP)
+        topK = try container.decodeIfPresent(Int.self, forKey: .topK)
+        minP = try container.decodeIfPresent(Double.self, forKey: .minP)
+        reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoningEffort)
+        thinkingBudget = try container.decodeIfPresent(Int.self, forKey: .thinkingBudget)
+    }
+
+    public enum Problem: String, Hashable, Sendable, CaseIterable {
+        case context
+        case memoryLimit
+        case cachePrecision
+        case concurrentRequests
+        case idleRelease
+        case diskCache
+        case temperature
+        case topP
+        case topK
+        case minP
+        case reasoningEffort
+        case thinkingBudget
+    }
+
+    public var problems: Set<Problem> {
+        var result: Set<Problem> = []
+
+        if let context, !(1024...4_194_304).contains(context) {
+            result.insert(.context)
+        }
+        if let memoryLimitGB, !(4...1024).contains(memoryLimitGB) {
+            result.insert(.memoryLimit)
+        }
+        if let cachePrecision, cachePrecision != "int8", cachePrecision != "bf16" {
+            result.insert(.cachePrecision)
+        }
+        if let concurrentRequests, !(1...64).contains(concurrentRequests) {
+            result.insert(.concurrentRequests)
+        }
+        if let idleReleaseMinutes, !(0...1440).contains(idleReleaseMinutes) {
+            result.insert(.idleRelease)
+        }
+        if let diskCacheGB, !(0...2048).contains(diskCacheGB) {
+            result.insert(.diskCache)
+        }
+        if let temperature {
+            if !temperature.isFinite || temperature < 0 || temperature > 2 {
+                result.insert(.temperature)
+            }
+        }
+        if let topP {
+            if !topP.isFinite || topP <= 0 || topP > 1 {
+                result.insert(.topP)
+            }
+        }
+        if let topK, !(0...1000).contains(topK) {
+            result.insert(.topK)
+        }
+        if let minP {
+            if !minP.isFinite || minP < 0 || minP > 1 {
+                result.insert(.minP)
+            }
+        }
+        if let reasoningEffort {
+            switch reasoningEffort {
+            case "none", "minimal", "low", "medium", "high", "xhigh":
+                break
+            default:
+                result.insert(.reasoningEffort)
+            }
+        }
+        if let thinkingBudget, !(0...1_000_000).contains(thinkingBudget) {
+            result.insert(.thinkingBudget)
+        }
+
+        return result
+    }
+
+    public func arguments(model: String, port: Int) -> [String] {
+        var args = ["serve", "--model", model, "--port", String(port), "--no-webui"]
+        let invalid = problems
+
+        if let context, !invalid.contains(.context) {
+            args.append("--max-context")
+            args.append(String(context))
+        }
+        if let memoryLimitGB, !invalid.contains(.memoryLimit) {
+            args.append("--max-memory")
+            args.append("\(memoryLimitGB)G")
+        }
+        if let cachePrecision, !invalid.contains(.cachePrecision) {
+            args.append("--kv-format")
+            args.append(cachePrecision)
+        }
+        if let concurrentRequests, !invalid.contains(.concurrentRequests) {
+            args.append("--max-concurrent-requests")
+            args.append(String(concurrentRequests))
+        }
+        if textOnly {
+            args.append("--language-only")
+        }
+        if expertsInMemory {
+            args.append("--expert-memory")
+            args.append("off")
+        }
+        if !neuralEngine {
+            args.append("--disable-ane")
+        }
+        if let idleReleaseMinutes, !invalid.contains(.idleRelease) {
+            args.append("--idle-release")
+            args.append(idleReleaseMinutes == 0 ? "off" : "\(idleReleaseMinutes)m")
+        }
+        if let diskCacheGB, !invalid.contains(.diskCache) {
+            args.append("--max-cache-disk")
+            args.append(diskCacheGB == 0 ? "0" : "\(diskCacheGB)G")
+        }
+        if let temperature, !invalid.contains(.temperature) {
+            args.append("--sampling-default")
+            args.append("temperature=\(Self.formatDouble(temperature))")
+        }
+        if let topP, !invalid.contains(.topP) {
+            args.append("--sampling-default")
+            args.append("top_p=\(Self.formatDouble(topP))")
+        }
+        if let topK, !invalid.contains(.topK) {
+            args.append("--sampling-default")
+            args.append("top_k=\(topK)")
+        }
+        if let minP, !invalid.contains(.minP) {
+            args.append("--sampling-default")
+            args.append("min_p=\(Self.formatDouble(minP))")
+        }
+        if let reasoningEffort, !invalid.contains(.reasoningEffort) {
+            args.append("--default-reasoning-effort")
+            args.append(reasoningEffort)
+        }
+        if let thinkingBudget, !invalid.contains(.thinkingBudget) {
+            args.append("--thinking-token-budget")
+            args.append(String(thinkingBudget))
+        }
+
+        return args
+    }
+
+    private static func formatDouble(_ value: Double) -> String {
+        if value == 0 {
+            return "0"
+        }
+
+        let text = String(value)
+        guard let exponentIndex = text.firstIndex(where: { $0 == "e" || $0 == "E" }) else {
+            return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
+        }
+
+        let mantissa = String(text[..<exponentIndex])
+        var exponentText = String(text[text.index(after: exponentIndex)...])
+        if exponentText.hasPrefix("+") {
+            exponentText.removeFirst()
+        }
+        guard let exponent = Int(exponentText) else {
+            return text
+        }
+
+        var body = mantissa
+        var sign = ""
+        if body.hasPrefix("-") {
+            sign = "-"
+            body.removeFirst()
+        } else if body.hasPrefix("+") {
+            body.removeFirst()
+        }
+
+        let parts = body.split(separator: ".", omittingEmptySubsequences: false)
+        guard let first = parts.first, parts.count <= 2 else {
+            return text
+        }
+
+        let integerPart = String(first)
+        let fractionalPart = parts.count == 2 ? String(parts[1]) : ""
+        let digits = integerPart + fractionalPart
+        let position = integerPart.count + exponent
+
+        let raw: String
+        if position <= 0 {
+            raw = "0." + String(repeating: "0", count: -position) + digits
+        } else if position >= digits.count {
+            raw = digits + String(repeating: "0", count: position - digits.count)
+        } else {
+            let splitIndex = digits.index(digits.startIndex, offsetBy: position)
+            raw = String(digits[..<splitIndex]) + "." + String(digits[splitIndex...])
+        }
+
+        let normalized = Self.trimmingFractionZeros(raw)
+        return normalized == "0" ? "0" : sign + normalized
+    }
+
+    private static func trimmingFractionZeros(_ text: String) -> String {
+        guard let dotIndex = text.firstIndex(of: ".") else {
+            return text
+        }
+
+        let fractionStart = text.index(after: dotIndex)
+        var end = text.endIndex
+        while end > fractionStart {
+            let previous = text.index(before: end)
+            if text[previous] == "0" {
+                end = previous
+            } else {
+                break
+            }
+        }
+
+        var result = String(text[..<end])
+        if result.hasSuffix(".") {
+            result.removeLast()
+        }
+        return result
+    }
+}
+
+private struct StoreFile: Codable, Sendable {
+    var version: Int
+    var models: [String: ServeSettings]
+}
+
+public actor SettingsStore {
+    private let file: URL
+    private var loaded = false
+    private var settingsByModel: [String: ServeSettings] = [:]
+    private var damagedFilePending = false
+
+    public init(file: URL) {
+        self.file = file
+    }
+
+    public func settings(for model: String) -> ServeSettings {
+        loadIfNeeded()
+        return settingsByModel[model] ?? ServeSettings()
+    }
+
+    public func save(_ settings: ServeSettings, for model: String) throws {
+        loadIfNeeded()
+
+        var updated = settingsByModel
+        if settings == ServeSettings() {
+            updated.removeValue(forKey: model)
+        } else {
+            updated[model] = settings
+        }
+
+        try persist(updated)
+        settingsByModel = updated
+    }
+
+    public func reset(_ model: String) throws {
+        loadIfNeeded()
+
+        var updated = settingsByModel
+        updated.removeValue(forKey: model)
+
+        try persist(updated)
+        settingsByModel = updated
+    }
+
+    public func models() -> [String] {
+        loadIfNeeded()
+        return settingsByModel.keys.sorted()
+    }
+
+    private func loadIfNeeded() {
+        guard !loaded else {
+            return
+        }
+        loaded = true
+
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: file.path) else {
+            settingsByModel = [:]
+            return
+        }
+
+        do {
+            let data = try Data(contentsOf: file)
+            let decoded = try JSONDecoder().decode(StoreFile.self, from: data)
+            guard decoded.version == 1 else {
+                settingsByModel = [:]
+                damagedFilePending = true
+                return
+            }
+            settingsByModel = decoded.models.filter { $0.value != ServeSettings() }
+        } catch {
+            settingsByModel = [:]
+            damagedFilePending = true
+        }
+    }
+
+    private func persist(_ updated: [String: ServeSettings]) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        let data = try encoder.encode(StoreFile(version: 1, models: updated))
+
+        if damagedFilePending {
+            try archiveDamagedFile()
+        }
+
+        let folder = file.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: file, options: .atomic)
+
+        if damagedFilePending {
+            damagedFilePending = false
+        }
+    }
+
+    private func archiveDamagedFile() throws {
+        let fileManager = FileManager.default
+        guard fileManager.fileExists(atPath: file.path) else {
+            return
+        }
+
+        let damagedURL = URL(fileURLWithPath: file.path + ".damaged")
+        if fileManager.fileExists(atPath: damagedURL.path) {
+            try fileManager.removeItem(at: damagedURL)
+        }
+        try fileManager.moveItem(at: file, to: damagedURL)
+    }
+}

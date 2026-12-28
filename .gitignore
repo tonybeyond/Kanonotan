@@ -1,0 +1,14 @@
+.DS_Store
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcodeproj/
+dist/
+.ruff_cache/
+__pycache__/
+# Working notes, benchmarks of one machine, and the publisher's identity
+bench/
+reports/
+research_notes/
+Private/
