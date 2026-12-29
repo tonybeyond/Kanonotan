@@ -137,12 +137,32 @@ import SwiftUI
         await library.refresh()
         await local.refresh()
         resume()
+        offersLast = !UserDefaults.standard.bool(forKey: Self.resumesKey)
     }
 
     // MARK: The last model
 
     static let resumesKey = "resumesModel"
     private static let lastKey = "lastModel"
+    private var lastName = UserDefaults.standard.string(forKey: lastKey)
+    /// Once per opening, until the user answers or starts a model.
+    private var offersLast = false
+
+    /// The last model that was started, if it is still there and can start.
+    var lastModel: Startable? {
+        guard runtime != nil, canStart, let lastName else { return nil }
+        return startable.first { $0.key == lastName && !isLeaving($0) }
+    }
+
+    /// The one to propose at the opening of the app.
+    var offered: Startable? { offersLast ? lastModel : nil }
+
+    func answerOffer(start model: Startable?, always: Bool = false) {
+        offersLast = false
+        if always { UserDefaults.standard.set(true, forKey: Self.resumesKey) }
+        if let model, canStart { launch(model, port: UserDefaults.standard.object(forKey: "port") as? Int ?? 8000) }
+    }
+
     @ObservationIgnored private var toResume: String?
     /// Its disk may come a little later; long after, a start would only surprise.
     @ObservationIgnored private var resumesUntil = Date.distantPast
@@ -445,8 +465,8 @@ import SwiftUI
     /// `other` takes the place of the settings in use.
     private func launch(_ model: Startable, port: Int, remembers: Bool = true, settings other: ServeSettings? = nil) {
         guard let runtime, !isLeaving(model) else { return }
-        toResume = nil
-        if remembers { UserDefaults.standard.set(model.key, forKey: Self.lastKey) }
+        (toResume, offersLast) = (nil, false)
+        if remembers { lastName = model.key; UserDefaults.standard.set(model.key, forKey: Self.lastKey) }
         func suited(_ name: String, _ architecture: String?) -> ServeSettings { (other ?? settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
         switch model {
         case .installed(let id):

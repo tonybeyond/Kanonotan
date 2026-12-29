@@ -37,8 +37,18 @@ public struct RequestJournal: Sendable {
         /// While writing: over the last seconds; then Splash's figure for the whole answer.
         public internal(set) var writingSpeed: Double?
         public internal(set) var readingSpeed: Double?
+        /// Once read: over the whole prompt, without the wait or what the cache spared. Nil for a few tokens, which tell nothing.
+        public internal(set) var readSpeed: Double?
         fileprivate var samples: [Sample] = []
         fileprivate var absences = 0
+        /// Whether its reading showed as it went.
+        fileprivate var wasSeenReading = false
+
+        fileprivate var tokens: Totals {
+            // Past the first word, or done, the whole prompt was read.
+            let read = step == .done || wait != nil || written > 0 ? prompt : min(read, prompt)
+            return Totals(read: read, cached: min(cached ?? 0, read), written: written)
+        }
 
         public var isRunning: Bool { [.waiting, .reading, .writing].contains(step) }
     }
@@ -52,6 +62,20 @@ public struct RequestJournal: Sendable {
         public let writing: Double
         public var id: Date { date }
     }
+
+    /// In tokens, of all requests since the server started.
+    public struct Totals: Hashable, Sendable {
+        /// With what came from the cache.
+        public var read: Int64 = 0
+        public var cached: Int64 = 0
+        public var written: Int64 = 0
+
+        static func + (a: Totals, b: Totals) -> Totals { Totals(read: a.read + b.read, cached: a.cached + b.cached, written: a.written + b.written) }
+    }
+
+    /// Of those that ended, some of which are no longer in the list.
+    private var ended = Totals()
+    public var totals: Totals { running.reduce(ended) { $0 + $1.tokens } }
 
     /// The oldest first.
     public private(set) var entries: [Entry] = []
@@ -98,6 +122,7 @@ public struct RequestJournal: Sendable {
             }
             while entry.samples.count > 2, taken.timeIntervalSince(entry.samples[0].date) > Self.window { entry.samples.removeFirst() }
             entry.readingSpeed = live.phase == .reading ? Self.speed(entry.samples) : nil
+            if entry.readingSpeed ?? 0 > 0 { entry.wasSeenReading = true }
             entry.writingSpeed = live.phase == .writing ? Self.speed(entry.samples) : nil
             entries[index] = entry
         }
@@ -106,7 +131,7 @@ public struct RequestJournal: Sendable {
             // Its last line is on the way. Should it never come, the request does not stay for ever.
             (entries[index].readingSpeed, entries[index].writingSpeed) = (nil, nil)
             entries[index].absences += 1
-            if entries[index].absences > 10 { entries[index].step = .done }
+            if entries[index].absences > 10 { finish(index, .done) }
         }
         paces.removeAll { now.timeIntervalSince($0.date) > 60 }
         paces.append(Pace(date: now, reading: running.compactMap(\.readingSpeed).reduce(0, +), writing: running.compactMap(\.writingSpeed).reduce(0, +)))
@@ -123,6 +148,15 @@ public struct RequestJournal: Sendable {
         // `… TTFT of request 1: 657.162 ms: own prefill …`
         if let found = String(line).firstMatch(of: /TTFT of request (\d+): ([\d.]+) ms/), let number = Int64(found.1), let index = place(of: number) {
             entries[index].wait = Double(found.2).map { $0 / 1000 }
+            let fresh = entries[index].prompt - (entries[index].cached ?? 0)
+            if fresh >= 256, let own = String(line).firstMatch(of: /own prefill ([\d.]+)/).flatMap({ Double($0.1) }), own > 0 {
+                let speed = Double(fresh) * 1000 / own
+                entries[index].readSpeed = speed
+                // Read in one block, it never showed: the last minute gets it now.
+                if !entries[index].wasSeenReading, let end = paces.last?.date {
+                    paces = paces.map { end.timeIntervalSince($0.date) <= own / 1000 ? Pace(date: $0.date, reading: $0.reading + speed, writing: $0.writing) : $0 }
+                }
+            }
             return
         }
         let parts = line.components(separatedBy: " · ")
@@ -141,13 +175,19 @@ public struct RequestJournal: Sendable {
             entry.written = value("output") ?? entry.written
             entry.wait = entry.wait ?? parts.lazy.compactMap { $0.hasPrefix("TTFT ") ? Double($0.dropFirst(5).dropLast()) : nil }.first
             entry.writingSpeed = parts.lazy.compactMap { $0.hasSuffix(" tok/s") ? Double($0.dropLast(6)) : nil }.first
-            entry.step = word == "Done" ? .done : word == "Cancelled" ? .cancelled : .failed(parts.dropFirst(2).joined(separator: " · "))
-        }
-        entries[index] = entry
+            entries[index] = entry
+            finish(index, word == "Done" ? .done : word == "Cancelled" ? .cancelled : .failed(parts.dropFirst(2).joined(separator: " · ")))
+        } else { entries[index] = entry }
+    }
+
+    private mutating func finish(_ index: Int, _ step: Entry.Step) {
+        entries[index].step = step
+        ended = ended + entries[index].tokens
     }
 
     /// The engine starts again: it runs what it had to do under other numbers.
     mutating func restart() {
+        ended = totals
         entries.removeAll(where: \.isRunning)
         engineStart = count
     }
@@ -155,7 +195,7 @@ public struct RequestJournal: Sendable {
     /// The server ended.
     mutating func end() {
         for index in entries.indices where entries[index].isRunning {
-            entries[index].step = .cancelled
+            finish(index, .cancelled)
             (entries[index].readingSpeed, entries[index].writingSpeed) = (nil, nil)
         }
         paces = []

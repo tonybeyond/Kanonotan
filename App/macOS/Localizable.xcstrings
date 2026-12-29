@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@\n\nWith “Always”, it starts by itself each time Kanonotan opens. You can change this in Settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@\n\nAvec « Toujours », il démarre tout seul à chaque ouverture de Kanonotan. Tu peux changer cela dans les réglages."
+          }
+        }
+      }
+    },
     "%@ (yours)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -41,6 +52,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ a changé pendant la copie. Réessaie."
+          }
+        }
+      }
+    },
+    "%@ from the cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ depuis le cache"
           }
         }
       }
@@ -96,6 +118,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ relus depuis le cache"
+          }
+        }
+      }
+    },
+    "%@ read, %@ written" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ lus, %@ écrits"
           }
         }
       }
@@ -503,6 +536,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Automatique le fait quand ce Mac a la place. Sinon, une partie de certains modèles reste sur le SSD et se lit au besoin."
+          }
+        }
+      }
+    },
+    "Average %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moyenne %@"
           }
         }
       }
@@ -1595,6 +1639,17 @@
         }
       }
     },
+    "Last minute" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière minute"
+          }
+        }
+      }
+    },
     "Left on the SSD" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2035,6 +2090,17 @@
         }
       }
     },
+    "Not Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas maintenant"
+          }
+        }
+      }
+    },
     "Not enough free disk space for this model." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2321,6 +2387,17 @@
         }
       }
     },
+    "Peak %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pic %@"
+          }
+        }
+      }
+    },
     "Port" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2442,6 +2519,17 @@
         }
       }
     },
+    "Reads" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lit"
+          }
+        }
+      }
+    },
     "Reads %@ tokens/s" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2493,17 +2581,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lit environ 2 800 tokens et écrit 256 tokens de code, en une minute au plus avec la plupart des modèles. Les autres textes s'écrivent plus lentement."
-          }
-        }
-      }
-    },
-    "Reads the prompt" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Lit la demande"
           }
         }
       }
@@ -2871,6 +2948,17 @@
         }
       }
     },
+    "Since the model started." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis le démarrage du modèle."
+          }
+        }
+      }
+    },
     "Size" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3102,6 +3190,17 @@
         }
       }
     },
+    "Start %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrer %@"
+          }
+        }
+      }
+    },
     "Start a Model" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3109,6 +3208,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Démarrer un modèle"
+          }
+        }
+      }
+    },
+    "Start the last model again?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recharger le dernier modèle ?"
           }
         }
       }
@@ -3465,17 +3575,6 @@
         }
       }
     },
-    "The last minute. Each line has its own scale." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "La dernière minute. Chaque courbe a sa propre échelle."
-          }
-        }
-      }
-    },
     "The model decides" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3739,13 +3838,13 @@
         }
       }
     },
-    "Tokens/s" : {
+    "Tokens since the start" : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tokens/s"
+            "value" : "Tokens depuis le démarrage"
           }
         }
       }
@@ -3948,6 +4047,17 @@
         }
       }
     },
+    "What the model answers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que le modèle répond"
+          }
+        }
+      }
+    },
     "What the model had already read, such as the agent's instructions, and did not read again. The larger the share, the sooner it answers." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3959,6 +4069,17 @@
         }
       }
     },
+    "What your agents send" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que tes agents envoient"
+          }
+        }
+      }
+    },
     "When a model is ready, a download or a comparison ends, or the server stops by itself." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3966,6 +4087,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quand un modèle est prêt, quand un téléchargement ou une comparaison se termine, ou quand le serveur s’arrête tout seul."
+          }
+        }
+      }
+    },
+    "While it was at work, over the last minute." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pendant qu’il travaillait, sur la dernière minute."
           }
         }
       }
@@ -4119,6 +4251,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS attend ton accord."
+          }
+        }
+      }
+    },
+    "tokens read" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tokens lus"
+          }
+        }
+      }
+    },
+    "tokens written" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tokens écrits"
           }
         }
       }

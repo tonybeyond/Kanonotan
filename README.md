@@ -16,13 +16,14 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Models you already have**: those of Ollama and LM Studio, and of any folder you add, run from where they are. You can also copy or move them, and those of Splash, to a folder of your own.
 - **Downloads and deletions**, through Splash: one download at a time, with its progress. A cancelled one goes on from where it stopped.
 - **The server**: start it, stop it, and see its state, memory, reading and writing speeds, how much the speed-up model helps, how much of the last prompts came from the cache, and whether the Neural Engine takes part. A speed test takes a minute at most on most models.
-- **The requests, live**: a window shows each one as the model works on it, with its progress, its size, what came from the cache, and the reading and writing speeds of the moment.
+- **The requests, live**: a window shows each one as the model works on it, with its progress, its size, what came from the cache, and its reading and writing speeds. Reading and writing each have their own chart of the last minute.
 - **Does it use its tools?** Twenty questions that need a tool, such as reading a file, show whether a model looks before it answers or makes things up. No tool is run. The app tells which questions were missed, and you can change them, or write your own.
 - **Your agents**: Claude Code, OpenCode or Hermes open in your terminal, in the folder you choose, connected to the running model. An agent in a [Lima](https://lima-vm.io) virtual machine reaches it at `http://host.lima.internal:8000/v1`, with the model name `kanonotan`.
 - **One name for every model**: your agents can ask for `kanonotan`, whichever model runs. Change models without touching their settings; the model's own name works too.
 - **The whole model in memory** where this Mac has the room. Otherwise the server page tells how much of it is read from the SSD.
 - **Other apps**: the addresses and the model name to copy into their settings, and a note when one of them asks for a wrong model or address.
 - **The menu bar**: start, change or stop a model, or change its profile, with the window closed.
+- **Your last model, one click away**: Kanonotan offers to start it again when it opens, or always does it by itself.
 - **Ready at login**, if you like: the app opens without its window and starts the last model.
 - **New versions of Splash**: the app can tell when there is one, and run Homebrew's update in your terminal.
 - **Another speed-up model**, for those who have one made for theirs.

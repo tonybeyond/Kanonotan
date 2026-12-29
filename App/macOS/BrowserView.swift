@@ -60,6 +60,13 @@ struct BrowserView: View {
             case .server, nil: ServerView()
             }
         }
+        .alert("Start the last model again?", isPresented: Binding { app.offered != nil } set: { if !$0 { app.answerOffer(start: nil) } }, presenting: app.offered) { model in
+            Button("Start") { app.answerOffer(start: model) }.keyboardShortcut(.defaultAction)
+            Button("Always") { app.answerOffer(start: model, always: true) }
+            Button("Not Now", role: .cancel) { app.answerOffer(start: nil) }
+        } message: { model in
+            Text("\(model.title)\n\nWith “Always”, it starts by itself each time Kanonotan opens. You can change this in Settings.")
+        }
     }
 }
 

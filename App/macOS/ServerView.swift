@@ -81,6 +81,9 @@ struct ServerView: View {
                 } else if app.startable.isEmpty {
                     Text("Download a model to start the server.").foregroundStyle(.secondary)
                 } else {
+                    if let last = app.lastModel {
+                        Button("Start \(last.title)", systemImage: "play.fill") { app.start(last, port: port) }.lineLimit(1).truncationMode(.middle).help(Text(verbatim: last.title))
+                    }
                     Menu("Start a Model") {
                         ForEach(app.startable, id: \.self) { model in
                             Button { app.start(model, port: port) } label: { Text(verbatim: model.title) }
@@ -120,6 +123,9 @@ struct ServerView: View {
             LabeledContent("Read from the cache", value: cacheUse)
                 .help("What the model had already read, such as the agent's instructions, and did not read again. The larger the share, the sooner it answers.")
             LabeledContent("Requests", value: server.status.map { String(localized: "\($0.activeRequests) running, \($0.completedRequests) done") } ?? "–")
+            LabeledContent("Tokens since the start") {
+                Text("\(server.requests.totals.read.formatted()) read, \(server.requests.totals.written.formatted()) written").monospacedDigit()
+            }
             if server.status?.isReleased == true {
                 Label("Memory freed after a pause. The next request loads the model again.", systemImage: "moon.zzz").foregroundStyle(.secondary)
             }

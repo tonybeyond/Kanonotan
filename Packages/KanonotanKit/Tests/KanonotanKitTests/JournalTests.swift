@@ -53,6 +53,29 @@ import Testing
         }
     }
 
+    @Test func addsUpTheTokens() throws {
+        var journal = RequestJournal()
+        let now = Date.now
+        for second in -5...0 { journal.take(try status(#"{"id":1,"phase":"prefill","prompt_tokens":1000,"prompt_processed":0}"#), at: now + Double(second)) }
+        #expect(journal.totals == .init())
+        journal.take(line: "2026-12-29 16:11:24 Started · request 1 · input 1,000 · cached 200")
+        journal.take(line: "2026-12-29 16:11:26 TTFT of request 1: 2100.0 ms: own prefill 2000.0, claim wait 0")
+        // Read in one block: its speed goes to the moments it took.
+        #expect(journal.entries[0].readSpeed == 400 && journal.paces.map(\.reading) == [0, 0, 0, 400, 400, 400])
+        journal.take(try status(#"{"id":1,"phase":"decode","prompt_tokens":1000,"prompt_processed":1000,"generated_tokens":40}"#), at: now + 1)
+        #expect(journal.totals == .init(read: 1000, cached: 200, written: 40))
+        journal.take(line: "2026-12-29 16:11:30 Done · request 1 · input 1,000 · cached 200 · output 50 · TTFT 2.1s · 22.0 tok/s")
+        #expect(journal.totals == .init(read: 1000, cached: 200, written: 50))
+        // Cancelled half read; and the total outlives the list.
+        journal.take(try status(#"{"id":2,"phase":"prefill","prompt_tokens":900,"prompt_processed":512}"#), at: now + 2)
+        journal.take(line: "2026-12-29 16:11:31 Cancelled · request 2 · input 900 · cached 0 · output 0")
+        #expect(journal.totals == .init(read: 1512, cached: 200, written: 50))
+        for id in 3...300 { journal.take(line: "2026-12-29 16:12:00 Done · request \(id) · input 10 · cached 0 · output 1") }
+        #expect(journal.entries.count == 200 && journal.totals == .init(read: 1512 + 2980, cached: 200, written: 50 + 298))
+        journal.end()
+        #expect(journal.totals.written == 348)
+    }
+
     @Test func followsTheLog() throws {
         var journal = RequestJournal()
         for line in ["2026-12-29 16:11:24 Ready · a/b:Q4 · context 256K · http://127.0.0.1:8000",
@@ -64,14 +87,19 @@ import Testing
         journal.take(line: "2026-12-29 16:11:26 Done · request 1 · input 26,500 · cached 1,024 · output 1,022 · tools 2·ab · TTFT 0.7s · 22.0 tok/s · 2.6 tok/cycle")
         let done = journal.entries[0]
         #expect(done.step == .done && done.written == 1022 && done.wait == 0.657162 && done.writingSpeed == 22)
+        #expect(done.readSpeed.map { Int($0) } == 38_823 && done.readingSpeed == nil)
         // An older status does not bring it back.
         journal.take(try status(#"{"id":1,"phase":"decode","generated_tokens":900}"#))
         #expect(journal.entries.count == 1 && journal.entries[0].written == 1022 && journal.running.isEmpty)
         journal.take(line: "2026-12-29 16:12:00 Error · request 2 · context_length_exceeded · too long")
         #expect(journal.entries.last?.step == .failed("context_length_exceeded · too long"))
+        // Too few new tokens to tell a speed.
+        journal.take(line: "2026-12-29 16:12:01 Started · request 3 · input 634 · cached 608")
+        journal.take(line: "2026-12-29 16:12:02 TTFT of request 3: 434.791 ms: own prefill 434.616, claim wait 0")
+        #expect(journal.entries.last?.readSpeed == nil && journal.entries.last?.wait == 0.434791)
         // Not a request that ran.
         journal.take(line: "2026-12-29 16:12:00 Error · model_not_found · POST /v1/chat/completions")
-        #expect(journal.entries.count == 2 && journal.count == 2)
+        #expect(journal.entries.count == 3 && journal.count == 3)
     }
 
     @Test func startsAgainWithTheEngine() throws {

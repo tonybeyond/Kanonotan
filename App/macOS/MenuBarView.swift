@@ -28,6 +28,7 @@ struct MenuBarView: View {
         if server.isRunning, !app.comparison.isRunning {
             Button("Stop") { Task { await server.stop() } }.disabled(server.state == .stopping)
         }
+        if let last = app.lastModel { Button("Start \(last.title)") { app.start(last, port: port) } }
         if !app.startable.isEmpty {
             Menu(server.isRunning ? "Change Model" : "Start a Model") {
                 ForEach(app.startable, id: \.self) { model in
@@ -61,20 +62,19 @@ struct MenuBarView: View {
     }
 }
 
-/// Filled while a model serves.
 struct MenuBarIcon: View {
     let state: ServerController.State
 
     var body: some View {
-        Image(systemName: name).accessibilityLabel(Text(verbatim: "Kanonotan"))
+        if let image = MenuMark.images[mark] { Image(nsImage: image).accessibilityLabel(Text(verbatim: "Kanonotan")).accessibilityValue(Text(state.title)) }
     }
 
-    private var name: String {
+    private var mark: MenuMark {
         switch state {
-        case .ready: "k.circle.fill"
-        case .starting, .recovering, .stopping: "ellipsis.circle"
-        case .failed: "exclamationmark.triangle"
-        case .stopped: "k.circle"
+        case .ready: .ready
+        case .starting, .recovering, .stopping: .busy
+        case .failed: .failed
+        case .stopped: .stopped
         }
     }
 }

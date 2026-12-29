@@ -36,9 +36,9 @@ struct KanonotanApp: App {
             }
         }
         Window("Requests", id: RequestsView.window) {
-            RequestsView().environment(model).frame(minWidth: 700, minHeight: 360)
+            RequestsView().environment(model).frame(minWidth: 860, minHeight: 440)
         }
-        .defaultSize(width: 820, height: 480)
+        .defaultSize(width: 940, height: 600)
         // At login the app opens without a window.
         .restorationBehavior(.disabled)
         MenuBarExtra(isInserted: $showsMenuBar) { MenuBarView(app: model) } label: { MenuBarIcon(state: model.server.state) }
