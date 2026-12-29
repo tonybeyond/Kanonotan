@@ -16,6 +16,7 @@ import SwiftUI
 struct KanonotanApp: App {
     @NSApplicationDelegateAdaptor private var delegate: Delegate
     @State private var model = AppModel()
+    @State private var updater = Updater()
 
     private static let disks = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)
         .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)).receive(on: RunLoop.main)
@@ -23,11 +24,16 @@ struct KanonotanApp: App {
     var body: some Scene {
         Window("Kanonotan", id: "main") {
             BrowserView().environment(model).frame(minWidth: 860, minHeight: 540)
-                .task { delegate.model = model; await model.load(); model.listen() }
+                .task { delegate.model = model; await model.load(); model.listen(); updater?.start() }
                 .onReceive(Self.disks) { _ in Task { await model.refresh() } }
         }
         .defaultSize(width: 1080, height: 720)
-        Settings { AccountView().environment(model) }
+        .commands {
+            if let updater {
+                CommandGroup(after: .appInfo) { Button("Check for Updates…") { updater.check() }.disabled(!updater.canCheck) }
+            }
+        }
+        Settings { AccountView(updater: updater).environment(model) }
     }
 }
 

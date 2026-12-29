@@ -51,7 +51,7 @@ You need Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 1. In `project.yml`, replace `DEVELOPMENT_TEAM` and `PRODUCT_BUNDLE_IDENTIFIER` with your own.
 2. Run `scripts/run.sh`. It runs the tests, builds the app, installs it in `~/Applications` and opens it.
 
-`scripts/release.sh` makes a notarized disk image in `dist/`. It needs a Developer ID certificate.
+`scripts/release.sh` makes a notarized disk image in `dist/`. It needs a Developer ID certificate. It can also make a signed update feed: see the top of the script.
 
 | Folder | Content |
 | --- | --- |
@@ -60,7 +60,7 @@ You need Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ## Privacy
 
-Kanonotan talks to huggingface.co and to the server on your Mac, which only your Mac can reach. Splash downloads the models from Hugging Face. The token goes to Hugging Face only, from the app and from Splash during a download; neither the server nor the agents get it, and it is never written to a file. The `kanonotan` command reaches the app through a socket in your own library folder, which other users of the Mac cannot open. There is no tracking.
+Kanonotan talks to huggingface.co and to the server on your Mac, which only your Mac can reach. Splash downloads the models from Hugging Face. The token goes to Hugging Face only, from the app and from Splash during a download; neither the server nor the agents get it, and it is never written to a file. The `kanonotan` command reaches the app through a socket in your own library folder, which other users of the Mac cannot open. There is no tracking. A build whose settings name an update feed also asks that address for new versions, through [Sparkle](https://sparkle-project.org): when you ask, or once a day if you accept it. A build from this source names none.
 
 ## Known limits
 

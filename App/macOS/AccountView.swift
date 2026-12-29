@@ -4,6 +4,7 @@ import SwiftUI
 
 /// The settings of the app itself; those of a model are on its page.
 struct AccountView: View {
+    let updater: Updater?
     @Environment(AppModel.self) private var app
     @State private var token = ""
     @State private var message: String?
@@ -32,6 +33,7 @@ struct AccountView: View {
             }
             FolderSettings()
             CommandSettings()
+            if let updater { UpdateSettings(updater: updater) }
         }
         .formStyle(.grouped)
         .frame(width: 560)
@@ -49,6 +51,26 @@ struct AccountView: View {
                 token = ""
                 message = String(localized: "Connected as \(name).")
             } catch { message = AppModel.words(error) }
+        }
+    }
+}
+
+private struct UpdateSettings: View {
+    let updater: Updater
+
+    var body: some View {
+        Section {
+            Toggle("Look for updates once a day", isOn: Binding { updater.checksAlone } set: { updater.setChecksAlone($0) })
+            Toggle("Install them when Kanonotan quits", isOn: Binding { updater.installsAlone } set: { updater.setInstallsAlone($0) })
+                .disabled(!updater.checksAlone)
+            LabeledContent("Last check") {
+                if let date = updater.lastCheck { Text(date, format: .dateTime.day().month().hour().minute()) } else { Text("Never").foregroundStyle(.secondary) }
+                Button("Check Now") { updater.check() }.disabled(!updater.canCheck)
+            }
+        } header: {
+            Text("Updates")
+        } footer: {
+            Text("An update never stops a model by itself: Kanonotan installs it when you quit, or when you ask.")
         }
     }
 }

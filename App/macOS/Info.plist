@@ -36,5 +36,15 @@
 	</dict>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Kanonotan contributors. MIT License.</string>
+	<key>SUFeedURL</key>
+	<string>$(UPDATE_FEED_URL)</string>
+	<key>SUPublicEDKey</key>
+	<string>$(UPDATE_PUBLIC_KEY)</string>
+	<key>SURequireFeedBundleIdentifier</key>
+	<true/>
+	<key>SURequireSignedFeed</key>
+	<true/>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

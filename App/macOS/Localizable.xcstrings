@@ -210,6 +210,17 @@
         }
       }
     },
+    "An update never stops a model by itself: Kanonotan installs it when you quit, or when you ask." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une mise à jour n’arrête jamais un modèle d’elle-même : Kanonotan l’installe quand tu quittes, ou quand tu le demandes."
+          }
+        }
+      }
+    },
     "Answering" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -360,6 +371,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérifier et enregistrer"
+          }
+        }
+      }
+    },
+    "Check for Updates…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher des mises à jour…"
+          }
+        }
+      }
+    },
+    "Check Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher"
           }
         }
       }
@@ -880,6 +913,17 @@
         }
       }
     },
+    "Install them when Kanonotan quits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les installer quand Kanonotan se ferme"
+          }
+        }
+      }
+    },
     "It helps the GPU read long prompts, with dense models only. The GPU does the rest." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -953,6 +997,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Garder tout le modèle en mémoire"
+          }
+        }
+      }
+    },
+    "Last check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dernière recherche"
+          }
+        }
+      }
+    },
+    "Look for updates once a day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chercher les mises à jour une fois par jour"
           }
         }
       }
@@ -1129,6 +1195,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Neural Engine"
+          }
+        }
+      }
+    },
+    "Never" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jamais"
           }
         }
       }
@@ -2283,6 +2360,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inconnu"
+          }
+        }
+      }
+    },
+    "Updates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mises à jour"
           }
         }
       }
