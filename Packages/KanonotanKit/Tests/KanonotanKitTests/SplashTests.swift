@@ -154,7 +154,7 @@ import Testing
         #expect(download.arguments.suffix(5) == ["--model", "a/b:Q4", "--language-only", "prepare", "--json-progress"])
         let serve = runtime.serve("a/b", port: 8001, settings: ServeSettings(), owner: 42)
         #expect(serve.environment["HF_TOKEN"] == nil && serve.environment["SPLASH_APP_PID"] == "42")
-        #expect(serve.arguments == ["serve", "--model", "a/b", "--port", "8001", "--no-webui", "--served-model-name", "kanonotan", "--announce-served-name", "--offline"])
+        #expect(serve.arguments == ["serve", "--model", "a/b", "--port", "8001", "--no-webui", "--allowed-host", "host.lima.internal", "--served-model-name", "kanonotan", "--announce-served-name", "--offline"])
     }
 
     @Test func downloadsOneAfterTheOther() async throws {

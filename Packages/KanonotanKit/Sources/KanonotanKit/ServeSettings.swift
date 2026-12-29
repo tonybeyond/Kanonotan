@@ -153,8 +153,11 @@ public struct ServeSettings: Codable, Hashable, Sendable {
     /// The name every model answers to, so that a client keeps its settings when the model changes. The model's own works too.
     public static let clientName = "kanonotan"
 
+    /// The name a Lima virtual machine gives this Mac. Splash refuses the names it is not told, and stays closed to the network.
+    public static let virtualMachineHost = "host.lima.internal"
+
     public func arguments(model: String, port: Int) -> [String] {
-        var args = ["serve", "--model", model, "--port", String(port), "--no-webui"]
+        var args = ["serve", "--model", model, "--port", String(port), "--no-webui", "--allowed-host", Self.virtualMachineHost]
         args += ["--served-model-name", Self.clientName, "--announce-served-name"]
         let invalid = problems
 

@@ -82,7 +82,7 @@ private let gib: Int64 = 1 << 30
     private let port = 8000
 
     @Test func givesNoOptionByDefault() {
-        #expect(ServeSettings().arguments(model: "a/b", port: port) == ["serve", "--model", "a/b", "--port", "8000", "--no-webui", "--served-model-name", "kanonotan", "--announce-served-name"])
+        #expect(ServeSettings().arguments(model: "a/b", port: port) == ["serve", "--model", "a/b", "--port", "8000", "--no-webui", "--allowed-host", "host.lima.internal", "--served-model-name", "kanonotan", "--announce-served-name"])
         #expect(ServeSettings().problems.isEmpty)
     }
 
@@ -91,7 +91,7 @@ private let gib: Int64 = 1 << 30
         s.context = 131072; s.memoryLimitGB = 28; s.cachePrecision = "bf16"; s.concurrentRequests = 2; s.textOnly = true
         s.expertsInMemory = true; s.neuralEngine = false; s.idleReleaseMinutes = 0; s.diskCacheGB = 0
         s.temperature = 0.6; s.topP = 1; s.topK = 20; s.minP = 0.00001; s.reasoningEffort = "low"; s.thinkingBudget = 4096
-        #expect(s.arguments(model: "m", port: 1).dropFirst(9) == ["--max-context", "131072", "--max-memory", "28G", "--kv-format", "bf16",
+        #expect(s.arguments(model: "m", port: 1).dropFirst(11) == ["--max-context", "131072", "--max-memory", "28G", "--kv-format", "bf16",
             "--max-concurrent-requests", "2", "--language-only", "--expert-memory", "off", "--disable-ane", "--idle-release", "off",
             "--max-cache-disk", "0", "--sampling-default", "temperature=0.6", "--sampling-default", "top_p=1", "--sampling-default", "top_k=20",
             "--sampling-default", "min_p=0.00001", "--default-reasoning-effort", "low", "--thinking-token-budget", "4096"])
@@ -101,7 +101,7 @@ private let gib: Int64 = 1 << 30
         var s = ServeSettings()
         s.context = 10; s.temperature = .nan; s.topP = 0; s.reasoningEffort = "--help"; s.cachePrecision = "x"; s.memoryLimitGB = 3
         #expect(s.problems == [.context, .temperature, .topP, .reasoningEffort, .cachePrecision, .memoryLimit])
-        #expect(s.arguments(model: "m", port: 1).count == 9)
+        #expect(s.arguments(model: "m", port: 1).count == 11)
     }
 
     @Test func keepsSettingsPerModel() async throws {

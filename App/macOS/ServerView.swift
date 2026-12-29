@@ -100,7 +100,7 @@ struct ServerView: View {
                 if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }
             }
         } footer: {
-            Text("Only this Mac can reach the server. It stops when you quit Kanonotan.")
+            Text("Only this Mac and its Lima virtual machines can reach the server. In a virtual machine, its address is \(server.virtualMachineAddress). It stops when you quit Kanonotan.")
         }
     }
 

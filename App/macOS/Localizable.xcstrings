@@ -1276,13 +1276,13 @@
         }
       }
     },
-    "Only this Mac can reach the server. It stops when you quit Kanonotan." : {
+    "Only this Mac and its Lima virtual machines can reach the server. In a virtual machine, its address is %@. It stops when you quit Kanonotan." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seul ce Mac peut joindre le serveur. Il s’arrête quand tu quittes Kanonotan."
+            "value" : "Seuls ce Mac et ses machines virtuelles Lima peuvent joindre le serveur. Dans une machine virtuelle, son adresse est %@. Il s’arrête quand tu quittes Kanonotan."
           }
         }
       }

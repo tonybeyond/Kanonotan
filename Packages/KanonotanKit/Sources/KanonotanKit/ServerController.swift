@@ -72,6 +72,7 @@ public struct CacheUse: Hashable, Sendable {
 
     public var isRunning: Bool { program != nil }
     public var address: String { "http://127.0.0.1:\(port)" }
+    public var virtualMachineAddress: String { "http://\(ServeSettings.virtualMachineHost):\(port)" }
 
     /// The draft to download when Splash refused a local model for want of it.
     public var missingDraft: String? {
