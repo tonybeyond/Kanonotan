@@ -57,10 +57,10 @@ struct MenuBarIcon: View {
 
     private var name: String {
         switch state {
-        case .ready: "bolt.horizontal.circle.fill"
+        case .ready: "k.circle.fill"
         case .starting, .recovering, .stopping: "ellipsis.circle"
         case .failed: "exclamationmark.triangle"
-        case .stopped: "bolt.horizontal.circle"
+        case .stopped: "k.circle"
         }
     }
 }

@@ -126,7 +126,8 @@ struct ServerView: View {
     }
 
     private var onDisk: String {
-        guard let bytes = server.status?.bytesOnDisk else { return "–" }
+        // Freed after a pause, none of it is in memory.
+        guard let status = server.status, !status.isReleased, let bytes = status.bytesOnDisk else { return "–" }
         return bytes == 0 ? String(localized: "Nothing: the whole model is in memory") : String(localized: "\(bytes.formatted(.byteCount(style: .memory))), read when needed")
     }
 

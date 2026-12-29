@@ -18,6 +18,10 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Does it use its tools?** Twenty questions that need a tool, such as reading a file, show whether a model looks before it answers or makes things up. No tool is run.
 - **Your agents**: Claude Code, OpenCode or Hermes open in your terminal, in the folder you choose, connected to the running model. An agent in a [Lima](https://lima-vm.io) virtual machine reaches it at `http://host.lima.internal:8000/v1`, with the model name `kanonotan`.
 - **One name for every model**: your agents can ask for `kanonotan`, whichever model runs. Change models without touching their settings; the model's own name works too.
+- **The whole model in memory** where this Mac has the room. Otherwise the server page tells how much of it is read from the SSD.
+- **Other apps**: the addresses and the model name to copy into their settings, and a note when one of them asks for a wrong model or address.
+- **The menu bar**: start, change or stop a model with the window closed.
+- **Another speed-up model**, for those who have one made for theirs.
 - **Compare two models** on a question of yours. They answer one after the other, since memory rarely holds both, and you see their answers side by side, with their speeds and, if you like, how well each uses its tools.
 - **Your agents can compare too**, with the `kanonotan` command (see below).
 
