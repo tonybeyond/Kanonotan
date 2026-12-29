@@ -39,6 +39,8 @@ public struct CacheUse: Hashable, Sendable {
     }
     /// For the latest request, or the few that came together.
     public private(set) var lastCacheUse: CacheUse?
+    /// The latest mistake in the settings of an app that uses the server.
+    public private(set) var clientMistake: ClientMistake?
     /// Called with what a running model shows of itself.
     @ObservationIgnored public var learned: (String, ModelFacts) -> Void = { _, _ in }
     public let log: URL
@@ -73,7 +75,6 @@ public struct CacheUse: Hashable, Sendable {
 
     public var isRunning: Bool { program != nil }
     public var address: String { "http://127.0.0.1:\(port)" }
-    public var virtualMachineAddress: String { "http://\(ServeSettings.virtualMachineHost):\(port)" }
 
     /// The draft to download when Splash refused a local model for want of it.
     public var missingDraft: String? {
@@ -101,7 +102,7 @@ public struct CacheUse: Hashable, Sendable {
         }
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
         (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
-        lastCacheUse = nil
+        (lastCacheUse, clientMistake) = (nil, nil)
         do {
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -257,7 +258,10 @@ public struct CacheUse: Hashable, Sendable {
         if case .failed(let reason) = state, reason.localizedCaseInsensitiveContains("memory"), let retry { retry() }
     }
 
+    public func forgetClientMistake() { clientMistake = nil }
+
     private func follow(_ pid: Int32) async {
+        var lines = NewLines(of: log)
         while !Task.isCancelled {
             if let record = record(of: pid), state != .stopping {
                 switch record.phase {
@@ -272,6 +276,7 @@ public struct CacheUse: Hashable, Sendable {
                 status = latest
                 await learn(from: latest)
             }
+            if state == .ready, let mistake = lines.read().compactMap({ ClientMistake(line: $0) }).last { clientMistake = mistake }
             try? await Task.sleep(for: state == .ready ? .seconds(2) : .milliseconds(400))
         }
     }

@@ -40,6 +40,7 @@ struct ServerView: View {
             state
             if server.isRunning { activity }
             agents
+            ClientSettings(port: server.isRunning ? server.port : port)
         }
         .formStyle(.grouped)
         .navigationTitle("Server")
@@ -67,21 +68,11 @@ struct ServerView: View {
             }
             if server.isRunning {
                 LabeledContent("Model", value: server.model ?? "")
-                LabeledContent("Address") {
-                    Text(verbatim: server.address).monospaced().textSelection(.enabled)
-                    CopyButton(title: "Copy", text: server.address)
-                }
-                LabeledContent {
-                    Text(verbatim: ServeSettings.clientName).monospaced().textSelection(.enabled)
-                    CopyButton(title: "Copy", text: ServeSettings.clientName)
-                } label: {
-                    Text("Model name for your agents")
-                    Text("It stays the same whatever the model, so you can change models without changing their settings.")
-                }
             } else {
                 TextField("Port", value: $port, format: .number.grouping(.never))
                     .onChange(of: port) { port = min(max(port, 1024), 65_535) }
             }
+            if let mistake = server.clientMistake { MistakeNote(mistake: mistake) }
             HStack {
                 if server.isRunning {
                     Button("Stop", systemImage: "stop.fill") { Task { await server.stop() } }.disabled(server.state == .stopping)
@@ -100,7 +91,7 @@ struct ServerView: View {
                 if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }
             }
         } footer: {
-            Text("Only this Mac and its Lima virtual machines can reach the server. In a virtual machine, its address is \(server.virtualMachineAddress). It stops when you quit Kanonotan.")
+            Text("Only this Mac and its Lima virtual machines can reach the server. It stops when you quit Kanonotan.")
         }
     }
 
@@ -206,6 +197,56 @@ struct ServerView: View {
         do {
             if let script = try app.script(for: agent, in: folder) { problem = NSWorkspace.shared.open(script) ? nil : String(localized: "No app opens terminal scripts on this Mac.") }
         } catch { problem = AppModel.words(error) }
+    }
+}
+
+/// What an app asks for in its settings to use the server.
+private struct ClientSettings: View {
+    let port: Int
+
+    var body: some View {
+        Section {
+            row("Address", "Most apps ask for this one, often as “base URL” or “OpenAI compatible”.", "http://127.0.0.1:\(port)/v1")
+            row("Address for the Anthropic API", "For apps made for Claude.", "http://127.0.0.1:\(port)")
+            row("Address in a Lima virtual machine", "For an app that runs in a virtual machine of this Mac.", "http://\(ServeSettings.virtualMachineHost):\(port)/v1")
+            row("Model name", "It stays the same whatever the model, so you can change models without changing their settings.", ServeSettings.clientName)
+        } header: {
+            Text("Other apps")
+        } footer: {
+            Text("No key is needed. If an app insists on one, any word will do.")
+        }
+    }
+
+    private func row(_ title: LocalizedStringKey, _ note: LocalizedStringKey, _ value: String) -> some View {
+        LabeledContent {
+            Text(verbatim: value).monospaced().textSelection(.enabled)
+            CopyButton(title: "Copy", text: value)
+        } label: {
+            Text(title)
+            Text(note)
+        }
+    }
+}
+
+private struct MistakeNote: View {
+    @Environment(AppModel.self) private var app
+    let mistake: ClientMistake
+
+    var body: some View {
+        LabeledContent {
+            Button("Dismiss") { app.server.forgetClientMistake() }
+        } label: {
+            Label {
+                switch mistake {
+                case .model:
+                    Text("An app asked for a model by another name, and was refused.")
+                    Text("In its settings, give the model name \(ServeSettings.clientName).")
+                case .address(let path):
+                    Text("An app used a wrong address, and was refused.")
+                    Text("It asked for \(path). Copy the address from “Other apps” below into its settings.")
+                }
+            } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+        }
     }
 }
 

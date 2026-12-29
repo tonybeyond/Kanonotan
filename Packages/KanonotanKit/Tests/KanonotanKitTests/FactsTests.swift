@@ -133,3 +133,26 @@ import Testing
         #expect(Set(variants.filter(\.hasMTP).map(\.name)) == ["PQ2_0-mtp"] && variants.count == 3)
     }
 }
+
+@Suite struct ClientMistakes {
+    @Test func readsTheLog() {
+        func read(_ text: String) -> ClientMistake? { ClientMistake(line: "2026-12-29 12:58:11 " + text) }
+        #expect(read("Error · model_not_found · POST /v1/chat/completions") == .model)
+        #expect(read("Error · not_found_error · POST /v1/messages") == .model)
+        #expect(read("Error · not_found · POST /chat/completions") == .address("/chat/completions"))
+        #expect(read("Error · not_found · POST /v1/v1/messages") == .address("/v1/v1/messages"))
+        #expect(read("Error · request 4 · context_length_exceeded · POST /v1/chat/completions") == nil)
+        #expect(read("Error · not_found · POST /api/show") == nil)
+        #expect(read("Done · request 1 · input 16 · cached 0") == nil)
+    }
+
+    @Test func readsOnlyWhatIsNew() throws {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("one\ntw".utf8).write(to: file)
+        var lines = NewLines(of: file)
+        #expect(lines.read() == ["one"] && lines.read() == [])
+        try Data("one\ntwo\nthrée\n".utf8).write(to: file)
+        #expect(lines.read() == ["two", "thrée"] && lines.read() == [])
+    }
+}
