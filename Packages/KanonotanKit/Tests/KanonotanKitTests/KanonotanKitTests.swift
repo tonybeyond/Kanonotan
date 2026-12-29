@@ -89,7 +89,7 @@ private let gib: Int64 = 1 << 30
     @Test func writesEveryOptionInOrder() {
         var s = ServeSettings()
         s.context = 131072; s.memoryLimitGB = 28; s.cachePrecision = "bf16"; s.concurrentRequests = 2; s.textOnly = true
-        s.expertsInMemory = true; s.neuralEngine = false; s.idleReleaseMinutes = 0; s.diskCacheGB = 0
+        s.wholeInMemory = true; s.neuralEngine = false; s.idleReleaseMinutes = 0; s.diskCacheGB = 0
         s.temperature = 0.6; s.topP = 1; s.topK = 20; s.minP = 0.00001; s.reasoningEffort = "low"; s.thinkingBudget = 4096
         #expect(s.arguments(model: "m", port: 1).dropFirst(11) == ["--max-context", "131072", "--max-memory", "28G", "--kv-format", "bf16",
             "--max-concurrent-requests", "2", "--language-only", "--expert-memory", "off", "--ple-memory", "off", "--disable-ane", "--idle-release", "off",
@@ -117,6 +117,14 @@ private let gib: Int64 = 1 << 30
         #expect(await store.settings(for: "c/d") == ServeSettings())
         try Data(#"{"version":1,"models":{"o/ld":{"context":2048,"future":1}}}"#.utf8).write(to: url)
         #expect(await SettingsStore(file: url).settings(for: "o/ld").context == 2048)
+        // Before 0.7, a no was only the absence of a yes.
+        try Data(#"{"version":1,"models":{"y/es":{"expertsInMemory":true},"n/o":{"expertsInMemory":false,"context":2048}}}"#.utf8).write(to: url)
+        let old = SettingsStore(file: url)
+        #expect(await old.settings(for: "y/es").wholeInMemory == true)
+        #expect(await old.settings(for: "n/o").wholeInMemory == nil)
+        var no = ServeSettings(); no.wholeInMemory = false
+        try await old.save(no, for: "n/o")
+        #expect(await SettingsStore(file: url).settings(for: "n/o").wholeInMemory == false)
         try Data("broken".utf8).write(to: url)
         let damaged = SettingsStore(file: url)
         #expect(await damaged.models().isEmpty)

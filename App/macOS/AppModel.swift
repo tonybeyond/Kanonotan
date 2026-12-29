@@ -201,12 +201,17 @@ import SwiftUI
     func start(_ model: String, port: Int) { start(.installed(model), port: port) }
     func start(_ model: LocalModel, port: Int) { start(.local(model), port: port) }
 
+    private func hasRoom(_ name: String, _ size: Int64, _ shape: ModelShape?) -> Bool { fit(name, size: size, shape: shape).verdict == .comfortable }
+
     private func launch(_ model: Startable, port: Int) {
         guard let runtime, !isLeaving(model) else { return }
         func suited(_ name: String, _ architecture: String?) -> ServeSettings { (settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
         switch model {
-        case .installed(let id): server.start(id, port: port, settings: suited(id, cached(id)?.architecture), runtime: runtime)
-        case .local(let model): server.start(model, port: port, settings: suited(model.name, model.architecture), runtime: runtime)
+        case .installed(let id):
+            let files = cached(id), size = library.installed.first { $0.id == id }?.size ?? files?.size ?? 0
+            server.start(id, port: port, settings: suited(id, files?.architecture), hasRoom: hasRoom(id, size, files?.shape), runtime: runtime)
+        case .local(let model):
+            server.start(model, port: port, settings: suited(model.name, model.architecture), hasRoom: hasRoom(model.name, model.size, model.shape), runtime: runtime)
         }
     }
 

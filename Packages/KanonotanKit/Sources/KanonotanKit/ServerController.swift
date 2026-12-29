@@ -57,6 +57,7 @@ public struct CacheUse: Hashable, Sendable {
     public private(set) var testFailure: String?
     @ObservationIgnored private var test: Task<Void, Never>?
     private var program: Program?
+    @ObservationIgnored private var retry: (() -> Void)?
     private var settings = ServeSettings()
     private var facts = ModelFacts()
     /// The short questions of the tool test say little of the speed an agent gets, and the status counts them too.
@@ -80,16 +81,24 @@ public struct CacheUse: Hashable, Sendable {
         return reason.firstMatch(of: /run 'hf download ([\w.-]+\/[\w.-]+)'/).map { String($0.1) }
     }
 
-    public func start(_ model: String, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
-        start(model, local: nil, port: port, settings: settings, runtime: runtime)
+    /// `hasRoom` tells whether this Mac should hold the whole model, for settings that leave it open.
+    public func start(_ model: String, port: Int, settings: ServeSettings, hasRoom: Bool = false, runtime: SplashRuntime) {
+        start(model, local: nil, port: port, settings: settings, hasRoom: hasRoom, runtime: runtime)
     }
 
-    public func start(_ model: LocalModel, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
-        start(model.name, local: model, port: port, settings: settings, runtime: runtime)
+    public func start(_ model: LocalModel, port: Int, settings: ServeSettings, hasRoom: Bool = false, runtime: SplashRuntime) {
+        start(model.name, local: model, port: port, settings: settings, hasRoom: hasRoom, runtime: runtime)
     }
 
-    private func start(_ model: String, local: LocalModel?, port: Int, settings: ServeSettings, runtime: SplashRuntime) {
+    private func start(_ model: String, local: LocalModel?, port: Int, settings: ServeSettings, hasRoom: Bool, runtime: SplashRuntime) {
         guard program == nil else { return }
+        retry = nil
+        var settings = settings
+        if settings.wholeInMemory == nil, hasRoom {
+            // Other apps may hold that room: then Splash decides what stays on the SSD, as it does by itself.
+            retry = { [self, settings] in start(model, local: local, port: port, settings: settings, hasRoom: false, runtime: runtime) }
+            settings.wholeInMemory = true
+        }
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
         (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
         lastCacheUse = nil
@@ -245,6 +254,7 @@ public struct CacheUse: Hashable, Sendable {
         state = state == .stopping ? .stopped : .failed(record(of: pid)?.failure ?? Self.lastError(in: log))
         (program, status) = (nil, nil)
         cancelTest()
+        if case .failed(let reason) = state, reason.localizedCaseInsensitiveContains("memory"), let retry { retry() }
     }
 
     private func follow(_ pid: Int32) async {
@@ -253,7 +263,7 @@ public struct CacheUse: Hashable, Sendable {
                 switch record.phase {
                 case .starting, .loading: state = .starting(nil)
                 case .warming: state = .starting(record.progress)
-                case .ready: state = .ready
+                case .ready: (state, retry) = (.ready, nil)
                 case .recovering: state = .recovering
                 case .failed, nil: break
                 }

@@ -51,6 +51,9 @@ import Testing
     @Test func readsTheSpeeds() {
         let status = ServerStatus(Data(#"{"metrics":{"prefill_tokens_per_second":601.5,"prefill_input_tokens":4000,"decode_output_tokens":300,"drafted_tokens":10,"draft_acceptance_rate":0.57}}"#.utf8))
         #expect(status?.readingTokensPerSecond == 601.5 && status?.tokensRead == 4000 && status?.tokensWritten == 300 && status?.keptProposals == 0.57)
+        func onDisk(_ text: String) -> Int64? { ServerStatus(Data(text.utf8))?.bytesOnDisk }
+        #expect(onDisk("{}") == nil && onDisk(#"{"streamed_table":null,"streamed_experts":null}"#) == 0)
+        #expect(onDisk(#"{"streamed_table":{"table_bytes":1000,"cache_bytes":10},"streamed_experts":{"experts":8,"resident":6,"slot_bytes":50}}"#) == 1100)
         #expect(ServerStatus(Data(#"{"metrics":{"drafted_tokens":0,"draft_acceptance_rate":0}}"#.utf8))?.keptProposals == nil)
     }
 

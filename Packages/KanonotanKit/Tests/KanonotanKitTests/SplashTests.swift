@@ -279,6 +279,28 @@ import Testing
         try await wait("stopped") { server.state == .stopped && !server.isRunning }
     }
 
+    /// Room by the numbers, that other apps hold: Splash then decides, once.
+    @Test func startsWithoutTheWholeModelWhereMemoryIsShort() async throws {
+        let (server, runtime) = try server(#"""
+        case "$*" in *--ple-memory*) echo whole >> "\#(folder.path)/tries"; echo 'error: not enough free memory to start (1 of 2)' >&2; exit 1;; esac
+        echo part >> "\#(folder.path)/tries"
+        trap 'exit 0' TERM
+        echo "{\"pid\":$$,\"phase\":\"ready\"}" > "\#(folder.path)/serve-9.json"
+        while :; do sleep 0.1; done
+        """#)
+        func tries() throws -> String { try String(contentsOf: folder.appending(path: "tries"), encoding: .utf8) }
+        server.start("a/b", port: 9, settings: ServeSettings(), hasRoom: true, runtime: runtime)
+        try await wait("ready") { server.state == .ready }
+        #expect(try tries() == "whole\npart\n")
+        await server.stop()
+        try await wait("stopped") { !server.isRunning }
+        // Asked for by the user, it is never given up.
+        var settings = ServeSettings(); settings.wholeInMemory = true
+        server.start("a/b", port: 9, settings: settings, hasRoom: true, runtime: runtime)
+        try await wait("the refusal") { if case .failed = server.state { true } else { false } }
+        #expect(try tries() == "whole\npart\nwhole\n")
+    }
+
     @Test func comparesOneAfterTheOther() async throws {
         // The second one serves, but nothing answers on its port.
         let (server, runtime) = try server(#"""

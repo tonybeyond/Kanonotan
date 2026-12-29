@@ -6,7 +6,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
     public var cachePrecision: String?
     public var concurrentRequests: Int?
     public var textOnly: Bool
-    public var expertsInMemory: Bool
+    /// Nil: where this Mac has the room.
+    public var wholeInMemory: Bool?
     public var neuralEngine: Bool
     public var idleReleaseMinutes: Int?
     public var diskCacheGB: Int?
@@ -25,7 +26,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         cachePrecision = nil
         concurrentRequests = nil
         textOnly = false
-        expertsInMemory = false
+        wholeInMemory = nil
         neuralEngine = true
         idleReleaseMinutes = nil
         diskCacheGB = nil
@@ -44,7 +45,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         case cachePrecision
         case concurrentRequests
         case textOnly
-        case expertsInMemory
+        case wholeInMemory
         case neuralEngine
         case idleReleaseMinutes
         case diskCacheGB
@@ -57,6 +58,9 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         case thinkingBudget
     }
 
+    /// Until 0.6, a yes or nothing.
+    private enum OldKeys: String, CodingKey { case expertsInMemory }
+
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
@@ -65,7 +69,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         cachePrecision = try container.decodeIfPresent(String.self, forKey: .cachePrecision)
         concurrentRequests = try container.decodeIfPresent(Int.self, forKey: .concurrentRequests)
         textOnly = try container.decodeIfPresent(Bool.self, forKey: .textOnly) ?? false
-        expertsInMemory = try container.decodeIfPresent(Bool.self, forKey: .expertsInMemory) ?? false
+        wholeInMemory = try container.decodeIfPresent(Bool.self, forKey: .wholeInMemory)
+            ?? (decoder.container(keyedBy: OldKeys.self).decodeIfPresent(Bool.self, forKey: .expertsInMemory) == true ? true : nil)
         neuralEngine = try container.decodeIfPresent(Bool.self, forKey: .neuralEngine) ?? true
         idleReleaseMinutes = try container.decodeIfPresent(Int.self, forKey: .idleReleaseMinutes)
         diskCacheGB = try container.decodeIfPresent(Int.self, forKey: .diskCacheGB)
@@ -180,7 +185,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         if textOnly {
             args.append("--language-only")
         }
-        if expertsInMemory {
+        if wholeInMemory == true {
             // Splash can leave two parts on the SSD: the experts, and the large token table of a few models, such as Qwen4-35B-A3B.
             args += ["--expert-memory", "off", "--ple-memory", "off"]
         }

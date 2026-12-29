@@ -111,6 +111,8 @@ struct ServerView: View {
     private var activity: some View {
         Section("Activity") {
             LabeledContent("Memory used", value: server.status?.memoryBytes?.formatted(.byteCount(style: .memory)) ?? "–")
+            LabeledContent("Left on the SSD", value: onDisk)
+                .help("Parts of the model that are read from the SSD when needed, which is slower. “Keep the whole model in memory”, on the model's page, avoids it where this Mac has the room.")
             LabeledContent("Context", value: server.status?.contextTokens.map { String(localized: "\($0.formatted()) tokens") } ?? "–")
             LabeledContent("Reading speed", value: speed(server.status?.readingTokensPerSecond))
             LabeledContent("Writing speed", value: speed(server.status?.tokensPerSecond))
@@ -130,6 +132,11 @@ struct ServerView: View {
             }
             tests
         }
+    }
+
+    private var onDisk: String {
+        guard let bytes = server.status?.bytesOnDisk else { return "–" }
+        return bytes == 0 ? String(localized: "Nothing: the whole model is in memory") : String(localized: "\(bytes.formatted(.byteCount(style: .memory))), read when needed")
     }
 
     private var cacheUse: String {

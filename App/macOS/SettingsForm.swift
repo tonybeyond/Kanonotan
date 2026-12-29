@@ -41,7 +41,14 @@ struct SettingsForm: View {
                 Text(verbatim: "int8").tag(String?.some("int8"))
                 Text(verbatim: "bf16").tag(String?.some("bf16"))
             }
-            Toggle("Keep the whole model in memory", isOn: $settings.expertsInMemory)
+            Picker(selection: $settings.wholeInMemory) {
+                Text("Automatic").tag(Bool?.none)
+                Text("Always").tag(Bool?.some(true))
+                Text("As Splash decides").tag(Bool?.some(false))
+            } label: {
+                Text("Keep the whole model in memory")
+                Text("Automatic does so where this Mac has the room. Otherwise parts of some models stay on the SSD, and are read when needed.")
+            }
             Toggle("Text only", isOn: $settings.textOnly)
             NumberRow("SSD cache for conversations (GB)", $settings.diskCacheGB, bad: settings.problems.contains(.diskCache))
             NumberRow("Free the memory after (minutes)", $settings.idleReleaseMinutes, bad: settings.problems.contains(.idleRelease))

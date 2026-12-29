@@ -163,6 +163,8 @@ public struct ServerStatus: Hashable, Sendable {
     public let activeRequests: Int
     public let completedRequests: Int
     public let isReleased: Bool
+    /// What stays on the SSD and is read when needed; nil where the server does not tell.
+    public let bytesOnDisk: Int64?
 
     public init?(_ data: Data) {
         guard let object = jsonDictionary(data) else { return nil }
@@ -211,6 +213,17 @@ public struct ServerStatus: Hashable, Sendable {
 
         let weights = object["weights"] as? [String: Any]
         self.isReleased = weights.flatMap { jsonBool($0["released"]) } ?? false
+
+        // Each is null once it is in memory whole.
+        if object["streamed_table"] == nil, object["streamed_experts"] == nil {
+            self.bytesOnDisk = nil
+        } else {
+            let table = (object["streamed_table"] as? [String: Any]).flatMap { jsonInt64($0["table_bytes"]) } ?? 0
+            let experts = object["streamed_experts"] as? [String: Any]
+            func count(_ key: String) -> Int64 { experts.flatMap { jsonInt64($0[key]) } ?? 0 }
+            let (away, overflow) = max(count("experts") - count("resident"), 0).multipliedReportingOverflow(by: max(count("slot_bytes"), 0))
+            self.bytesOnDisk = overflow ? nil : max(table, 0).addingReportingOverflow(away).partialValue
+        }
     }
 }
 
