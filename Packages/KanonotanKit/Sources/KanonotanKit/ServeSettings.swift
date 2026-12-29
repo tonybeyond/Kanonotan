@@ -316,12 +316,15 @@ public struct ServeSettings: Codable, Hashable, Sendable {
 private struct StoreFile: Codable, Sendable {
     var version: Int
     var models: [String: ServeSettings]
+    /// Since 0.8, for the models that have some.
+    var profiles: [String: ModelProfiles]?
 }
 
 public actor SettingsStore {
     private let file: URL
     private var loaded = false
     private var settingsByModel: [String: ServeSettings] = [:]
+    private var profilesByModel: [String: ModelProfiles] = [:]
     private var damagedFilePending = false
 
     public init(file: URL) {
@@ -333,8 +336,17 @@ public actor SettingsStore {
         return settingsByModel[model] ?? ServeSettings()
     }
 
-    public func save(_ settings: ServeSettings, for model: String) throws {
+    public func profiles(for model: String) -> ModelProfiles {
         loadIfNeeded()
+        return profilesByModel[model] ?? ModelProfiles()
+    }
+
+    /// Without `profiles`, those of the model stay.
+    public func save(_ settings: ServeSettings, profiles: ModelProfiles? = nil, for model: String) throws {
+        loadIfNeeded()
+
+        var updatedProfiles = profilesByModel
+        if let profiles { updatedProfiles[model] = profiles.isEmpty ? nil : profiles }
 
         var updated = settingsByModel
         if settings == ServeSettings() {
@@ -343,8 +355,8 @@ public actor SettingsStore {
             updated[model] = settings
         }
 
-        try persist(updated)
-        settingsByModel = updated
+        try persist(updated, updatedProfiles)
+        (settingsByModel, profilesByModel) = (updated, updatedProfiles)
     }
 
     public func reset(_ model: String) throws {
@@ -352,14 +364,16 @@ public actor SettingsStore {
 
         var updated = settingsByModel
         updated.removeValue(forKey: model)
+        var updatedProfiles = profilesByModel
+        updatedProfiles.removeValue(forKey: model)
 
-        try persist(updated)
-        settingsByModel = updated
+        try persist(updated, updatedProfiles)
+        (settingsByModel, profilesByModel) = (updated, updatedProfiles)
     }
 
     public func models() -> [String] {
         loadIfNeeded()
-        return settingsByModel.keys.sorted()
+        return Set(settingsByModel.keys).union(profilesByModel.keys).sorted()
     }
 
     private func loadIfNeeded() {
@@ -383,16 +397,17 @@ public actor SettingsStore {
                 return
             }
             settingsByModel = decoded.models.filter { $0.value != ServeSettings() }
+            profilesByModel = (decoded.profiles ?? [:]).filter { !$0.value.isEmpty }
         } catch {
             settingsByModel = [:]
             damagedFilePending = true
         }
     }
 
-    private func persist(_ updated: [String: ServeSettings]) throws {
+    private func persist(_ updated: [String: ServeSettings], _ profiles: [String: ModelProfiles]) throws {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(StoreFile(version: 1, models: updated))
+        let data = try encoder.encode(StoreFile(version: 1, models: updated, profiles: profiles.isEmpty ? nil : profiles))
 
         if damagedFilePending {
             try archiveDamagedFile()

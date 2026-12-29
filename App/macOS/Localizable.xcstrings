@@ -144,6 +144,17 @@
         }
       }
     },
+    "A profile is another set of settings for this model, for example one for agents and one for long documents." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un profil est un autre jeu de réglages pour ce modèle, par exemple un pour les agents et un pour les longs documents."
+          }
+        }
+      }
+    },
     "A small model proposes the next words, and the large one checks them. The more are kept, the faster it writes." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -364,6 +375,17 @@
         }
       }
     },
+    "At login, Kanonotan opens without its window when its icon is in the menu bar." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À l’ouverture de la session, Kanonotan s’ouvre sans sa fenêtre si son icône est dans la barre des menus."
+          }
+        }
+      }
+    },
     "Automatic" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -437,6 +459,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changer de modèle"
+          }
+        }
+      }
+    },
+    "Change Profile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de profil"
           }
         }
       }
@@ -715,6 +748,17 @@
         }
       }
     },
+    "Create" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créer"
+          }
+        }
+      }
+    },
     "Cut at %lld tokens" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -744,6 +788,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer %@ ?"
+          }
+        }
+      }
+    },
+    "Delete This Profile…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer ce profil…"
+          }
+        }
+      }
+    },
+    "Delete the profile “%@”?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer le profil « %@ » ?"
           }
         }
       }
@@ -1012,6 +1078,17 @@
         }
       }
     },
+    "GitHub did not tell the latest version. Try again later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "GitHub n’a pas donné la dernière version. Réessaie plus tard."
+          }
+        }
+      }
+    },
     "Helps to read prompts" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1111,6 +1188,17 @@
         }
       }
     },
+    "Installed version" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version installée"
+          }
+        }
+      }
+    },
     "It asked for %@. Copy the address from “Other apps” below into its settings." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1140,6 +1228,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il s'installe avec Homebrew, absent lui aussi de ce Mac. Installe d'abord Homebrew, puis lance cette commande."
+          }
+        }
+      }
+    },
+    "It starts from the settings in use now." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il part des réglages en cours."
           }
         }
       }
@@ -1188,6 +1287,28 @@
         }
       }
     },
+    "Kanonotan then asks GitHub, where Homebrew finds Splash. It sends nothing about you or your models." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan interroge alors GitHub, où Homebrew trouve Splash. Rien n’est envoyé sur toi ni sur tes modèles."
+          }
+        }
+      }
+    },
+    "Kanonotan was tried with Splash %@: with a newer one, some things may behave differently." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan a été essayé avec Splash %@ : avec une version plus récente, certaines choses peuvent changer."
+          }
+        }
+      }
+    },
     "Keep the whole model in memory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1221,6 +1342,17 @@
         }
       }
     },
+    "Look for a new version once a day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chercher une nouvelle version une fois par jour"
+          }
+        }
+      }
+    },
     "Look for updates once a day" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1228,6 +1360,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chercher les mises à jour une fois par jour"
+          }
+        }
+      }
+    },
+    "Looking at what suits this Mac…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de ce qui convient à ce Mac…"
           }
         }
       }
@@ -1320,6 +1463,17 @@
         }
       }
     },
+    "Models that Splash knows well, each in the largest variant that runs well on this Mac. The quickest for coding agents come first. Search Hugging Face for the others." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Des modèles que Splash connaît bien, chacun dans la plus grosse variante à l’aise sur ce Mac. Les plus rapides pour les agents de code viennent en premier. Pour les autres, cherche sur Hugging Face."
+          }
+        }
+      }
+    },
     "Models you copy or move go there. Downloads stay in the Hugging Face cache, where Splash keeps them." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1386,6 +1540,17 @@
         }
       }
     },
+    "Name" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nom"
+          }
+        }
+      }
+    },
     "Needs about %@ of the %@ a model may use." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1426,6 +1591,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jamais"
+          }
+        }
+      }
+    },
+    "New Profile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau profil"
+          }
+        }
+      }
+    },
+    "New Profile…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouveau profil…"
           }
         }
       }
@@ -1492,6 +1679,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun"
+          }
+        }
+      }
+    },
+    "None of the suggested models runs well on this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun des modèles suggérés n’est à l’aise sur ce Mac."
           }
         }
       }
@@ -1639,6 +1837,39 @@
         }
       }
     },
+    "Open Kanonotan at login" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir Kanonotan avec la session"
+          }
+        }
+      }
+    },
+    "Open Login Items…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir les éléments d’ouverture…"
+          }
+        }
+      }
+    },
+    "Open Suggestions, or search Hugging Face, to download a first model." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvre Suggestions, ou cherche sur Hugging Face, pour télécharger un premier modèle."
+          }
+        }
+      }
+    },
     "Open on Hugging Face" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1712,6 +1943,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sans doute le même modèle"
+          }
+        }
+      }
+    },
+    "Profile" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Profil"
           }
         }
       }
@@ -1925,17 +2167,6 @@
         }
       }
     },
-    "Search Hugging Face to download a first model." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cherche sur Hugging Face pour télécharger un premier modèle."
-          }
-        }
-      }
-    },
     "Search failed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1958,6 +2189,17 @@
         }
       }
     },
+    "See" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir"
+          }
+        }
+      }
+    },
     "See Why…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1976,6 +2218,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Serveur"
+          }
+        }
+      }
+    },
+    "Settings" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réglages"
           }
         }
       }
@@ -2112,6 +2365,28 @@
         }
       }
     },
+    "Splash %@ is available." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash %@ est disponible."
+          }
+        }
+      }
+    },
+    "Splash %@ is available…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash %@ est disponible…"
+          }
+        }
+      }
+    },
     "Splash adds the files for images and a small speed-up model, often 2 to 5 GB more." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2178,6 +2453,17 @@
         }
       }
     },
+    "Splash is up to date." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash est à jour."
+          }
+        }
+      }
+    },
     "Splash, which runs the models, is not installed." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2211,6 +2497,17 @@
         }
       }
     },
+    "Start the last model when Kanonotan opens" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrer le dernier modèle à l’ouverture de Kanonotan"
+          }
+        }
+      }
+    },
     "Start, change or stop a model there. Kanonotan then stays open when you close its window." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2223,6 +2520,17 @@
       }
     },
     "Starting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrage"
+          }
+        }
+      }
+    },
+    "Startup" : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
@@ -2288,6 +2596,17 @@
         }
       }
     },
+    "Stop the model, or wait for the download, before you update." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrête le modèle, ou attends la fin du téléchargement, avant de mettre à jour."
+          }
+        }
+      }
+    },
     "Stop the running model first." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2339,6 +2658,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrêt en cours"
+          }
+        }
+      }
+    },
+    "Suggestions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Suggestions"
           }
         }
       }
@@ -2471,6 +2801,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le modèle décide"
+          }
+        }
+      }
+    },
+    "The model goes back to its usual settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle reprend ses réglages habituels."
           }
         }
       }
@@ -2705,6 +3046,17 @@
         }
       }
     },
+    "Try Again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réessayer"
+          }
+        }
+      }
+    },
     "Unknown" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2712,6 +3064,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Inconnu"
+          }
+        }
+      }
+    },
+    "Update in Terminal" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mettre à jour dans le terminal"
           }
         }
       }
@@ -2734,6 +3097,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Utiliser le Neural Engine quand il aide"
+          }
+        }
+      }
+    },
+    "Usual" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Habituel"
           }
         }
       }
@@ -2843,6 +3217,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ton dossier de modèles contient déjà un autre fichier nommé %@. Rien n'a été remplacé."
+          }
+        }
+      }
+    },
+    "macOS waits for your approval." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS attend ton accord."
           }
         }
       }

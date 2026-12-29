@@ -4,16 +4,6 @@ import SwiftUI
 
 /// A model of the Hub, with what it takes to run each of its variants.
 struct ModelDetail: View {
-    /// A thing Splash can serve: a GGUF variant, or a whole MLX repository.
-    struct Choice: Identifiable, Hashable {
-        let id: String
-        let title: String
-        let size: Int64
-        var hasMTP = false
-        /// Splash knows its format.
-        var isReadable = true
-    }
-
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     let model: HubModel
@@ -77,25 +67,13 @@ struct ModelDetail: View {
             guard !Task.isCancelled else { return }
         }
         do {
-            let files = try await app.hub.files(model.id)
-            let variants = model.format == .gguf ? HubDecoding.variants(files) : []
-            // Of the few whose name leaves a doubt; without an answer, the name alone counts.
-            var rotated: Set<String> = []
-            for variant in variants where EngineSupport.mayBeRotated(variant: variant.name) {
-                if let file = variant.files.first, (try? await app.hub.isRotated(file, of: model.id)) == true { rotated.insert(variant.name) }
-            }
+            let all = try await app.choices(of: model)
             guard !Task.isCancelled else { return }
-            choices = model.format == .gguf
-                ? variants.map {
-                    Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size, hasMTP: $0.hasMTP,
-                           isReadable: EngineSupport.reads(variant: $0.name, isRotated: rotated.contains($0.name)))
-                }
-                : [Choice(id: model.id, title: "MLX", size: HubDecoding.weightBytes(files))].filter { $0.size > 0 }
+            choices = all
             let found = try? await app.hub.shape(of: model)
             guard !Task.isCancelled else { return }
             shape = found
-            // The largest that is comfortable: more bits, better answers.
-            if chosen == nil { chosen = (choices.last { $0.isReadable && !$0.hasMTP && app.fit($0.id, size: $0.size, shape: shape).verdict == .comfortable } ?? choices.first(where: \.isReadable) ?? choices.first)?.id }
+            if chosen == nil { chosen = (app.best(of: choices, shape: shape) ?? choices.first(where: \.isReadable) ?? choices.first)?.id }
         } catch HubError.gated, HubError.unauthorized {
             needsTerms = true
         } catch {
@@ -267,13 +245,14 @@ struct ModelSettings: View {
             Label("Changes apply at the next start.", systemImage: "info.circle").foregroundStyle(.secondary)
         }
         if let problem = app.settingsProblem { Label(problem, systemImage: "exclamationmark.triangle") }
+        ProfileSection(id: id)
         SettingsForm(settings: app.settings(for: id), maximumContext: maximumContext, reasoning: app.reasoning(id, architecture: architecture))
     }
 }
 
 private struct ChoiceRow: View {
     @Environment(AppModel.self) private var app
-    let choice: ModelDetail.Choice
+    let choice: Choice
     let fit: MemoryFit
     let chosen: Bool
     let choose: () -> Void
@@ -335,18 +314,26 @@ struct WaitRow: View {
     var body: some View {
         // Always there, as the verdict is.
         LabeledContent("With coding agents") {
-            if let wait {
-                Label(title(wait.level), systemImage: wait.level == .slow ? "tortoise.fill" : wait.level == .fair ? "gauge.with.dots.needle.50percent" : "hare.fill")
-                    .foregroundStyle(wait.level == .slow ? .orange : wait.level == .fair ? .yellow : .green)
-                    .help(help(wait))
-            } else {
-                Label("Unknown", systemImage: "questionmark.circle").foregroundStyle(.secondary)
-            }
+            WaitLabel(wait: wait)
         }
         if let wait {
-            Text(wait.isMeasured ? "Claude Code waits about \(duration(wait, AgentWait.claudeCode)) for its first answer, as measured on this Mac. The next ones start at once."
-                                 : "Claude Code would wait about \(duration(wait, AgentWait.claudeCode)) for its first answer: a rough estimate until the model has run. The next ones start at once.")
+            Text(wait.isMeasured ? "Claude Code waits about \(WaitLabel.duration(wait, AgentWait.claudeCode)) for its first answer, as measured on this Mac. The next ones start at once."
+                                 : "Claude Code would wait about \(WaitLabel.duration(wait, AgentWait.claudeCode)) for its first answer: a rough estimate until the model has run. The next ones start at once.")
                 .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct WaitLabel: View {
+    let wait: AgentWait?
+
+    var body: some View {
+        if let wait {
+            Label(title(wait.level), systemImage: wait.level == .slow ? "tortoise.fill" : wait.level == .fair ? "gauge.with.dots.needle.50percent" : "hare.fill")
+                .foregroundStyle(wait.level == .slow ? .orange : wait.level == .fair ? .yellow : .green)
+                .help(help(wait))
+        } else {
+            Label("Unknown", systemImage: "questionmark.circle").foregroundStyle(.secondary)
         }
     }
 
@@ -359,10 +346,10 @@ struct WaitRow: View {
     }
 
     private func help(_ wait: AgentWait) -> String {
-        String(localized: "Reads \(wait.tokensPerSecond.formatted(.number.precision(.significantDigits(2)))) tokens/s. OpenCode and Hermes send less: about \(duration(wait, AgentWait.others)).")
+        String(localized: "Reads \(wait.tokensPerSecond.formatted(.number.precision(.significantDigits(2)))) tokens/s. OpenCode and Hermes send less: about \(Self.duration(wait, AgentWait.others)).")
     }
 
-    private func duration(_ wait: AgentWait, _ tokens: Int) -> String {
+    static func duration(_ wait: AgentWait, _ tokens: Int) -> String {
         let seconds = wait.seconds(for: tokens)
         // Rounded as roughly as it is known.
         let rounded = seconds < 60 ? max((seconds / 5).rounded() * 5, 5) : (seconds / 60).rounded() * 60

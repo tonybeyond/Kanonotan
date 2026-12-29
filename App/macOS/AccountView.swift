@@ -32,8 +32,10 @@ struct AccountView: View {
                 Text("A token with read access is enough. It is only sent to huggingface.co.")
             }
             FolderSettings()
+            StartupSettings()
             MenuBarSettings()
             CommandSettings()
+            SplashSettings()
             if let updater { UpdateSettings(updater: updater) }
         }
         .formStyle(.grouped)

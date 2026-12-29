@@ -31,6 +31,12 @@ public struct SplashRuntime: Hashable, Sendable {
         try Shell.write("#!/bin/sh\nexec \(Shell.quoted(homebrew.path)) install incoai/tap/splash\n", as: "Splash.command", in: directory)
     }
 
+    /// Homebrew's own list first: the formula may be newer than what it knows.
+    public static func writeUpdater(in directory: URL, homebrew: URL) throws -> URL {
+        let brew = Shell.quoted(homebrew.path)
+        return try Shell.write("#!/bin/sh\n\(brew) update && exec \(brew) upgrade incoai/tap/splash\n", as: "Splash update.command", in: directory)
+    }
+
     public static func find(in prefixes: [String] = prefixes) -> SplashRuntime? {
         prefixes.lazy.compactMap { SplashRuntime(prefix: URL(filePath: $0)) }.first
     }
@@ -42,6 +48,12 @@ public struct SplashRuntime: Hashable, Sendable {
         let files = FileManager.default
         guard files.isExecutableFile(atPath: program.path), files.isExecutableFile(atPath: python.path),
               files.fileExists(atPath: root.appending(path: "install/models.py").path) else { return nil }
+    }
+
+    /// Homebrew links `opt/splash` to a folder named after the version.
+    public var version: String? {
+        let name = root.deletingLastPathComponent().resolvingSymlinksInPath().lastPathComponent
+        return name.first?.isNumber == true ? name : nil
     }
 
     public func list() -> SplashCommand { command(program, ["list"]) }

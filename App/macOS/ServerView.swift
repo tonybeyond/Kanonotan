@@ -36,7 +36,7 @@ struct ServerView: View {
 
     var body: some View {
         Form {
-            if app.runtime == nil { Section { SplashMissing() } }
+            if app.runtime == nil { Section { SplashMissing() } } else if app.splashUpdate != nil { Section { SplashUpdate() } }
             state
             if server.isRunning { activity }
             agents

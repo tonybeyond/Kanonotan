@@ -35,6 +35,15 @@ struct MenuBarView: View {
             }
             .disabled(app.runtime == nil || app.comparison.isRunning || app.isChanging || server.state == .stopping)
         }
+        if server.isRunning, !app.comparison.isRunning, let model = server.model {
+            let profiles = app.profiles(for: model)
+            if !profiles.isEmpty {
+                // The model starts again with it.
+                Picker("Change Profile", selection: Binding { profiles.active } set: { app.restart(with: $0, port: port) }) { ProfileNames(names: profiles.names) }
+                    .disabled(app.isChanging || server.state == .stopping)
+            }
+        }
+        if let version = app.splashUpdate { Button("Splash \(version) is available…") { show(.server) } }
         Divider()
         Button("Open Kanonotan") { show(nil) }
         Button("Quit Kanonotan") { NSApp.terminate(nil) }

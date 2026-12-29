@@ -14,6 +14,7 @@ struct BrowserView: View {
             List(selection: $app.selection) {
                 ServerRow().tag(AppModel.Item.server)
                 Label("Compare", systemImage: "rectangle.split.2x1").tag(AppModel.Item.comparison)
+                Label("Suggestions", systemImage: "sparkle.magnifyingglass").tag(AppModel.Item.suggestions)
                 if searching {
                     Section("On Hugging Face") {
                         ForEach(app.results) { ModelRow(model: $0).tag(AppModel.Item.hub($0)) }
@@ -22,7 +23,7 @@ struct BrowserView: View {
                     Section("On This Mac") {
                         ForEach(app.library.installed) { InstalledRow(model: $0).tag(AppModel.Item.installed($0.id)) }
                         if app.library.installed.isEmpty {
-                            Text("Search Hugging Face to download a first model.").foregroundStyle(.secondary).lineLimit(3)
+                            Text("Open Suggestions, or search Hugging Face, to download a first model.").foregroundStyle(.secondary).lineLimit(3)
                         }
                     }
                     ForEach(app.local.places.filter { $0.kind != .splash }) { PlaceSection(place: $0) }
@@ -53,6 +54,7 @@ struct BrowserView: View {
             case .local(let id):
                 if let model = app.local.models.first(where: { $0.id == id }) { LocalDetail(model: model).id(id) } else { ServerView() }
             case .comparison: ComparisonView()
+            case .suggestions: SuggestionsView()
             case .server, nil: ServerView()
             }
         }

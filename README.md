@@ -8,8 +8,9 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 
 - **Search Hugging Face** for GGUF and MLX models, with those Splash does not load marked as such.
 - **Will it run on this Mac?** Each variant is rated from its size, the context you choose and the memory Metal gives a program, before you download anything. Variants in a format Splash does not read are marked too.
+- **Suggestions**: a few models Splash knows well, each in the largest variant that runs well on this Mac, the quickest for agents first.
 - **Fast enough for your agents?** Claude Code sends about 26,500 tokens before your first question. The app estimates how long a model takes to read them, then replaces the estimate with the speed measured on your Mac.
-- **Settings kept for each model**: context, memory, sampling, thinking, Neural Engine and more.
+- **Settings kept for each model**: context, memory, sampling, thinking, Neural Engine and more. A model can have several named sets of them, its profiles.
 - **Reasoning effort that fits the model**: only the levels it knows, with its usual one. You can also impose yours on the agents.
 - **Models that need approval**: your Hugging Face token is kept in the macOS keychain, and the app opens the page where you accept the terms.
 - **Models you already have**: those of Ollama and LM Studio, and of any folder you add, run from where they are. You can also copy or move them, and those of Splash, to a folder of your own.
@@ -20,7 +21,9 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **One name for every model**: your agents can ask for `kanonotan`, whichever model runs. Change models without touching their settings; the model's own name works too.
 - **The whole model in memory** where this Mac has the room. Otherwise the server page tells how much of it is read from the SSD.
 - **Other apps**: the addresses and the model name to copy into their settings, and a note when one of them asks for a wrong model or address.
-- **The menu bar**: start, change or stop a model with the window closed.
+- **The menu bar**: start, change or stop a model, or change its profile, with the window closed.
+- **Ready at login**, if you like: the app opens without its window and starts the last model.
+- **New versions of Splash**: the app can tell when there is one, and run Homebrew's update in your terminal.
 - **Another speed-up model**, for those who have one made for theirs.
 - **Compare two models** on a question of yours. They answer one after the other, since memory rarely holds both, and you see their answers side by side, with their speeds and, if you like, how well each uses its tools.
 - **Your agents can compare too**, with the `kanonotan` command (see below).
@@ -64,7 +67,7 @@ You need Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ## Privacy
 
-Kanonotan talks to huggingface.co and to the server on your Mac, which only your Mac can reach. Splash downloads the models from Hugging Face. The token goes to Hugging Face only, from the app and from Splash during a download; neither the server nor the agents get it, and it is never written to a file. The `kanonotan` command reaches the app through a socket in your own library folder, which other users of the Mac cannot open. There is no tracking. A build whose settings name an update feed also asks that address for new versions, through [Sparkle](https://sparkle-project.org): when you ask, or once a day if you accept it. A build from this source names none.
+Kanonotan talks to huggingface.co and to the server on your Mac, which only your Mac can reach. Splash downloads the models from Hugging Face. The token goes to Hugging Face only, from the app and from Splash during a download; neither the server nor the agents get it, and it is never written to a file. The `kanonotan` command reaches the app through a socket in your own library folder, which other users of the Mac cannot open. There is no tracking. To know the latest version of Splash, the app reads its Homebrew formula on raw.githubusercontent.com: when you ask, or once a day if you turn it on. A build whose settings name an update feed also asks that address for new versions, through [Sparkle](https://sparkle-project.org): when you ask, or once a day if you accept it. A build from this source names none.
 
 ## Known limits
 

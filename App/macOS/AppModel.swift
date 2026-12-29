@@ -9,6 +9,7 @@ import SwiftUI
     enum Item: Hashable {
         case server
         case comparison
+        case suggestions
         case installed(InstalledModel.ID)
         case hub(HubModel)
         case local(LocalModel.ID)
@@ -32,6 +33,7 @@ import SwiftUI
     private let store = SettingsStore(file: folder.appending(path: "settings.json"))
     /// The settings kept for each model.
     private(set) var settings: [String: ServeSettings] = [:]
+    private var profiles: [String: ModelProfiles] = [:]
     private(set) var settingsProblem: String?
     @ObservationIgnored private var saving: Task<Void, Never>?
     /// What each model showed of itself while it ran.
@@ -47,7 +49,7 @@ import SwiftUI
 
     init() {
         let found = SplashRuntime.find()
-        (runtime, library) = (found, ModelLibrary(runtime: found))
+        (runtime, library, splashVersion) = (found, ModelLibrary(runtime: found), found?.version)
         token = try? tokens.token()
         hasToken = token != nil
         facts = (try? Data(contentsOf: Self.factsFile)).flatMap { try? JSONDecoder().decode([String: ModelFacts].self, from: $0) } ?? [:]
@@ -82,10 +84,29 @@ import SwiftUI
         for model in await store.models() {
             let kept = await store.settings(for: model)
             // What the user changed meanwhile counts.
-            if settings[model] == nil { settings[model] = kept }
+            let others = await store.profiles(for: model)
+            if settings[model] == nil, profiles[model] == nil { (settings[model], profiles[model]) = (kept, others) }
         }
+        // An update of the app may have come meanwhile, with a server to start again.
+        if UserDefaults.standard.bool(forKey: Self.resumesKey) { (toResume, resumesUntil) = (UserDefaults.standard.string(forKey: Self.lastKey), .now + 120) }
         await library.refresh()
         await local.refresh()
+        resume()
+    }
+
+    // MARK: The last model
+
+    static let resumesKey = "resumesModel"
+    private static let lastKey = "lastModel"
+    @ObservationIgnored private var toResume: String?
+    /// Its disk may come a little later; long after, a start would only surprise.
+    @ObservationIgnored private var resumesUntil = Date.distantPast
+
+    private func resume() {
+        guard let name = toResume else { return }
+        guard Date.now < resumesUntil else { toResume = nil; return }
+        guard runtime != nil, canStart, let model = startable.first(where: { $0.key == name }) else { return }
+        launch(model, port: UserDefaults.standard.object(forKey: "port") as? Int ?? 8000)
     }
 
     /// Splash may have been installed, or models changed, while another app was in front.
@@ -93,17 +114,116 @@ import SwiftUI
         if runtime == nil { runtime = .find(); library.runtime = runtime }
         if library.current == nil { await library.refresh() }
         if local.copy == nil { await local.refresh() }
+        splashVersion = runtime?.version
+        resume()
+        await checkSplashIfDue()
+    }
+
+    // MARK: The version of Splash
+
+    static let checksSplashKey = "checksSplash"
+    private static let checkedKey = "splashCheckedAt"
+    private(set) var splashVersion: String?
+    private(set) var splashLatest: String?
+    private(set) var checkingSplash = Loading.idle
+
+    /// The newer version there is, if any.
+    var splashUpdate: String? {
+        guard let splashVersion, let splashLatest, SplashRelease.isNewer(splashLatest, than: splashVersion) else { return nil }
+        return splashLatest
+    }
+
+    func checkSplash() async {
+        guard checkingSplash != .running else { return }
+        checkingSplash = .running
+        splashVersion = runtime?.version
+        do {
+            splashLatest = try await SplashRelease.latest()
+            checkingSplash = .idle
+        } catch { checkingSplash = .failed(String(localized: "GitHub did not tell the latest version. Try again later.")) }
+        // After a failure too: the next try can wait.
+        UserDefaults.standard.set(Date.now, forKey: Self.checkedKey)
+    }
+
+    func checkSplashIfDue() async {
+        guard UserDefaults.standard.bool(forKey: Self.checksSplashKey), runtime != nil else { return }
+        let last = UserDefaults.standard.object(forKey: Self.checkedKey) as? Date ?? .distantPast
+        // What was found is not kept from one opening of the app to the next.
+        if abs(last.timeIntervalSinceNow) > 86_400 || splashLatest == nil && checkingSplash == .idle { await checkSplash() }
+    }
+
+    func updater(_ homebrew: URL) throws -> URL {
+        try SplashRuntime.writeUpdater(in: Self.folder.appending(path: "agents"), homebrew: homebrew)
+    }
+
+    // MARK: Suggestions
+
+    private(set) var suggestions: [Suggestion] = []
+    private(set) var suggesting = Loading.idle
+
+    func suggest() async {
+        guard suggesting != .running else { return }
+        (suggesting, suggestions) = (.running, [])
+        var problem: (any Error)?
+        await withTaskGroup(of: Result<Suggestion?, any Error>.self) { group in
+            for id in Self.suggested {
+                group.addTask { do { return .success(try await self.suggestion(id)) } catch { return .failure(error) } }
+            }
+            for await result in group {
+                switch result {
+                case .success(let found): if let found { suggestions.append(found) }
+                case .failure(let error): problem = error
+                }
+            }
+        }
+        // One that is gone from the Hub does not spoil the others; the page left meanwhile asks again when it is back.
+        if Task.isCancelled { (suggesting, suggestions) = (.idle, []) } else { suggesting = suggestions.isEmpty ? problem.map { .failed(Self.words($0)) } ?? .idle : .idle }
     }
 
     func settings(for model: String) -> Binding<ServeSettings> {
         Binding { self.settings[model] ?? ServeSettings() } set: { new in
-            self.settings[model] = new
-            // One after the other: the last change is the one that stays.
-            self.saving = Task { [before = self.saving] in
-                await before?.value
-                do { try await self.store.save(new, for: model); self.settingsProblem = nil } catch { self.settingsProblem = Self.words(error) }
-            }
+            self.keep(new, self.profiles(for: model), for: model)
         }
+    }
+
+    private func keep(_ new: ServeSettings, _ others: ModelProfiles, for model: String) {
+        (settings[model], profiles[model]) = (new, others)
+        // One after the other: the last change is the one that stays.
+        saving = Task { [before = saving] in
+            await before?.value
+            do { try await store.save(new, profiles: others, for: model); settingsProblem = nil } catch { settingsProblem = Self.words(error) }
+        }
+    }
+
+    // MARK: Profiles
+
+    func profiles(for model: String) -> ModelProfiles { profiles[model] ?? ModelProfiles() }
+
+    func addProfile(_ name: String, for model: String) {
+        let current = settings[model] ?? ServeSettings()
+        var all = profiles(for: model)
+        all.add(name, from: current)
+        keep(current, all, for: model)
+    }
+
+    /// Nil for the usual settings.
+    func useProfile(_ name: String?, for model: String) {
+        var all = profiles(for: model)
+        let new = all.select(name, leaving: settings[model] ?? ServeSettings())
+        keep(new, all, for: model)
+    }
+
+    func removeProfile(for model: String) {
+        var all = profiles(for: model)
+        let new = all.removeActive(settings[model] ?? ServeSettings())
+        keep(new, all, for: model)
+    }
+
+    /// Changes the profile of the running model, which starts again with it.
+    func restart(with profile: String?, port: Int) {
+        guard let name = server.model, server.isRunning, profiles(for: name).active != profile else { return }
+        let model = server.local.map(Startable.local) ?? .installed(name)
+        change(to: model, port: port, again: true) { [self] in useProfile(profile, for: name) }
     }
 
     /// For the end of the app.
@@ -126,6 +246,8 @@ import SwiftUI
         case local(LocalModel)
 
         var name: String { switch self { case .installed(let id): id; case .local(let model): model.name } }
+        /// To find it again at the next opening.
+        var key: String { switch self { case .installed(let id): "splash " + id; case .local(let model): "local " + model.id } }
         var title: String { switch self { case .installed(let id): id; case .local(let model): "\(model.name) (\(model.place.title))" } }
     }
 
@@ -148,7 +270,7 @@ import SwiftUI
     }
 
     @discardableResult func compare(_ question: String, _ models: [Startable], testsTools: Bool, port: Int) -> Task<[Comparison.Entry], Never>? {
-        comparison.run(question, testsTools: testsTools, on: server, models: models.map { model in (model.name, { @MainActor [weak self] in self?.launch(model, port: port) }) })
+        comparison.run(question, testsTools: testsTools, on: server, models: models.map { model in (model.name, { @MainActor [weak self] in self?.launch(model, port: port, remembers: false) }) })
     }
 
     static let controlSocket = folder.appending(path: "control/kanonotan.sock")
@@ -212,8 +334,9 @@ import SwiftUI
     private(set) var isChanging = false
 
     /// Stops the running model first.
-    func change(to model: Startable, port: Int) {
-        guard !isChanging, !comparison.isRunning, !isServing(model) else { return }
+    func change(to model: Startable, port: Int, again: Bool = false, before: () -> Void = {}) {
+        guard !isChanging, !comparison.isRunning, again || !isServing(model) else { return }
+        before()
         isChanging = true
         Task {
             defer { isChanging = false }
@@ -226,8 +349,11 @@ import SwiftUI
 
     private func hasRoom(_ name: String, _ size: Int64, _ shape: ModelShape?) -> Bool { fit(name, size: size, shape: shape).verdict == .comfortable }
 
-    private func launch(_ model: Startable, port: Int) {
+    /// The models of a comparison are not remembered as the last one.
+    private func launch(_ model: Startable, port: Int, remembers: Bool = true) {
         guard let runtime, !isLeaving(model) else { return }
+        toResume = nil
+        if remembers { UserDefaults.standard.set(model.key, forKey: Self.lastKey) }
         func suited(_ name: String, _ architecture: String?) -> ServeSettings { (settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
         switch model {
         case .installed(let id):
@@ -241,7 +367,7 @@ import SwiftUI
     /// The copy keeps the settings of the original.
     func copy(_ model: LocalModel, isMove: Bool) {
         local.start(model, isMove: isMove) { [self] new in
-            if let kept = settings[model.name], settings[new.name] == nil { settings(for: new.name).wrappedValue = kept }
+            if let kept = settings[model.name], settings[new.name] == nil { keep(kept, profiles(for: model.name), for: new.name) }
             if isMove, selection == .local(model.id) || model.place.kind == .splash && selection == .installed(model.name) { selection = .local(new.id) }
             if isMove, model.place.kind == .splash { Task { await library.remove(model.name) } }
         }
