@@ -181,8 +181,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
             args.append("--language-only")
         }
         if expertsInMemory {
-            args.append("--expert-memory")
-            args.append("off")
+            // Splash can leave two parts on the SSD: the experts, and the large token table of a few models, such as Qwen4-35B-A3B.
+            args += ["--expert-memory", "off", "--ple-memory", "off"]
         }
         if !neuralEngine {
             args.append("--disable-ane")

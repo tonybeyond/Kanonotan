@@ -92,7 +92,7 @@ private let gib: Int64 = 1 << 30
         s.expertsInMemory = true; s.neuralEngine = false; s.idleReleaseMinutes = 0; s.diskCacheGB = 0
         s.temperature = 0.6; s.topP = 1; s.topK = 20; s.minP = 0.00001; s.reasoningEffort = "low"; s.thinkingBudget = 4096
         #expect(s.arguments(model: "m", port: 1).dropFirst(11) == ["--max-context", "131072", "--max-memory", "28G", "--kv-format", "bf16",
-            "--max-concurrent-requests", "2", "--language-only", "--expert-memory", "off", "--disable-ane", "--idle-release", "off",
+            "--max-concurrent-requests", "2", "--language-only", "--expert-memory", "off", "--ple-memory", "off", "--disable-ane", "--idle-release", "off",
             "--max-cache-disk", "0", "--sampling-default", "temperature=0.6", "--sampling-default", "top_p=1", "--sampling-default", "top_k=20",
             "--sampling-default", "min_p=0.00001", "--default-reasoning-effort", "low", "--thinking-token-budget", "4096"])
     }
