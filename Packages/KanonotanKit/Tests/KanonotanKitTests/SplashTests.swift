@@ -47,6 +47,31 @@ import Testing
     }
 }
 
+@Suite struct Command {
+    @Test func readsItsArguments() throws {
+        #expect(try ControlCommand.request(["models"]) == ControlRequest(.models))
+        #expect(try ControlCommand.request(["compare", "a/b", "c/d", "--no-tools?"]) == ControlRequest(.compare, models: ["a/b", "c/d"], question: "--no-tools?"))
+        #expect(try ControlCommand.request(["compare", "--no-tools", "a/b", "c/d", "Why?"])?.testsTools == false)
+        #expect(try ControlCommand.request([]) == nil && ControlCommand.request(["compare", "--help"]) == nil)
+        for wrong in [["compare"], ["compare", "a", "b"], ["compare", "a", "b", "c", "d"], ["compare", "--fast", "a", "b", "c"], ["models", "x"], ["serve"]] {
+            #expect(throws: ControlCommand.Misuse.self) { try ControlCommand.request(wrong) }
+        }
+        #expect(ControlCommand.isMeant(by: ["/opt/homebrew/bin/kanonotan"]) && ControlCommand.isMeant(by: ["/A/MacOS/Kanonotan", "models"]))
+        #expect(!ControlCommand.isMeant(by: ["/A/MacOS/Kanonotan"]) && !ControlCommand.isMeant(by: ["/A/MacOS/Kanonotan", "-HomebrewPrefix", "/x"]))
+    }
+
+    @Test func findsTheModel() {
+        let known = [("a/b", "a/b"), ("c", "c (Ollama)"), ("c", "c (LM Studio)"), ("d", "d (Ollama)")]
+        #expect(ControlCommand.place(of: "A/B", in: known) == 0 && ControlCommand.place(of: "c (LM Studio)", in: known) == 2)
+        #expect(ControlCommand.place(of: "d", in: known) == 3 && ControlCommand.place(of: "c", in: known) == nil && ControlCommand.place(of: "", in: known) == nil)
+    }
+
+    @Test func saysThatTheAppIsClosed() {
+        let nowhere = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        #expect(ControlCommand.run(["kanonotan", "models"], socket: nowhere) == 1 && ControlCommand.run(["kanonotan", "serve"], socket: nowhere) == 2)
+    }
+}
+
 @Suite struct Answers {
     private func status(_ prompt: Int, _ reused: Int) throws -> ServerStatus {
         try #require(ServerStatus(Data(#"{"cache":{"prompt_tokens":\#(prompt),"reused_tokens":\#(reused)}}"#.utf8)))
@@ -343,6 +368,50 @@ import Testing
         #expect(comparison.entries.map(\.model) == ["e/e"] && comparison.entries.first?.step == .done)
     }
 
+    @Test func answersTheCommand() async throws {
+        let port = 20_000 + Int.random(in: 0..<20_000)
+        let (server, runtime) = try answering(port: port)
+        let comparison = Comparison()
+        // Short: the path of a socket holds 103 bytes.
+        let socket = URL(filePath: "/tmp/kn-\(UUID().uuidString.prefix(8))/s")
+        defer { try? FileManager.default.removeItem(at: socket.deletingLastPathComponent()) }
+        try ControlSocket.listen(at: socket) { @MainActor request in
+            let models = request.models.map { name in (name: name, start: { @MainActor in server.start(name, port: port, settings: ServeSettings(), runtime: runtime) }) }
+            guard request.command == .compare, let task = comparison.run(request.question, testsTools: request.testsTools, on: server, models: models) else {
+                return AsyncStream { $0.yield(.refused("no")); $0.finish() }
+            }
+            return comparison.replies(of: task, question: request.question, names: request.models)
+        }
+        func mode(_ url: URL) throws -> Int? { try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? Int }
+        #expect(try mode(socket) == 0o600 && mode(socket.deletingLastPathComponent()) == 0o700)
+        #expect(throws: ControlSocket.Failure.self) { try ControlSocket.listen(at: socket) { _ in AsyncStream { $0.finish() } } }
+
+        @Sendable func ask(_ request: ControlRequest) async throws -> [ControlReply] {
+            try await withCheckedThrowingContinuation { done in
+                Thread.detachNewThread {
+                    var replies: [ControlReply] = []
+                    done.resume(with: Result { try ControlSocket.ask(request, at: socket) { replies.append($0) }; return replies })
+                }
+            }
+        }
+        // Its report, with the answers, is longer than a request may be.
+        let long = String(repeating: "x", count: ControlSocket.limit - 100)
+        await #expect(throws: ControlSocket.Failure.self) { try await ask(ControlRequest(.compare, question: long + long)) }
+        let replies = try await ask(ControlRequest(.compare, models: ["a/a", "c/c"], question: long))
+        guard case .comparison(let report)? = replies.last else { Issue.record("no report"); return }
+        #expect(replies.first == .step("a/a: starting") && report.question == long && !report.isDone)
+        #expect(report.models.map(\.result) == [.done, .failed] && report.models.map(\.error) == [nil, "no tools"])
+        #expect(report.models.map(\.answer) == ["Because.", "Because."] && report.models[0].tools?.right == 20 && report.models[1].tools == nil)
+        #expect(try await ask(ControlRequest(.models)) == [.refused("no")])
+
+        // The caller leaves: its comparison ends, and the server with it.
+        struct Leaving: Error {}
+        let left = Task.detached { try ControlSocket.ask(ControlRequest(.compare, models: ["d/d", "a/a"], question: "Why?"), at: socket) { _ in throw Leaving() } }
+        await #expect(throws: Leaving.self) { try await left.value }
+        try await wait("the end") { !comparison.isRunning && !server.isRunning }
+        #expect(!comparison.isRunning && !server.isRunning && !comparison.entries.contains { $0.model == "a/a" })
+    }
+
     @Test func endsAComparison() async throws {
         let (server, runtime) = try server("trap 'exit 0' TERM; while :; do sleep 0.1; done")
         let comparison = Comparison()
@@ -350,8 +419,8 @@ import Testing
         comparison.run("Why?", testsTools: true, on: server, models: models)
         try await wait("a start") { server.isRunning }
         comparison.cancel()
-        try await wait("the cancellation") { !comparison.isRunning }
-        #expect(!server.isRunning && comparison.entries.isEmpty)
+        await comparison.ending()
+        #expect(!comparison.isRunning && !server.isRunning && comparison.entries.isEmpty)
         // Stopped from the server's page.
         comparison.run("Why?", testsTools: true, on: server, models: models)
         try await wait("a start") { server.isRunning }

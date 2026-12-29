@@ -1,8 +1,19 @@
 import AppKit
 import Combine
+import KanonotanKit
 import SwiftUI
 
-@main struct KanonotanApp: App {
+/// The same program is the app and the `kanonotan` command.
+@main enum Main {
+    static func main() {
+        if ControlCommand.isMeant(by: CommandLine.arguments) {
+            exit(ControlCommand.run(CommandLine.arguments, socket: AppModel.controlSocket))
+        }
+        KanonotanApp.main()
+    }
+}
+
+struct KanonotanApp: App {
     @NSApplicationDelegateAdaptor private var delegate: Delegate
     @State private var model = AppModel()
 
@@ -12,7 +23,7 @@ import SwiftUI
     var body: some Scene {
         Window("Kanonotan", id: "main") {
             BrowserView().environment(model).frame(minWidth: 860, minHeight: 540)
-                .task { delegate.model = model; await model.load() }
+                .task { delegate.model = model; await model.load(); model.listen() }
                 .onReceive(Self.disks) { _ in Task { await model.refresh() } }
         }
         .defaultSize(width: 1080, height: 720)

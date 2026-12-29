@@ -147,8 +147,50 @@ import SwiftUI
         return all.filter { !isLeaving($0) }
     }
 
-    func compare(_ question: String, _ models: [Startable], testsTools: Bool, port: Int) {
+    @discardableResult func compare(_ question: String, _ models: [Startable], testsTools: Bool, port: Int) -> Task<[Comparison.Entry], Never>? {
         comparison.run(question, testsTools: testsTools, on: server, models: models.map { model in (model.name, { @MainActor [weak self] in self?.launch(model, port: port) }) })
+    }
+
+    static let controlSocket = folder.appending(path: "control/kanonotan.sock")
+    /// Why the `kanonotan` command gets no answer.
+    private(set) var controlProblem: String?
+    @ObservationIgnored private var isListening = false
+
+    /// Answers the `kanonotan` command, once the models are known.
+    func listen() {
+        guard !isListening else { return }
+        do {
+            try ControlSocket.listen(at: Self.controlSocket) { [weak self] in await self?.answer($0) ?? AsyncStream { $0.finish() } }
+            (isListening, controlProblem) = (true, nil)
+        } catch { controlProblem = error.localizedDescription }
+    }
+
+    private func answer(_ request: ControlRequest) async -> AsyncStream<ControlReply> {
+        func only(_ reply: ControlReply) -> AsyncStream<ControlReply> { AsyncStream { $0.yield(reply); $0.finish() } }
+        // Asked again just after an interruption.
+        await comparison.ending()
+        await refresh()
+        // The caller left meanwhile: what the page shows stays.
+        guard !Task.isCancelled else { return AsyncStream { $0.finish() } }
+        let known = startable
+        guard request.command == .compare else { return only(.models(known.map(\.title))) }
+        let question = request.question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard runtime != nil else { return only(.refused("Splash is not installed")) }
+        guard !question.isEmpty else { return only(.refused("the question is empty")) }
+        // Never the user's running model: an agent may be using it, this one included.
+        guard !comparison.isRunning else { return only(.refused("a comparison is already running")) }
+        guard !server.isRunning else { return only(.refused("a model is running in Kanonotan, and a comparison would stop it")) }
+        var chosen: [Startable] = []
+        for name in request.models {
+            guard let place = ControlCommand.place(of: name, in: known.map { ($0.name, $0.title) }) else {
+                return only(.refused("no single model is named \(name); see: kanonotan models"))
+            }
+            chosen.append(known[place])
+        }
+        guard chosen.count == 2, chosen[0] != chosen[1] else { return only(.refused("two different models are needed")) }
+        let port = UserDefaults.standard.object(forKey: "port") as? Int ?? 8000
+        guard let task = compare(question, chosen, testsTools: request.testsTools, port: port) else { return only(.refused("a comparison is already running")) }
+        return comparison.replies(of: task, question: question, names: chosen.map(\.title))
     }
 
     func start(_ model: Startable, port: Int) {

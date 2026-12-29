@@ -65,16 +65,17 @@ private extension Double {
     /// The question of these answers.
     public private(set) var question = ""
     public private(set) var isRunning = false
-    @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var task: Task<[Entry], Never>?
 
     public init() {}
 
     /// Each model comes with what starts it on `server`, which is stopped before the first and after the last.
-    public func run(_ question: String, testsTools: Bool, on server: ServerController, models: [(name: String, start: @MainActor () -> Void)]) {
-        guard !isRunning else { return }
+    /// Returns the task of this comparison, whose value is its entries, or nil when another one runs.
+    @discardableResult public func run(_ question: String, testsTools: Bool, on server: ServerController, models: [(name: String, start: @MainActor () -> Void)]) -> Task<[Entry], Never>? {
+        guard !isRunning else { return nil }
         (self.question, isRunning) = (question, true)
         entries = models.enumerated().map { Entry(id: $0.offset, model: $0.element.name) }
-        task = Task {
+        let task = Task {
             for (index, model) in models.enumerated() where !Task.isCancelled {
                 await Self.free(server)
                 guard !Task.isCancelled else { break }
@@ -105,10 +106,16 @@ private extension Double {
             entries.removeAll { [.waiting, .starting, .answering].contains($0.step) }
             for index in entries.indices { if case .testing = entries[index].step { entries[index].step = .stopped } }
             isRunning = false
+            return entries
         }
+        self.task = task
+        return task
     }
 
     public func cancel() { task?.cancel() }
+
+    /// Waits for the end of a cancelled comparison, while its model stops; not for one that goes on.
+    public func ending() async { if let task, task.isCancelled { _ = await task.value } }
 
     private static func free(_ server: ServerController) async {
         await server.stop()

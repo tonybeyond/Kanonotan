@@ -430,6 +430,16 @@
         }
       }
     },
+    "Command for your agents" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Commande pour tes agents"
+          }
+        }
+      }
+    },
     "Compare" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2179,6 +2189,16 @@
         }
       }
     },
+    "To install it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour l’installer"
+          }
+        }
+      }
+    },
     "Token" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2329,6 +2349,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avec les agents de code"
+          }
+        }
+      }
+    },
+    "With the `kanonotan` command, an agent can list your models and compare two of them while Kanonotan is open. It never stops a model that runs." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec la commande `kanonotan`, un agent peut lister tes modèles et en comparer deux tant que Kanonotan est ouvert. Elle n’arrête jamais un modèle en marche."
           }
         }
       }

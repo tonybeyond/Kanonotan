@@ -19,6 +19,7 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Your agents**: Claude Code, OpenCode or Hermes open in your terminal, in the folder you choose, connected to the running model.
 - **One name for every model**: your agents can ask for `kanonotan`, whichever model runs. Change models without touching their settings; the model's own name works too.
 - **Compare two models** on a question of yours. They answer one after the other, since memory rarely holds both, and you see their answers side by side, with their speeds and, if you like, how well each uses its tools.
+- **Your agents can compare too**, with the `kanonotan` command (see below).
 
 The interface is in English and French.
 
@@ -26,6 +27,22 @@ The interface is in English and French.
 
 - A Mac with Apple silicon, M3 or later, and macOS 27.
 - Splash: `brew install incoai/tap/splash`. The app tells when it is missing, and can run this command in your terminal.
+
+## The `kanonotan` command
+
+While the app is open, an agent, or you in a terminal, can list the models and compare two of them:
+
+```bash
+kanonotan models
+```
+
+```bash
+kanonotan compare <model> <model> "Write a Swift function that parses a date."
+```
+
+The report comes as JSON: each model's answer, its speeds and its tool calls. `--no-tools`, right after `compare`, skips the tool test. A comparison takes several minutes, so give your agent enough time: it stops if the command is stopped. It is refused while a model runs, so it is mostly for agents that use a model elsewhere.
+
+The app's settings give the line that installs the command. It is a link to the app's own program.
 
 ## Build
 
@@ -43,7 +60,7 @@ You need Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ## Privacy
 
-Kanonotan talks to huggingface.co and to the server on your Mac, which only your Mac can reach. Splash downloads the models from Hugging Face. The token goes to Hugging Face only, from the app and from Splash during a download; neither the server nor the agents get it, and it is never written to a file. There is no tracking.
+Kanonotan talks to huggingface.co and to the server on your Mac, which only your Mac can reach. Splash downloads the models from Hugging Face. The token goes to Hugging Face only, from the app and from Splash during a download; neither the server nor the agents get it, and it is never written to a file. The `kanonotan` command reaches the app through a socket in your own library folder, which other users of the Mac cannot open. There is no tracking.
 
 ## Known limits
 

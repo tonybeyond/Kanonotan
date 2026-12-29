@@ -31,6 +31,7 @@ struct AccountView: View {
                 Text("A token with read access is enough. It is only sent to huggingface.co.")
             }
             FolderSettings()
+            CommandSettings()
         }
         .formStyle(.grouped)
         .frame(width: 560)
@@ -48,6 +49,31 @@ struct AccountView: View {
                 token = ""
                 message = String(localized: "Connected as \(name).")
             } catch { message = AppModel.words(error) }
+        }
+    }
+}
+
+private struct CommandSettings: View {
+    @Environment(AppModel.self) private var app
+
+    private var installation: String? {
+        guard let program = Bundle.main.executablePath, let homebrew = SplashRuntime.homebrew() else { return nil }
+        return "ln -sf \(Shell.quoted(program)) \(Shell.quoted(homebrew.deletingLastPathComponent().appending(path: "kanonotan").path))"
+    }
+
+    var body: some View {
+        Section {
+            if let installation {
+                LabeledContent("To install it") {
+                    Text(verbatim: installation).font(.callout.monospaced()).textSelection(.enabled).lineLimit(3).multilineTextAlignment(.leading)
+                    CopyButton(title: "Copy", text: installation)
+                }
+            }
+            if let problem = app.controlProblem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        } header: {
+            Text("Command for your agents")
+        } footer: {
+            Text("With the `kanonotan` command, an agent can list your models and compare two of them while Kanonotan is open. It never stops a model that runs.")
         }
     }
 }
