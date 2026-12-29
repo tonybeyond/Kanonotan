@@ -27,7 +27,7 @@ struct KanonotanApp: App {
 
     var body: some Scene {
         Window("Kanonotan", id: "main") {
-            BrowserView().environment(model).frame(minWidth: 860, minHeight: 540)
+            BrowserView().environment(model).frame(minWidth: 860, minHeight: 540).onSight { model.sees("main", $0) }
         }
         .defaultSize(width: 1080, height: 720)
         .commands {
@@ -36,7 +36,7 @@ struct KanonotanApp: App {
             }
         }
         Window("Requests", id: RequestsView.window) {
-            RequestsView().environment(model).frame(minWidth: 860, minHeight: 440)
+            RequestsView().environment(model).frame(minWidth: 860, minHeight: 440).onSight { model.sees(RequestsView.window, $0) }
         }
         .defaultSize(width: 940, height: 600)
         // At login the app opens without a window.

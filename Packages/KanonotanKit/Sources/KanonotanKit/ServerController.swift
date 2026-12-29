@@ -36,9 +36,7 @@ public struct CacheUse: Hashable, Sendable {
     /// That model, when it is another app's or in a folder of the user's.
     public private(set) var local: LocalModel?
     public private(set) var port = 8000
-    public private(set) var status: ServerStatus? {
-        didSet { if let status, let new = CacheUse(from: oldValue, to: status) { lastCacheUse = new } }
-    }
+    public private(set) var status: ServerStatus?
     /// For the latest request, or the few that came together.
     public private(set) var lastCacheUse: CacheUse?
     /// The latest mistake in the settings of an app that uses the server.
@@ -52,9 +50,15 @@ public struct CacheUse: Hashable, Sendable {
 
     /// Called with the result of a test that the user asked for, not of a comparison.
     @ObservationIgnored public var found: (String, Finding) -> Void = { _, _ in }
+    /// As last shown; `journal` is ahead of it while nobody looks.
     public private(set) var requests = RequestJournal()
-    /// Whether someone looks at the requests, which are then followed more closely.
-    @ObservationIgnored public var isWatched = false
+    @ObservationIgnored private var journal = RequestJournal()
+    @ObservationIgnored private var latest: ServerStatus? {
+        didSet { if let latest, let new = CacheUse(from: oldValue, to: latest) { lastCacheUse = new } }
+    }
+    @ObservationIgnored private var published = ContinuousClock.now
+    /// Whether a window of the app is on screen. Without one, the figures change rarely: each change has the views computed again, even those of a closed window.
+    @ObservationIgnored public var isSeen = false { didSet { if isSeen, !oldValue { publish() } } }
     /// How long a server may stay without a request before it stops; nil for as long as the app.
     @ObservationIgnored public var idleLimit: () -> Duration? = { nil }
     /// Whether the last one stopped for that.
@@ -125,7 +129,8 @@ public struct CacheUse: Hashable, Sendable {
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
         (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
         (lastCacheUse, clientMistake) = (nil, nil)
-        (requests, stoppedIdle) = (RequestJournal(), false)
+        (journal, latest, stoppedIdle) = (RequestJournal(), nil, false)
+        requests = journal
         absentSpeedUp = nil
         var speedUp: URL?
         if let chosen = settings.speedUpModel.flatMap(SpeedUpModel.init) {
@@ -175,7 +180,8 @@ public struct CacheUse: Hashable, Sendable {
             let before = await fetch("/status").flatMap(ServerStatus.init)
             _ = try await answer(to: Self.speedTest(model: model))
             guard let after = await fetch("/status").flatMap(ServerStatus.init), !Task.isCancelled else { return }
-            status = after
+            latest = after
+            publish()
             let reading = Self.speed(from: (before?.tokensRead ?? 0, before?.readingTokensPerSecond), to: (after.tokensRead, after.readingTokensPerSecond))
             let writing = Self.speed(from: (before?.tokensWritten ?? 0, before?.tokensPerSecond), to: (after.tokensWritten, after.tokensPerSecond))
             if reading != nil || writing != nil { found(model, .speed(reading: reading, writing: writing)) }
@@ -293,8 +299,9 @@ public struct CacheUse: Hashable, Sendable {
     private func ended(_ pid: Int32) {
         // A failure is recorded under the server's own pid; a refusal before that only in the log.
         let end = state == .stopping ? State.stopped : .failed(record(of: pid)?.failure ?? Self.lastError(in: log))
-        (program, status) = (nil, nil)
-        requests.end()
+        (program, status, latest) = (nil, nil, nil)
+        journal.end()
+        requests = journal
         cancelTest()
         // Before the state tells a failure that the second start may well repair.
         if case .failed(let reason) = end, reason.localizedCaseInsensitiveContains("memory"), let retry { retry() } else { state = end }
@@ -308,34 +315,48 @@ public struct CacheUse: Hashable, Sendable {
         let clock = SuspendingClock()
         var lastUse = clock.now, seen = -1
         while !Task.isCancelled {
+            let began = clock.now
             if let record = record(of: pid), state != .stopping {
                 switch record.phase {
                 case .starting, .loading: state = .starting(nil)
                 case .warming: state = .starting(record.progress)
                 case .ready: (state, retry) = (.ready, nil)
                 case .recovering:
-                    if state != .recovering { requests.restart() }
+                    if state != .recovering {
+                        journal.restart()
+                        requests = journal
+                    }
                     state = .recovering
                 case .failed, nil: break
                 }
             }
-            if state == .ready, let latest = await fetch("/status").flatMap(ServerStatus.init), !Task.isCancelled {
-                status = latest
+            if state == .ready, let latest = await fetch("/status").flatMap(ServerStatus.init), state == .ready, !Task.isCancelled {
+                self.latest = latest
                 let new = lines.read()
-                for line in new { requests.take(line: line) }
-                requests.take(latest)
+                for line in new { journal.take(line: line) }
+                journal.take(latest)
+                // The menu bar tells whether the model writes, even without a window.
+                if isSeen || status == nil || journal.running.isEmpty != requests.running.isEmpty || .now - published >= .seconds(5) { publish() }
                 if let mistake = new.compactMap({ ClientMistake(line: $0) }).last { clientMistake = mistake }
                 await learn(from: latest)
-                if latest.activeRequests > 0 || testing != nil || requests.count != seen { (lastUse, seen) = (clock.now, requests.count) }
+                if latest.activeRequests > 0 || testing != nil || journal.count != seen { (lastUse, seen) = (clock.now, journal.count) }
                 if let limit = idleLimit(), clock.now - lastUse >= limit, state == .ready, !Task.isCancelled {
                     stoppedIdle = true
                     Task { await stop() }
                     return
                 }
             }
-            let pause: Duration = state != .ready ? .milliseconds(400) : isWatched ? .milliseconds(500) : status?.activeRequests ?? 0 > 0 ? .seconds(1) : .seconds(2)
-            try? await Task.sleep(for: pause)
+            let pause: Duration = state != .ready ? .milliseconds(400) : latest?.activeRequests ?? 0 > 0 || isSeen && !journal.paces.isEmpty ? .seconds(1) : .seconds(2)
+            // From one beginning to the next, or a second would now and then be missing in the charts.
+            try? await Task.sleep(until: began + pause, clock: clock)
         }
+    }
+
+    /// Only what changed: the views that show it are computed again each time.
+    private func publish() {
+        published = .now
+        if let latest, !latest.tellsTheSame(as: status) { status = latest }
+        if requests != journal { requests = journal }
     }
 
     private func record(of pid: Int32) -> ServeRecord? {

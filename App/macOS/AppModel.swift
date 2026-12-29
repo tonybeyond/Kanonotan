@@ -76,6 +76,14 @@ import SwiftUI
         server.toolQuestions = questions
     }
 
+    /// The windows on screen, by name.
+    @ObservationIgnored private var seen: Set<String> = []
+
+    func sees(_ window: String, _ isSeen: Bool) {
+        if isSeen { seen.insert(window) } else { seen.remove(window) }
+        if server.isSeen != !seen.isEmpty { server.isSeen.toggle() }
+    }
+
     private func record(_ model: String, _ finding: ServerController.Finding) {
         let profile = profiles(for: model).active
         switch finding {

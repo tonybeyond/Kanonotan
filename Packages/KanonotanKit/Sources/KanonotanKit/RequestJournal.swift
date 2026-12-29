@@ -15,8 +15,8 @@ public struct LiveRequest: Hashable, Sendable {
 }
 
 /// The requests of the running server, from its status while they run and from its log at their start and end.
-public struct RequestJournal: Sendable {
-    public struct Entry: Identifiable, Sendable {
+public struct RequestJournal: Equatable, Sendable {
+    public struct Entry: Identifiable, Equatable, Sendable {
         public enum Step: Hashable, Sendable {
             case waiting, reading, writing, done, cancelled
             /// With Splash's words.
@@ -53,7 +53,7 @@ public struct RequestJournal: Sendable {
         public var isRunning: Bool { [.waiting, .reading, .writing].contains(step) }
     }
 
-    fileprivate struct Sample { let date: Date, phase: LiveRequest.Phase, count: Int64 }
+    fileprivate struct Sample: Equatable { let date: Date, phase: LiveRequest.Phase, count: Int64 }
 
     /// The speed of all requests together at one moment.
     public struct Pace: Hashable, Identifiable, Sendable {
@@ -134,6 +134,8 @@ public struct RequestJournal: Sendable {
             if entries[index].absences > 10 { finish(index, .done) }
         }
         paces.removeAll { now.timeIntervalSince($0.date) > 60 }
+        // A minute without anything: nothing is left to show, nor to update.
+        if running.isEmpty, paces.allSatisfy({ $0.reading == 0 && $0.writing == 0 }) { paces = []; return }
         paces.append(Pace(date: now, reading: running.compactMap(\.readingSpeed).reduce(0, +), writing: running.compactMap(\.writingSpeed).reduce(0, +)))
     }
 

@@ -164,11 +164,18 @@ public struct ServerStatus: Hashable, Sendable {
     /// Those of them that have a number to follow them by.
     public let requests: [LiveRequest]
     /// How long ago the engine told all this, in seconds.
-    public let age: Double
+    public internal(set) var age: Double
     public let completedRequests: Int
     public let isReleased: Bool
     /// What stays on the SSD and is read when needed; nil where the server does not tell.
     public let bytesOnDisk: Int64?
+
+    /// Its age apart, which changes every time.
+    func tellsTheSame(as other: ServerStatus?) -> Bool {
+        guard var other else { return false }
+        other.age = age
+        return self == other
+    }
 
     public init?(_ data: Data) {
         guard let object = jsonDictionary(data) else { return nil }

@@ -1,4 +1,3 @@
-import Charts
 import KanonotanKit
 import SwiftUI
 
@@ -26,7 +25,7 @@ struct RequestsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                RequestTable(entries: journal.entries.reversed())
+                RequestTable(entries: journal.entries).equatable()
             }
             Divider()
             HStack {
@@ -40,8 +39,6 @@ struct RequestsView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .navigationTitle("Requests")
         .navigationSubtitle(server.isRunning ? server.model ?? "" : "")
-        .onAppear { server.isWatched = true }
-        .onDisappear { server.isWatched = false }
     }
 }
 
@@ -74,6 +71,22 @@ private struct PaceCard: View {
     let totals: RequestJournal.Totals
     let isBusy: Bool
 
+    /// One a second: more would leave no room between the bars, nor show.
+    private var points: [PacePoint] {
+        // Nothing to draw, so nothing to draw again each second.
+        guard paces.contains(where: { kind.speed($0) > 0 }) else { return [] }
+        var kept: [PacePoint] = []
+        for pace in paces {
+            let point = PacePoint(second: Int(pace.date.timeIntervalSince1970), speed: kind.speed(pace))
+            // The latest of a second counts, as in the large figure; and the clock may be set back.
+            if let last = kept.last, last.second >= point.second { kept[kept.count - 1] = PacePoint(second: last.second, speed: point.speed); continue }
+            // Measures fall a little more than a second apart: each stands for the time since the one before.
+            if let last = kept.last, point.second - last.second == 2 { kept.append(PacePoint(second: last.second + 1, speed: point.speed)) }
+            kept.append(point)
+        }
+        return kept
+    }
+
     var body: some View {
         let speeds = paces.map(kind.speed), now = speeds.last ?? 0, active = speeds.filter { $0 > 0 }
         VStack(alignment: .leading, spacing: 10) {
@@ -81,7 +94,6 @@ private struct PaceCard: View {
                 HStack(spacing: 8) {
                     Image(systemName: kind.symbol).font(.body.weight(.semibold)).foregroundStyle(kind.color)
                         .frame(width: 30, height: 30).background(kind.color.opacity(0.16), in: .rect(cornerRadius: 8))
-                        .symbolEffect(.pulse, isActive: isBusy)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(kind.title).font(.headline)
                         Text(kind.note).font(.caption).foregroundStyle(.secondary)
@@ -91,12 +103,12 @@ private struct PaceCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     // Splash tells nothing before the first block is done: zero would be wrong.
                     Text(verbatim: isBusy && now == 0 ? "–" : whole(now))
-                        .font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit().contentTransition(.numericText())
+                        .font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit()
                     Text("tokens/s").font(.callout).foregroundStyle(.secondary)
                 }
             }
             .accessibilityElement(children: .combine)
-            PaceChart(kind: kind, paces: paces)
+            PaceChart(kind: kind, points: points).equatable()
             HStack(spacing: 14) {
                 Text("Last minute")
                 if let peak = active.max() {
@@ -108,7 +120,7 @@ private struct PaceCard: View {
             Divider()
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 let total = kind == .reading ? totals.read : totals.written
-                Text(verbatim: total.formatted()).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit().contentTransition(.numericText())
+                Text(verbatim: total.formatted()).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
                 Text(kind == .reading ? "tokens read" : "tokens written").foregroundStyle(.secondary)
                 Spacer()
                 if kind == .reading, totals.read > 0 {
@@ -124,71 +136,114 @@ private struct PaceCard: View {
     }
 }
 
+private struct PacePoint: Equatable {
+    /// Whole seconds.
+    let second: Int
+    let speed: Double
+}
+
 /// Reading goes by blocks, so it shows as bars; writing flows, so it shows as a curve. Reading is many times faster: each has its own scale.
-private struct PaceChart: View {
+/// Drawn by hand, once a second at most: Swift Charts takes much more of the processor for two such simple shapes.
+private struct PaceChart: View, Equatable {
     let kind: Pacing
-    let paces: [RequestJournal.Pace]
-    @State private var pointed: Date?
+    let points: [PacePoint]
 
-    private struct Point: Identifiable {
-        let date: Date
-        var speed: Double
-        var id: Date { date }
-    }
+    static func == (a: PaceChart, b: PaceChart) -> Bool { a.kind == b.kind && a.points == b.points }
 
-    /// One a second, at even distances: several would leave no room between the bars.
-    private var points: [Point] {
-        var kept: [Point] = []
-        for pace in paces {
-            let point = Point(date: Date(timeIntervalSince1970: pace.date.timeIntervalSince1970.rounded(.down)), speed: kind.speed(pace))
-            if kept.last?.date == point.date { kept[kept.count - 1].speed = point.speed } else { kept.append(point) }
-        }
-        return kept
-    }
+    private static let margin = 34.0
 
     var body: some View {
-        let points = points, end = points.last?.date ?? .now, top = max(points.map(\.speed).max() ?? 0, 10)
-        let chosen = pointed.flatMap { date in points.min { abs($0.date.timeIntervalSince(date)) < abs($1.date.timeIntervalSince(date)) } }
-        Chart {
-            ForEach(points) { point in
-                let time = PlottableValue.value("Time", point.date), speed = PlottableValue.value("Speed", point.speed)
-                if kind == .reading {
-                    BarMark(x: time, y: speed, width: .fixed(3)).foregroundStyle(kind.color.gradient).cornerRadius(1.5)
-                } else {
-                    AreaMark(x: time, y: speed).interpolationMethod(.monotone)
-                        .foregroundStyle(.linearGradient(colors: [kind.color.opacity(0.45), kind.color.opacity(0.03)], startPoint: .top, endPoint: .bottom))
-                    LineMark(x: time, y: speed).interpolationMethod(.monotone).foregroundStyle(kind.color)
-                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                }
-            }
-            if let chosen {
-                RuleMark(x: .value("Time", chosen.date)).foregroundStyle(Color.secondary.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1))
-                    .annotation(position: .top, spacing: 0, overflowResolution: .init(x: .fit(to: .chart), y: .fit(to: .chart))) {
-                        Text("\(whole(chosen.speed)) tokens/s").font(.caption.weight(.medium)).monospacedDigit()
-                            .padding(.horizontal, 6).padding(.vertical, 3).background(.regularMaterial, in: .rect(cornerRadius: 6))
-                    }
-            }
+        Canvas { context, size in draw(in: context, CGSize(width: size.width - Self.margin, height: size.height)) }
+            .frame(height: 96)
+            .overlay { Pointer(kind: kind, points: points).padding(.trailing, Self.margin) }
+            .accessibilityHidden(true)
+    }
+
+    private func draw(in context: GraphicsContext, _ size: CGSize) {
+        guard size.width > 0 else { return }
+        let highest = max(points.map(\.speed).max() ?? 0, 10), step = Self.step(highest), top = highest * 1.12
+        func height(_ speed: Double) -> Double { size.height - 1 - (size.height - 8) * speed / top }
+        for level in stride(from: 0, through: highest, by: step) {
+            let y = height(level)
+            context.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(.secondary.opacity(0.25)), lineWidth: 0.5)
+            context.draw(Text(verbatim: whole(level)).font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: size.width + 6, y: min(y, size.height - 6)), anchor: .leading)
         }
-        .chartXSelection(value: $pointed)
-        .chartXScale(domain: end.addingTimeInterval(-60)...end.addingTimeInterval(0.5))
-        .chartYScale(domain: 0...top * 1.08)
-        .chartXAxis(.hidden)
-        .chartYAxis {
-            AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) {
-                AxisGridLine(stroke: StrokeStyle(lineWidth: 0.5)).foregroundStyle(Color.secondary.opacity(0.25))
-                AxisValueLabel().font(.caption2).foregroundStyle(Color.secondary)
+        guard let end = points.last?.second else { return }
+        let places = points.map { CGPoint(x: size.width * Double(60 - (end - $0.second)) / 60, y: height($0.speed)) }
+        let fade = GraphicsContext.Shading.linearGradient(Gradient(colors: [kind.color, kind.color.opacity(kind == .reading ? 0.55 : 0)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height))
+        if kind == .reading {
+            let width = Self.bar(in: size.width)
+            var bars = Path()
+            for (place, point) in zip(places, points) where point.speed > 0 {
+                bars.addRoundedRect(in: CGRect(x: place.x - width, y: place.y, width: width, height: size.height - 1 - place.y), cornerSize: CGSize(width: 1.5, height: 1.5))
             }
+            context.fill(bars, with: fade)
+        } else if let first = places.first, let last = places.last {
+            var line = Path()
+            line.move(to: first)
+            for (a, b) in zip(places, places.dropFirst()) {
+                let middle = (a.x + b.x) / 2
+                line.addCurve(to: b, control1: CGPoint(x: middle, y: a.y), control2: CGPoint(x: middle, y: b.y))
+            }
+            var area = line
+            area.addLine(to: CGPoint(x: last.x, y: size.height - 1))
+            area.addLine(to: CGPoint(x: first.x, y: size.height - 1))
+            area.closeSubpath()
+            var under = context
+            under.opacity = 0.45
+            under.fill(area, with: fade)
+            context.stroke(line, with: .color(kind.color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
-        .frame(height: 96)
-        .accessibilityHidden(true)
+    }
+
+    static func bar(in width: Double) -> Double { max(2, width / 60 - 2) }
+
+    /// Two or three round levels.
+    static func step(_ highest: Double) -> Double {
+        let unit = pow(10, (log10(highest)).rounded(.down))
+        return [0.25, 0.5, 1, 2.5, 5].map { $0 * unit }.first { highest / $0 < 4 } ?? unit
     }
 }
 
-private struct RequestTable: View {
+/// Apart from the chart, which is not drawn again as the pointer moves.
+private struct Pointer: View {
+    let kind: Pacing
+    let points: [PacePoint]
+    @State private var second: Int?
+
+    var body: some View {
+        GeometryReader { space in
+            let width = space.size.width
+            Color.clear.contentShape(.rect)
+                .onContinuousHover {
+                    var new: Int?
+                    if case .active(let place) = $0, let near = points.min(by: { abs(x($0, width) - place.x) < abs(x($1, width) - place.x) }), abs(x(near, width) - place.x) < 8 { new = near.second }
+                    if new != second { second = new }
+                }
+            if let second, let point = points.first(where: { $0.second == second }) {
+                let x = x(point, width)
+                Rectangle().fill(.secondary.opacity(0.6)).frame(width: 1).offset(x: x)
+                Text("\(whole(point.speed)) tokens/s").font(.caption.weight(.medium)).monospacedDigit().fixedSize()
+                    .padding(.horizontal, 6).padding(.vertical, 3).background(.regularMaterial, in: .rect(cornerRadius: 6))
+                    .position(x: min(max(x, 45), width - 45), y: 10)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// The middle of its bar, or its place on the curve.
+    private func x(_ point: PacePoint, _ width: Double) -> Double {
+        width * Double(60 - ((points.last?.second ?? 0) - point.second)) / 60 - (kind == .reading ? PaceChart.bar(in: width) / 2 : 0)
+    }
+}
+
+/// Computed again only when a request changes.
+private struct RequestTable: View, Equatable {
+    /// The oldest first.
     let entries: [RequestJournal.Entry]
 
     var body: some View {
-        Table(entries) {
+        Table(entries.reversed()) {
             TableColumn("Time") { Text($0.start, format: .dateTime.hour().minute().second()).monospacedDigit() }.width(70)
             TableColumn("State") { StepCell(entry: $0) }.width(min: 130, ideal: 170)
             TableColumn("Prompt") { entry in
@@ -234,15 +289,12 @@ private struct StepCell: View {
             // A block may take half a minute, and shows only once it is done.
             HStack {
                 Label("Reads", systemImage: Pacing.reading.symbol).foregroundStyle(Pacing.reading.color)
-                if entry.read <= entry.cached ?? 0 { ProgressView().controlSize(.mini) } else {
+                if entry.read > entry.cached ?? 0 {
                     ProgressView(value: Double(min(entry.read, entry.prompt)), total: Double(max(entry.prompt, 1))).tint(Pacing.reading.color)
                 }
             }
         case .writing:
-            HStack {
-                Label("Writes", systemImage: Pacing.writing.symbol).foregroundStyle(Pacing.writing.color)
-                ProgressView().controlSize(.mini)
-            }
+            Label("Writes", systemImage: Pacing.writing.symbol).foregroundStyle(Pacing.writing.color)
         case .done: Label { Text("Done").foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark.circle").foregroundStyle(.green) }
         case .cancelled: Label("Cancelled", systemImage: "xmark.circle").foregroundStyle(.secondary)
         case .failed(let reason): Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.red).help(Text(verbatim: reason))
