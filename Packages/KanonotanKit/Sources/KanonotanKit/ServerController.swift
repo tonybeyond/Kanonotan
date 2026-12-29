@@ -28,7 +28,9 @@ public struct CacheUse: Hashable, Sendable {
         case failed(String)
     }
 
-    public private(set) var state = State.stopped
+    public private(set) var state = State.stopped { didSet { if state != oldValue { changed(oldValue, state) } } }
+    /// Called at each change of the state.
+    @ObservationIgnored public var changed: (State, State) -> Void = { _, _ in }
     /// The model served, or the last one that was.
     public private(set) var model: String?
     /// That model, when it is another app's or in a folder of the user's.
@@ -43,6 +45,20 @@ public struct CacheUse: Hashable, Sendable {
     public private(set) var clientMistake: ClientMistake?
     /// Called with what a running model shows of itself.
     @ObservationIgnored public var learned: (String, ModelFacts) -> Void = { _, _ in }
+    public enum Finding: Sendable {
+        case speed(reading: Double?, writing: Double?)
+        case tools(ToolScore)
+    }
+
+    /// Called with the result of a test that the user asked for, not of a comparison.
+    @ObservationIgnored public var found: (String, Finding) -> Void = { _, _ in }
+    public private(set) var requests = RequestJournal()
+    /// Whether someone looks at the requests, which are then followed more closely.
+    @ObservationIgnored public var isWatched = false
+    /// How long a server may stay without a request before it stops; nil for as long as the app.
+    @ObservationIgnored public var idleLimit: () -> Duration? = { nil }
+    /// Whether the last one stopped for that.
+    public private(set) var stoppedIdle = false
     public let log: URL
     private let records: URL
     private let links: LocalLinks
@@ -53,7 +69,8 @@ public struct CacheUse: Hashable, Sendable {
         case comparison
     }
 
-    public static let toolQuestions = ToolTest.questions.count
+    /// Those of the tool test. A test that runs keeps the ones it began with.
+    public var toolQuestions: [ToolQuestion] = ToolQuestion.standard
     /// The test that runs, and why the last one failed.
     public private(set) var testing: Testing?
     public private(set) var testFailure: String?
@@ -108,6 +125,7 @@ public struct CacheUse: Hashable, Sendable {
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
         (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
         (lastCacheUse, clientMistake) = (nil, nil)
+        (requests, stoppedIdle) = (RequestJournal(), false)
         absentSpeedUp = nil
         var speedUp: URL?
         if let chosen = settings.speedUpModel.flatMap(SpeedUpModel.init) {
@@ -158,9 +176,11 @@ public struct CacheUse: Hashable, Sendable {
             _ = try await answer(to: Self.speedTest(model: model))
             guard let after = await fetch("/status").flatMap(ServerStatus.init), !Task.isCancelled else { return }
             status = after
-            if countsTools, let before {
-                facts.reading = Self.speed(from: (before.tokensRead, before.readingTokensPerSecond), to: (after.tokensRead, after.readingTokensPerSecond)) ?? facts.reading
-                facts.writing = Self.speed(from: (before.tokensWritten, before.tokensPerSecond), to: (after.tokensWritten, after.tokensPerSecond)) ?? facts.writing
+            let reading = Self.speed(from: (before?.tokensRead ?? 0, before?.readingTokensPerSecond), to: (after.tokensRead, after.readingTokensPerSecond))
+            let writing = Self.speed(from: (before?.tokensWritten ?? 0, before?.tokensPerSecond), to: (after.tokensWritten, after.tokensPerSecond))
+            if reading != nil || writing != nil { found(model, .speed(reading: reading, writing: writing)) }
+            if countsTools, before != nil {
+                (facts.reading, facts.writing) = (reading ?? facts.reading, writing ?? facts.writing)
                 learned(model, facts)
             } else {
                 await learn(from: after)
@@ -171,25 +191,30 @@ public struct CacheUse: Hashable, Sendable {
     /// Asks for what only a tool can tell, and counts the right calls.
     public func testTools() {
         run(.tools(done: 0)) { [self] model in
-            _ = try await toolScore(of: model) { testing = .tools(done: $0) }
+            found(model, .tools(try await toolScore(of: model) { testing = .tools(done: $0) }))
         }
     }
 
     private func toolScore(of model: String, progress: (Int) -> Void) async throws -> ToolScore {
         countsTools = true
-        var score = ToolScore(total: ToolTest.questions.count)
-        for (index, question) in ToolTest.questions.enumerated() {
+        let questions = toolQuestions
+        var score = ToolScore(total: questions.count), missed: [String] = []
+        for (index, question) in questions.enumerated() {
             let data = try await answer(to: ToolTest.request(question, model: model))
             switch ToolTest.outcome(of: data, to: question) {
             case .right: score.right += 1
-            case .withoutTool: score.withoutTool += 1
-            case .wrong: break
+            case .withoutTool:
+                score.withoutTool += 1
+                missed.append(question.text)
+            case .wrong: missed.append(question.text)
             case nil: throw TestFailure(message: Self.message(in: data))
             }
             // The server may have changed hands during the wait.
             guard self.model == model, !Task.isCancelled else { throw CancellationError() }
             progress(index + 1)
         }
+        score.isCustom = ToolQuestion.same(questions, ToolQuestion.standard) ? nil : true
+        score.missed = missed.isEmpty ? nil : missed
         facts.tools = score
         learned(model, facts)
         return score
@@ -267,32 +292,49 @@ public struct CacheUse: Hashable, Sendable {
 
     private func ended(_ pid: Int32) {
         // A failure is recorded under the server's own pid; a refusal before that only in the log.
-        state = state == .stopping ? .stopped : .failed(record(of: pid)?.failure ?? Self.lastError(in: log))
+        let end = state == .stopping ? State.stopped : .failed(record(of: pid)?.failure ?? Self.lastError(in: log))
         (program, status) = (nil, nil)
+        requests.end()
         cancelTest()
-        if case .failed(let reason) = state, reason.localizedCaseInsensitiveContains("memory"), let retry { retry() }
+        // Before the state tells a failure that the second start may well repair.
+        if case .failed(let reason) = end, reason.localizedCaseInsensitiveContains("memory"), let retry { retry() } else { state = end }
     }
 
     public func forgetClientMistake() { clientMistake = nil }
 
     private func follow(_ pid: Int32) async {
         var lines = NewLines(of: log)
+        // A Mac asleep has no idle server.
+        let clock = SuspendingClock()
+        var lastUse = clock.now, seen = -1
         while !Task.isCancelled {
             if let record = record(of: pid), state != .stopping {
                 switch record.phase {
                 case .starting, .loading: state = .starting(nil)
                 case .warming: state = .starting(record.progress)
                 case .ready: (state, retry) = (.ready, nil)
-                case .recovering: state = .recovering
+                case .recovering:
+                    if state != .recovering { requests.restart() }
+                    state = .recovering
                 case .failed, nil: break
                 }
             }
             if state == .ready, let latest = await fetch("/status").flatMap(ServerStatus.init), !Task.isCancelled {
                 status = latest
+                let new = lines.read()
+                for line in new { requests.take(line: line) }
+                requests.take(latest)
+                if let mistake = new.compactMap({ ClientMistake(line: $0) }).last { clientMistake = mistake }
                 await learn(from: latest)
+                if latest.activeRequests > 0 || testing != nil || requests.count != seen { (lastUse, seen) = (clock.now, requests.count) }
+                if let limit = idleLimit(), clock.now - lastUse >= limit, state == .ready, !Task.isCancelled {
+                    stoppedIdle = true
+                    Task { await stop() }
+                    return
+                }
             }
-            if state == .ready, let mistake = lines.read().compactMap({ ClientMistake(line: $0) }).last { clientMistake = mistake }
-            try? await Task.sleep(for: state == .ready ? .seconds(2) : .milliseconds(400))
+            let pause: Duration = state != .ready ? .milliseconds(400) : isWatched ? .milliseconds(500) : status?.activeRequests ?? 0 > 0 ? .seconds(1) : .seconds(2)
+            try? await Task.sleep(for: pause)
         }
     }
 

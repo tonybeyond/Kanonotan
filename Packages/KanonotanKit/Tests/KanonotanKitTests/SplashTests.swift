@@ -396,11 +396,16 @@ import Testing
         // The answer stays when the test after it fails.
         #expect(comparison.entries.map(\.answer?.text) == ["Because.", "Because.", "Because."])
         #expect(comparison.entries.map(\.step) == [.done, .done, .failed("no tools")])
-        let right = ToolScore(right: 20, total: 20), without = ToolScore(withoutTool: 20, total: 20)
+        let right = ToolScore(right: 20, total: 20), without: ToolScore = { var s = ToolScore(withoutTool: 20, total: 20); s.missed = ToolTest.questions.map(\.text); return s }()
         #expect(comparison.entries.map(\.tools) == [right, without, nil] && learned == ["a/a": right, "b/b": without])
         run(["a/a"], testsTools: false)
         try await wait("the end") { !comparison.isRunning }
         #expect(comparison.entries.map(\.step) == [.done] && comparison.entries.first?.tools == nil)
+        server.toolQuestions = [ToolTest.questions[2], ToolQuestion(text: "Which font?", tools: ["read_file"], words: ["nowhere"])]
+        run(["a/a"], testsTools: true)
+        try await wait("the end") { !comparison.isRunning }
+        #expect(comparison.toolQuestions == 2 && comparison.entries.first?.tools?.total == 2 && comparison.entries.first?.tools?.isCustom == true)
+        server.toolQuestions = ToolQuestion.standard
         run(["d/d", "a/a"], testsTools: true)
         try await wait("the test") { comparison.entries.first?.step == .testing(done: 0) }
         comparison.cancel()

@@ -14,6 +14,7 @@ struct BrowserView: View {
             List(selection: $app.selection) {
                 ServerRow().tag(AppModel.Item.server)
                 Label("Compare", systemImage: "rectangle.split.2x1").tag(AppModel.Item.comparison)
+                Label("History", systemImage: "clock.arrow.circlepath").tag(AppModel.Item.history)
                 Label("Suggestions", systemImage: "sparkle.magnifyingglass").tag(AppModel.Item.suggestions)
                 if searching {
                     Section("On Hugging Face") {
@@ -55,6 +56,7 @@ struct BrowserView: View {
                 if let model = app.local.models.first(where: { $0.id == id }) { LocalDetail(model: model).id(id) } else { ServerView() }
             case .comparison: ComparisonView()
             case .suggestions: SuggestionsView()
+            case .history: HistoryView()
             case .server, nil: ServerView()
             }
         }

@@ -34,6 +34,7 @@ struct AccountView: View {
             FolderSettings()
             StartupSettings()
             MenuBarSettings()
+            NoticeSettings()
             CommandSettings()
             SplashSettings()
             if let updater { UpdateSettings(updater: updater) }

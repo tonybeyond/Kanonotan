@@ -26,6 +26,7 @@ extension ServerController.State {
 
 struct ServerView: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.openWindow) private var openWindow
     @AppStorage("port") private var port = 8000
     @AppStorage("agentFolder") private var folderPath = ""
     @State private var choosingFolder = false
@@ -66,6 +67,7 @@ struct ServerView: View {
             } else if case .failed(let reason) = server.state {
                 Text(verbatim: reason).foregroundStyle(.red).textSelection(.enabled)
             }
+            if server.stoppedIdle, server.state == .stopped { Text("Stopped after a time without requests, as your settings ask.").foregroundStyle(.secondary) }
             if server.isRunning {
                 LabeledContent("Model", value: server.model ?? "")
             } else {
@@ -101,6 +103,10 @@ struct ServerView: View {
 
     private var activity: some View {
         Section("Activity") {
+            LabeledContent {
+                Text(verbatim: now).monospacedDigit()
+                Button("Show Requests") { openWindow(id: RequestsView.window) }
+            } label: { Text("Now") }
             LabeledContent("Memory used", value: server.status?.memoryBytes?.formatted(.byteCount(style: .memory)) ?? "–")
             LabeledContent("Left on the SSD", value: onDisk)
                 .help("Parts of the model that are read from the SSD when needed, which is slower. “Keep the whole model in memory”, on the model's page, avoids it where this Mac has the room.")
@@ -123,6 +129,12 @@ struct ServerView: View {
             }
             tests
         }
+    }
+
+    private var now: String {
+        guard let pace = server.requests.paces.last, !server.requests.running.isEmpty else { return String(localized: "No request") }
+        return pace.writing > 0 || pace.reading == 0 ? String(localized: "Writes \(pace.writing.formatted(.number.precision(.fractionLength(0)))) tokens/s")
+            : String(localized: "Reads \(pace.reading.formatted(.number.precision(.fractionLength(0)))) tokens/s")
     }
 
     private var onDisk: String {
@@ -162,14 +174,15 @@ struct ServerView: View {
         }
         LabeledContent {
             if case .tools(let done) = server.testing {
-                ProgressView(value: Double(done), total: Double(ServerController.toolQuestions)).frame(width: 120)
+                ProgressView(value: Double(done), total: Double(server.toolQuestions.count)).frame(width: 120)
                 Button("Cancel") { server.cancelTest() }
             } else {
+                EditToolsButton()
                 Button("Test the Tools") { server.testTools() }.disabled(!canTest)
             }
         } label: {
             Text("Tool test")
-            Text("Asks \(ServerController.toolQuestions) questions that need a tool, such as reading a file. No tool is run.")
+            Text("Asks \(server.toolQuestions.count) questions that need a tool, such as reading a file. No tool is run.")
         }
         if let failure = server.testFailure { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled) }
     }

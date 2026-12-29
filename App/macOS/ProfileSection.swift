@@ -7,6 +7,7 @@ struct ProfileSection: View {
     let id: String
     @State private var naming = false
     @State private var deleting = false
+    @State private var renaming = false
     @State private var name = ""
 
     var body: some View {
@@ -20,6 +21,12 @@ struct ProfileSection: View {
             HStack {
                 Button("New Profile…") { (name, naming) = ("", true) }
                 if let active = profiles.active {
+                    Button("Rename…") { (name, renaming) = (active, true) }
+                        .alert("Rename the profile “\(active)”", isPresented: $renaming) {
+                            TextField("Name", text: $name)
+                            Button("Rename") { app.renameProfile(name, for: id) }.disabled(profiles.usableForActive(name) == nil)
+                            Button("Cancel", role: .cancel) {}
+                        }
                     Spacer()
                     Button("Delete This Profile…", role: .destructive) { deleting = true }
                         .confirmationDialog("Delete the profile “\(active)”?", isPresented: $deleting) {
@@ -31,7 +38,7 @@ struct ProfileSection: View {
                 TextField("Name", text: $name)
                 Button("Create") { app.addProfile(name, for: id) }.disabled(profiles.usable(name) == nil)
                 Button("Cancel", role: .cancel) {}
-            } message: { Text("It starts from the settings in use now.") }
+            } message: { Text("It starts as a copy of the settings in use now.") }
         } header: {
             Text("Settings")
         } footer: {

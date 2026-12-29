@@ -29,7 +29,7 @@ extension Comparison {
         return switch entry.step {
         case .starting: "\(entry.model): starting"
         case .answering: "\(entry.model): answering"
-        case .testing(let done): "\(entry.model): tools, \(done) of \(ServerController.toolQuestions)"
+        case .testing(let done): "\(entry.model): tools, \(done) of \(toolQuestions)"
         case .waiting, .done, .failed, .stopped: nil
         }
     }
@@ -61,6 +61,9 @@ public struct ComparisonReport: Codable, Hashable, Sendable {
 
     public struct Tools: Codable, Hashable, Sendable {
         public let right, withoutTool, total: Int
+        /// With questions of the user's own.
+        public let ownQuestions: Bool?
+        public let missed: [String]?
     }
 
     public struct Model: Codable, Hashable, Sendable {
@@ -93,7 +96,7 @@ public struct ComparisonReport: Codable, Hashable, Sendable {
             let answer = entry?.answer
             return Model(model: name, result: result, error: error, answer: answer?.text, isCut: answer?.isCut,
                          secondsToFirstWord: answer?.wait, tokensWritten: answer?.tokensWritten, tokensPerSecond: answer?.writingSpeed,
-                         tools: entry?.tools.map { Tools(right: $0.right, withoutTool: $0.withoutTool, total: $0.total) })
+                         tools: entry?.tools.map { Tools(right: $0.right, withoutTool: $0.withoutTool, total: $0.total, ownQuestions: $0.isCustom, missed: $0.missed) })
         }
     }
 }
@@ -108,7 +111,7 @@ public enum ControlCommand {
 
         Kanonotan must be open, with no model running. The answers come as JSON; the steps go to
         the error output. A comparison takes several minutes: it stops if this command is stopped.
-        --no-tools skips the twenty questions that need a tool.
+        --no-tools skips the questions that need a tool.
         """
 
     struct Misuse: Error { let message: String }

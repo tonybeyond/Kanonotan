@@ -362,7 +362,7 @@ struct ToolLabel: View {
     let score: ToolScore
 
     var body: some View {
-        Label("\(score.right) of \(score.total) right", systemImage: score.isReliable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+        Label(score.isCustom == true ? "\(score.right) of \(score.total) right, your questions" : "\(score.right) of \(score.total) right", systemImage: score.isReliable ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
             .foregroundStyle(score.isReliable ? .green : .orange)
     }
 }
@@ -377,6 +377,9 @@ struct ToolRow: View {
             }
             if score.withoutTool > 0 {
                 Text("Answers without a tool: \(score.withoutTool). It may then make up what is in a file.").font(.callout).foregroundStyle(.secondary)
+            }
+            if let missed = score.missed {
+                DisclosureGroup("Missed questions") { ForEach(Array(missed.enumerated()), id: \.offset) { Text(verbatim: $0.element).foregroundStyle(.secondary).textSelection(.enabled) } }
             }
         }
     }

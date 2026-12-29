@@ -35,6 +35,12 @@ struct KanonotanApp: App {
                 CommandGroup(after: .appInfo) { Button("Check for Updates…") { updater.check() }.disabled(!updater.canCheck) }
             }
         }
+        Window("Requests", id: RequestsView.window) {
+            RequestsView().environment(model).frame(minWidth: 700, minHeight: 360)
+        }
+        .defaultSize(width: 820, height: 480)
+        // At login the app opens without a window.
+        .restorationBehavior(.disabled)
         MenuBarExtra(isInserted: $showsMenuBar) { MenuBarView(app: model) } label: { MenuBarIcon(state: model.server.state) }
         Settings { AccountView(updater: updater).environment(model) }
     }

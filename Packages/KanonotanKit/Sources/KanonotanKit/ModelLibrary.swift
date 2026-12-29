@@ -31,6 +31,8 @@ import Observation
     private var isWorking = false
     private var refreshes = 0
     @ObservationIgnored public var runtime: SplashRuntime?
+    /// Called at the end of each download that was not cancelled.
+    @ObservationIgnored public var ended: (String, Failure?) -> Void = { _, _ in }
 
     private let cache: HubCache
 
@@ -124,7 +126,10 @@ import Observation
             program = nil
             await refresh()
             current = nil
-            if !cancelled, failures[request.id] == nil { request.finished() }
+            if !cancelled {
+                ended(request.id, failures[request.id])
+                if failures[request.id] == nil { request.finished() }
+            }
         }
     }
 

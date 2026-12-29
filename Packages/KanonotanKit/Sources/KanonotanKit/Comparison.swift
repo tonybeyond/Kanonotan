@@ -55,6 +55,8 @@ private extension Double {
     public struct Entry: Identifiable, Sendable {
         public let id: Int
         public let model: String
+        /// Of its settings; nil for the usual ones.
+        public let profile: String?
         public internal(set) var step = Step.waiting
         /// It stays when the tool test after it fails.
         public internal(set) var answer: ModelAnswer?
@@ -65,16 +67,19 @@ private extension Double {
     /// The question of these answers.
     public private(set) var question = ""
     public private(set) var isRunning = false
+    /// How many questions its tool test has.
+    public private(set) var toolQuestions = 0
     @ObservationIgnored private var task: Task<[Entry], Never>?
 
     public init() {}
 
     /// Each model comes with what starts it on `server`, which is stopped before the first and after the last.
     /// Returns the task of this comparison, whose value is its entries, or nil when another one runs.
-    @discardableResult public func run(_ question: String, testsTools: Bool, on server: ServerController, models: [(name: String, start: @MainActor () -> Void)]) -> Task<[Entry], Never>? {
+    @discardableResult public func run(_ question: String, testsTools: Bool, on server: ServerController, profiles: [String?] = [],
+                                       models: [(name: String, start: @MainActor () -> Void)]) -> Task<[Entry], Never>? {
         guard !isRunning else { return nil }
-        (self.question, isRunning) = (question, true)
-        entries = models.enumerated().map { Entry(id: $0.offset, model: $0.element.name) }
+        (self.question, isRunning, toolQuestions) = (question, true, server.toolQuestions.count)
+        entries = models.enumerated().map { Entry(id: $0.offset, model: $0.element.name, profile: $0.offset < profiles.count ? profiles[$0.offset] : nil) }
         let task = Task {
             for (index, model) in models.enumerated() where !Task.isCancelled {
                 await Self.free(server)

@@ -161,6 +161,10 @@ public struct ServerStatus: Hashable, Sendable {
     public let promptTokens: Int64
     public let cachedTokens: Int64
     public let activeRequests: Int
+    /// Those of them that have a number to follow them by.
+    public let requests: [LiveRequest]
+    /// How long ago the engine told all this, in seconds.
+    public let age: Double
     public let completedRequests: Int
     public let isReleased: Bool
     /// What stays on the SSD and is read when needed; nil where the server does not tell.
@@ -205,7 +209,20 @@ public struct ServerStatus: Hashable, Sendable {
         self.promptTokens = cache.flatMap { jsonInt64($0["prompt_tokens"]) } ?? 0
         self.cachedTokens = min(cache.flatMap { jsonInt64($0["reused_tokens"]) } ?? 0, promptTokens)
 
-        self.activeRequests = (object["active_requests"] as? [Any])?.count ?? 0
+        let active = object["active_requests"] as? [Any] ?? []
+        self.activeRequests = active.count
+        self.requests = active.compactMap { item in
+            guard let item = item as? [String: Any], let id = jsonInt64(item["id"]) else { return nil }
+            func count(_ key: String) -> Int64 { max(jsonInt64(item[key]) ?? 0, 0) }
+            let phase: LiveRequest.Phase = switch item["phase"] as? String {
+            case "queued", "waiting_resources", "waiting_prefix": .waiting
+            case "prefill": .reading
+            default: .writing
+            }
+            return LiveRequest(id: id, phase: phase, prompt: count("prompt_tokens"), read: count("prompt_processed"), written: count("generated_tokens"),
+                               age: max(jsonDouble(item["age_ms"]) ?? 0, 0) / 1000)
+        }
+        self.age = max((object["transport"] as? [String: Any]).flatMap { jsonDouble($0["status_age_ms"]) } ?? 0, 0) / 1000
 
         let requests = object["requests"] as? [String: Any]
         let completed = requests.flatMap { jsonInt64($0["completed"]) }

@@ -16,7 +16,8 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Models you already have**: those of Ollama and LM Studio, and of any folder you add, run from where they are. You can also copy or move them, and those of Splash, to a folder of your own.
 - **Downloads and deletions**, through Splash: one download at a time, with its progress. A cancelled one goes on from where it stopped.
 - **The server**: start it, stop it, and see its state, memory, reading and writing speeds, how much the speed-up model helps, how much of the last prompts came from the cache, and whether the Neural Engine takes part. A speed test takes a minute at most on most models.
-- **Does it use its tools?** Twenty questions that need a tool, such as reading a file, show whether a model looks before it answers or makes things up. No tool is run.
+- **The requests, live**: a window shows each one as the model works on it, with its progress, its size, what came from the cache, and the reading and writing speeds of the moment.
+- **Does it use its tools?** Twenty questions that need a tool, such as reading a file, show whether a model looks before it answers or makes things up. No tool is run. The app tells which questions were missed, and you can change them, or write your own.
 - **Your agents**: Claude Code, OpenCode or Hermes open in your terminal, in the folder you choose, connected to the running model. An agent in a [Lima](https://lima-vm.io) virtual machine reaches it at `http://host.lima.internal:8000/v1`, with the model name `kanonotan`.
 - **One name for every model**: your agents can ask for `kanonotan`, whichever model runs. Change models without touching their settings; the model's own name works too.
 - **The whole model in memory** where this Mac has the room. Otherwise the server page tells how much of it is read from the SSD.
@@ -25,7 +26,10 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Ready at login**, if you like: the app opens without its window and starts the last model.
 - **New versions of Splash**: the app can tell when there is one, and run Homebrew's update in your terminal.
 - **Another speed-up model**, for those who have one made for theirs.
-- **Compare two models** on a question of yours. They answer one after the other, since memory rarely holds both, and you see their answers side by side, with their speeds and, if you like, how well each uses its tools.
+- **Compare two models** on a question of yours. They answer one after the other, since memory rarely holds both, and you see their answers side by side, with their speeds and, if you like, how well each uses its tools. One model with two profiles works too.
+- **History**: the results of the tests and comparisons are kept on this Mac, to read again or copy as a table.
+- **Notifications**, if you like, when a model is ready, a download or a comparison ends, or the server stops by itself.
+- **Stop when idle**, if you like, after a time without requests. Splash already frees the model's memory after 10 minutes, and loads it again for the next request.
 - **Your agents can compare too**, with the `kanonotan` command (see below).
 
 The interface is in English and French.
@@ -67,14 +71,15 @@ You need Xcode 27 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ## Privacy
 
-Kanonotan talks to huggingface.co and to the server on your Mac, which only your Mac can reach. Splash downloads the models from Hugging Face. The token goes to Hugging Face only, from the app and from Splash during a download; neither the server nor the agents get it, and it is never written to a file. The `kanonotan` command reaches the app through a socket in your own library folder, which other users of the Mac cannot open. There is no tracking. To know the latest version of Splash, the app reads its Homebrew formula on raw.githubusercontent.com: when you ask, or once a day if you turn it on. A build whose settings name an update feed also asks that address for new versions, through [Sparkle](https://sparkle-project.org): when you ask, or once a day if you accept it. A build from this source names none.
+Kanonotan talks to huggingface.co and to the server on your Mac, which only your Mac can reach. Splash downloads the models from Hugging Face. The token goes to Hugging Face only, from the app and from Splash during a download; neither the server nor the agents get it, and it is never written to a file. The `kanonotan` command reaches the app through a socket in your own library folder, which other users of the Mac cannot open. There is no tracking. The history of tests and comparisons, with the questions and answers of the comparisons, is a file in your own library folder, which you can empty from the app. The text of your agents' requests is neither shown nor kept. To know the latest version of Splash, the app reads its Homebrew formula on raw.githubusercontent.com: when you ask, or once a day if you turn it on. A build whose settings name an update feed also asks that address for new versions, through [Sparkle](https://sparkle-project.org): when you ask, or once a day if you accept it. A build from this source names none.
 
 ## Known limits
 
+- The requests window shows sizes and speeds, not the text of the requests, which Splash does not give. Splash reads prompts in large blocks: with a slow model, the reading speed may take half a minute to show.
 - The memory rating is an estimate: the weights, the conversation cache and 2 GB for the rest. It counts the whole model as held in memory, so it is stricter than Splash for models that Splash can partly read from the SSD.
 - The waiting time is a rough estimate until the model has run, drawn from two models measured on one M3 Pro. It counts the GPU cores but not their generation, so newer chips should do better.
 - The Neural Engine helps to read long prompts, with dense models only. Splash does the rest on the GPU, and leaves only small steps to the CPU.
-- The tool test is short, and its result can change by one or two from one run to the next. It says nothing of how good the code is.
+- The tool test is short, and its result can change by one or two from one run to the next. A score with your own questions is marked, and is not to be compared with the others. It says nothing of how good the code is.
 - With one name for every model, an agent does not see which one answers, nor that a new one has a shorter context. The Server page shows both.
 - A comparison asks without reasoning, as the tool test does, and stops an answer at 1,500 tokens. With the tool test, it shows whether a model asks for the right tool, not how it does in long work.
 - Splash does not use the MTP heads of a model, and speeds up writing with a small model of its own. The app marks the `-mtp` variants and does not pick them by default.

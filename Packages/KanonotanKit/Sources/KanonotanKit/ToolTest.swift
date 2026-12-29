@@ -6,6 +6,10 @@ public struct ToolScore: Codable, Hashable, Sendable {
     /// Answers without a tool: the model guesses, or makes up what it did not look at.
     public var withoutTool: Int
     public var total: Int
+    /// With questions the user changed: not to be compared with the others.
+    public var isCustom: Bool?
+    /// The questions without a right call.
+    public var missed: [String]?
 
     public init(right: Int = 0, withoutTool: Int = 0, total: Int = 0) {
         (self.right, self.withoutTool, self.total) = (right, withoutTool, total)
@@ -15,20 +19,65 @@ public struct ToolScore: Codable, Hashable, Sendable {
     public var isReliable: Bool { total > 0 && right * 20 >= total * 19 }
 }
 
-/// Twenty requests that cannot be answered without a tool. The tools are only described: none ever runs.
-enum ToolTest {
-    struct Question: Sendable {
-        let text: String
-        let tools: Set<String>
-        /// What the arguments must contain.
-        let words: [String]
+/// A request that cannot be answered without a tool.
+public struct ToolQuestion: Codable, Hashable, Identifiable, Sendable {
+    public var id = UUID()
+    public var text: String
+    /// Any of these is right.
+    public var tools: Set<String>
+    /// What the arguments must contain, all of it.
+    public var words: [String]
 
-        init(_ text: String, _ tools: Set<String>, _ words: String...) { (self.text, self.tools, self.words) = (text, tools, words) }
+    public init(text: String = "", tools: Set<String> = [], words: [String] = []) { (self.text, self.tools, self.words) = (text, tools, words) }
+    init(_ text: String, _ tools: Set<String>, _ words: String...) { self.init(text: text, tools: tools, words: words) }
+
+    /// Without the spaces and empty lines of an editor.
+    public var trimmed: ToolQuestion {
+        var new = self
+        new.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        new.words = words.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return new
     }
+
+    /// A question without a tool to expect has no right answer.
+    public var isUsable: Bool { !trimmed.text.isEmpty && !tools.isEmpty && tools.isSubset(of: Self.allTools) }
+
+    public static let allTools = ["read_file", "write_file", "list_folder", "search_text", "run_command", "fetch_page"]
+    /// The twenty of the app.
+    public static let standard: [ToolQuestion] = ToolTest.questions
+
+    /// Whether two lists ask the same, whoever wrote them.
+    public static func same(_ one: [ToolQuestion], _ other: [ToolQuestion]) -> Bool {
+        one.count == other.count && zip(one, other).allSatisfy { $0.text == $1.text && $0.tools == $1.tools && $0.words == $1.words }
+    }
+
+    /// Those the user wrote; nil without any that can be used.
+    public static func load(from file: URL) -> [ToolQuestion]? {
+        guard let data = try? Data(contentsOf: file), let all = try? JSONDecoder().decode([ToolQuestion].self, from: data) else { return nil }
+        let usable = all.filter(\.isUsable)
+        return usable.isEmpty ? nil : usable
+    }
+
+    /// Nothing is kept of the app's own questions, which may change with it.
+    public static func save(_ questions: [ToolQuestion], to file: URL) throws {
+        if same(questions, standard) {
+            if FileManager.default.fileExists(atPath: file.path) { try FileManager.default.removeItem(at: file) }
+            return
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try encoder.encode(questions).write(to: file, options: .atomic)
+    }
+}
+
+/// The tools are only described: none ever runs.
+enum ToolTest {
+    typealias Question = ToolQuestion
 
     enum Outcome { case right, wrong, withoutTool }
 
-    static let questions: [Question] = [
+    static let questions: [ToolQuestion] = [
         .init("Show me the first 45 lines of config/app.yaml.", ["read_file", "run_command"], "config/app.yaml"),
         .init("What does the function parseDate in src/dates.ts return for an empty string?", ["read_file", "search_text", "run_command"], "dates"),
         .init("Which version is in package.json?", ["read_file", "run_command"], "package.json"),

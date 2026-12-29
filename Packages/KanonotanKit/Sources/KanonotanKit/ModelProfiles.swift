@@ -16,7 +16,12 @@ public struct ModelProfiles: Codable, Hashable, Sendable {
     public var isEmpty: Bool { names.isEmpty }
 
     /// The name as it would be kept, or nil where it is empty or taken.
-    public func usable(_ name: String) -> String? {
+    public func usable(_ name: String) -> String? { usable(name, among: names) }
+
+    /// The same for a new name of the profile in use, which may only change its capitals.
+    public func usableForActive(_ name: String) -> String? { usable(name, among: names.filter { $0 != active }) }
+
+    private func usable(_ name: String, among names: [String]) -> String? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty || names.contains { $0.localizedCaseInsensitiveCompare(name) == .orderedSame } ? nil : name
     }
@@ -27,6 +32,13 @@ public struct ModelProfiles: Codable, Hashable, Sendable {
         others[active ?? ""] = current
         active = name
     }
+
+    public mutating func renameActive(_ name: String) {
+        if active != nil, let name = usableForActive(name) { active = name }
+    }
+
+    /// The settings of a profile that is not in use.
+    public func settings(of name: String?) -> ServeSettings? { name == active ? nil : others[name ?? ""] }
 
     /// Keeps the settings in use under their name, and returns those of the other profile.
     public mutating func select(_ name: String?, leaving current: ServeSettings) -> ServeSettings {

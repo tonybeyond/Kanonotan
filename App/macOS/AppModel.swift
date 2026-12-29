@@ -10,6 +10,7 @@ import SwiftUI
         case server
         case comparison
         case suggestions
+        case history
         case installed(InstalledModel.ID)
         case hub(HubModel)
         case local(LocalModel.ID)
@@ -25,6 +26,8 @@ import SwiftUI
     let local = LocalLibrary(file: folder.appending(path: "folders.json"))
     let server = ServerController(log: .libraryDirectory.appending(path: "Logs/Kanonotan/server.log"))
     let comparison = Comparison()
+    let history = MeasureHistory(file: folder.appending(path: "history.json"))
+    static let idleKey = "idleStopMinutes"
     /// The next one to compare models on.
     var question = ""
     private(set) var runtime: SplashRuntime?
@@ -54,6 +57,48 @@ import SwiftUI
         hasToken = token != nil
         facts = (try? Data(contentsOf: Self.factsFile)).flatMap { try? JSONDecoder().decode([String: ModelFacts].self, from: $0) } ?? [:]
         server.learned = { [weak self] in self?.learn($0, $1) }
+        if let mine = ToolQuestion.load(from: Self.toolsFile) { server.toolQuestions = mine }
+        server.found = { [weak self] in self?.record($0, $1) }
+        server.changed = { [weak self] in self?.tell($0, $1) }
+        server.idleLimit = {
+            let minutes = UserDefaults.standard.integer(forKey: Self.idleKey)
+            return minutes > 0 ? .seconds(minutes * 60) : nil
+        }
+        library.ended = { id, failure in
+            Notices.post(failure == nil ? String(localized: "Download complete") : String(localized: "The download failed"), failure.map { id + "\n" + Self.words($0) } ?? id)
+        }
+    }
+
+    private static let toolsFile = folder.appending(path: "tool-questions.json")
+
+    func saveToolQuestions(_ questions: [ToolQuestion]) throws {
+        try ToolQuestion.save(questions, to: Self.toolsFile)
+        server.toolQuestions = questions
+    }
+
+    private func record(_ model: String, _ finding: ServerController.Finding) {
+        let profile = profiles(for: model).active
+        switch finding {
+        case .speed(let reading, let writing):
+            var measure = Measure(kind: .speed, model: model, profile: profile)
+            (measure.reading, measure.writing) = (reading, writing)
+            history.add([measure])
+        case .tools(let score):
+            var measure = Measure(kind: .tools, model: model, profile: profile)
+            measure.tools = score
+            history.add([measure])
+        }
+    }
+
+    /// A comparison starts and stops models of its own, and tells its end itself.
+    private func tell(_ old: ServerController.State, _ new: ServerController.State) {
+        guard !comparison.isRunning, let model = server.model else { return }
+        switch (old, new) {
+        case (.starting, .ready): Notices.post(String(localized: "The model is ready"), model)
+        case (_, .failed(let reason)): Notices.post(String(localized: "The server stopped"), model + "\n" + reason)
+        case (_, .stopped) where server.stoppedIdle: Notices.post(String(localized: "The model was stopped"), String(localized: "\(model) had no request for a while."))
+        default: break
+        }
     }
 
     private func learn(_ model: String, _ new: ModelFacts) {
@@ -199,6 +244,13 @@ import SwiftUI
 
     func profiles(for model: String) -> ModelProfiles { profiles[model] ?? ModelProfiles() }
 
+    /// The profile in use takes the new name.
+    func renameProfile(_ name: String, for model: String) {
+        var all = profiles(for: model)
+        all.renameActive(name)
+        keep(settings[model] ?? ServeSettings(), all, for: model)
+    }
+
     func addProfile(_ name: String, for model: String) {
         let current = settings[model] ?? ServeSettings()
         var all = profiles(for: model)
@@ -229,8 +281,8 @@ import SwiftUI
     /// For the end of the app.
     func finishSaving() async { await saving?.value }
 
-    func fit(_ model: String, size: Int64, shape: ModelShape?) -> MemoryFit {
-        let settings = settings[model] ?? ServeSettings()
+    func fit(_ model: String, size: Int64, shape: ModelShape?, settings other: ServeSettings? = nil) -> MemoryFit {
+        let settings = other ?? settings[model] ?? ServeSettings()
         let limit = settings.memoryLimitGB.map { min(mac.gpuLimit, Int64(clamping: $0) << 30) } ?? mac.gpuLimit
         return .evaluate(weights: size, shape: shape, context: settings.context ?? Self.defaultContext,
                          precision: settings.cachePrecision.flatMap(CachePrecision.init) ?? .int8, limit: limit)
@@ -251,6 +303,30 @@ import SwiftUI
         var title: String { switch self { case .installed(let id): id; case .local(let model): "\(model.name) (\(model.place.title))" } }
     }
 
+    /// A model with one of its sets of settings, for a comparison.
+    struct Contender: Hashable {
+        let model: Startable
+        let profile: String?
+        /// Whether to tell which set it is.
+        let hasProfiles: Bool
+
+        var title: String { hasProfiles ? "\(model.title) · \(profile ?? String(localized: "Usual"))" : model.title }
+    }
+
+    /// As the model would start now.
+    func contender(_ model: Startable) -> Contender {
+        let profiles = profiles(for: model.name)
+        return Contender(model: model, profile: profiles.active, hasProfiles: !profiles.isEmpty)
+    }
+
+    /// The set in use first.
+    var contenders: [Contender] {
+        startable.flatMap { model in
+            let now = contender(model)
+            return [now] + ([nil] + profiles(for: model.name).names.map(Optional.some)).filter { $0 != now.profile }.map { Contender(model: model, profile: $0, hasProfiles: true) }
+        }
+    }
+
     /// Whether its files are about to go, moved or deleted.
     func isLeaving(_ model: Startable) -> Bool {
         let moved = local.copy.flatMap { $0.isMove ? $0.model : nil }
@@ -269,8 +345,22 @@ import SwiftUI
         return all.filter { !isLeaving($0) }
     }
 
-    @discardableResult func compare(_ question: String, _ models: [Startable], testsTools: Bool, port: Int) -> Task<[Comparison.Entry], Never>? {
-        comparison.run(question, testsTools: testsTools, on: server, models: models.map { model in (model.name, { @MainActor [weak self] in self?.launch(model, port: port, remembers: false) }) })
+    private func settings(of contender: Contender) -> ServeSettings {
+        profiles(for: contender.model.name).settings(of: contender.profile) ?? settings[contender.model.name] ?? ServeSettings()
+    }
+
+    @discardableResult func compare(_ question: String, _ models: [Contender], testsTools: Bool, port: Int) -> Task<[Comparison.Entry], Never>? {
+        let task = comparison.run(question, testsTools: testsTools, on: server, profiles: models.map(\.profile), models: models.map { one in
+            (one.model.name, { @MainActor [weak self] in self?.launch(one.model, port: port, remembers: false, settings: self?.settings(of: one)) })
+        })
+        if let task {
+            Task {
+                let entries = await task.value
+                history.add(entries.compactMap { Measure($0, question: question) })
+                if !task.isCancelled { Notices.post(String(localized: "The comparison is over"), models.map(\.title).joined(separator: "\n")) }
+            }
+        }
+        return task
     }
 
     static let controlSocket = folder.appending(path: "control/kanonotan.sock")
@@ -311,7 +401,7 @@ import SwiftUI
         }
         guard chosen.count == 2, chosen[0] != chosen[1] else { return only(.refused("two different models are needed")) }
         let port = UserDefaults.standard.object(forKey: "port") as? Int ?? 8000
-        guard let task = compare(question, chosen, testsTools: request.testsTools, port: port) else { return only(.refused("a comparison is already running")) }
+        guard let task = compare(question, chosen.map(contender), testsTools: request.testsTools, port: port) else { return only(.refused("a comparison is already running")) }
         return comparison.replies(of: task, question: question, names: chosen.map(\.title))
     }
 
@@ -347,20 +437,23 @@ import SwiftUI
         }
     }
 
-    private func hasRoom(_ name: String, _ size: Int64, _ shape: ModelShape?) -> Bool { fit(name, size: size, shape: shape).verdict == .comfortable }
+    private func hasRoom(_ name: String, _ size: Int64, _ shape: ModelShape?, _ settings: ServeSettings?) -> Bool {
+        fit(name, size: size, shape: shape, settings: settings).verdict == .comfortable
+    }
 
     /// The models of a comparison are not remembered as the last one.
-    private func launch(_ model: Startable, port: Int, remembers: Bool = true) {
+    /// `other` takes the place of the settings in use.
+    private func launch(_ model: Startable, port: Int, remembers: Bool = true, settings other: ServeSettings? = nil) {
         guard let runtime, !isLeaving(model) else { return }
         toResume = nil
         if remembers { UserDefaults.standard.set(model.key, forKey: Self.lastKey) }
-        func suited(_ name: String, _ architecture: String?) -> ServeSettings { (settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
+        func suited(_ name: String, _ architecture: String?) -> ServeSettings { (other ?? settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
         switch model {
         case .installed(let id):
             let files = cached(id), size = library.installed.first { $0.id == id }?.size ?? files?.size ?? 0
-            server.start(id, port: port, settings: suited(id, files?.architecture), hasRoom: hasRoom(id, size, files?.shape), runtime: runtime)
+            server.start(id, port: port, settings: suited(id, files?.architecture), hasRoom: hasRoom(id, size, files?.shape, other), runtime: runtime)
         case .local(let model):
-            server.start(model, port: port, settings: suited(model.name, model.architecture), hasRoom: hasRoom(model.name, model.size, model.shape), runtime: runtime)
+            server.start(model, port: port, settings: suited(model.name, model.architecture), hasRoom: hasRoom(model.name, model.size, model.shape, other), runtime: runtime)
         }
     }
 

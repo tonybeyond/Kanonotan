@@ -17,9 +17,10 @@ struct MenuBarView: View {
     var body: some View {
         if server.isRunning, let model = server.model { Text(verbatim: model) }
         Text(server.state.title)
-        if server.state == .ready, let speed = server.status?.tokensPerSecond {
+        if server.state == .ready, let speed = server.requests.paces.last?.writing, speed > 0 {
             Text("Writes \(speed.formatted(.number.precision(.fractionLength(0)))) tokens/s")
         }
+        if server.isRunning { Button("Requests…") { open(RequestsView.window) } }
         if server.clientMistake != nil { Button("An app has wrong settings…") { show(.server) } }
         if case .failed = server.state { Button("See Why…") { show(.server) } }
         if app.comparison.isRunning { Button("Comparing two models…") { show(.comparison) } }
@@ -51,7 +52,11 @@ struct MenuBarView: View {
 
     private func show(_ page: AppModel.Item?) {
         if let page { app.selection = page }
-        openWindow(id: "main")
+        open("main")
+    }
+
+    private func open(_ window: String) {
+        openWindow(id: window)
         NSApp.activate()
     }
 }

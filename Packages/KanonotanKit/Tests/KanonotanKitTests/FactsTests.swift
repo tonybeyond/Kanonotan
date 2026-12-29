@@ -115,6 +115,23 @@ import Testing
         #expect(ToolTest.outcome(of: Data("{}".utf8), to: ToolTest.questions[0]) == nil)
     }
 
+    @Test func keepsTheQuestionsOfTheUser() throws {
+        let file = URL.temporaryDirectory.appending(path: UUID().uuidString).appending(path: "tools.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        #expect(ToolQuestion.load(from: file) == nil)
+        try ToolQuestion.save(ToolQuestion.standard, to: file)
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+        let mine = ToolQuestion(text: " Which colour? \n", tools: ["read_file"], words: [" a.css ", "", "b"]).trimmed
+        #expect(mine.text == "Which colour?" && mine.words == ["a.css", "b"] && mine.isUsable)
+        #expect(!ToolQuestion(text: "Why?").isUsable && !ToolQuestion(text: " ", tools: ["read_file"]).isUsable && !ToolQuestion(text: "Why?", tools: ["other"]).isUsable)
+        try ToolQuestion.save([mine, ToolQuestion()], to: file)
+        #expect(ToolQuestion.load(from: file) == [mine])
+        try ToolQuestion.save(ToolQuestion.standard, to: file)
+        #expect(ToolQuestion.load(from: file) == nil)
+        // Scores and history from before.
+        #expect(try JSONDecoder().decode(ToolScore.self, from: Data(#"{"right":1,"withoutTool":0,"total":20}"#.utf8)).isCustom == nil)
+    }
+
     @Test func asksWithTools() throws {
         #expect(ToolTest.questions.count == 20)
         let names: Set = ["read_file", "write_file", "list_folder", "search_text", "run_command", "fetch_page"]

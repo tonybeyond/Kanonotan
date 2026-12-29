@@ -1,19 +1,20 @@
 import KanonotanKit
 import SwiftUI
 
-/// The same question to two models, one after the other.
+/// The same question to two models, or to one with two sets of settings, one after the other.
 struct ComparisonView: View {
     @Environment(AppModel.self) private var app
     @AppStorage("port") private var port = 8000
     @AppStorage("comparesTools") private var testsTools = true
-    @State private var first: AppModel.Startable?
-    @State private var second: AppModel.Startable?
+    @State private var first: AppModel.Contender?
+    @State private var second: AppModel.Contender?
     @State private var confirming = false
 
     private var comparison: Comparison { app.comparison }
     private var question: String { app.question }
-    private var models: [AppModel.Startable] { app.startable }
-    private var chosen: [AppModel.Startable] { [first, second].compactMap { $0 }.filter(models.contains) }
+    private var hasProfiles: Bool { comparison.entries.contains { $0.profile != nil } }
+    private var models: [AppModel.Contender] { app.contenders }
+    private var chosen: [AppModel.Contender] { [first, second].compactMap { $0 }.filter(models.contains) }
     private var canRun: Bool {
         app.runtime != nil && chosen.count == 2 && first != second && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -24,7 +25,7 @@ struct ComparisonView: View {
             if app.runtime == nil { Section { SplashMissing() } }
             Section {
                 if models.count < 2 {
-                    Text("Download two models to compare them.").foregroundStyle(.secondary)
+                    Text("Download two models to compare them, or make a profile of settings for one.").foregroundStyle(.secondary)
                 } else {
                     picker("First model", $first)
                     picker("Second model", $second)
@@ -35,10 +36,11 @@ struct ComparisonView: View {
                     }
                     Toggle(isOn: $testsTools) {
                         Text("Test the tools too")
-                        Text("Asks \(ServerController.toolQuestions) questions that need a tool, such as reading a file. No tool is run.")
+                        Text("Asks \(app.server.toolQuestions.count) questions that need a tool, such as reading a file. No tool is run.")
                     }
                     .disabled(comparison.isRunning)
                     HStack {
+                        EditToolsButton()
                         Spacer()
                         if comparison.isRunning {
                             Button("Cancel") { comparison.cancel() }
@@ -48,13 +50,13 @@ struct ComparisonView: View {
                     }
                 }
             } footer: {
-                Text("Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. The answers are not kept once you quit.")
+                Text("Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. The results are kept in History.")
             }
             if !comparison.entries.isEmpty {
                 Section("Answers") {
                     if comparison.question != question { Text(verbatim: comparison.question).foregroundStyle(.secondary).lineLimit(3) }
                     HStack(alignment: .top, spacing: 16) {
-                        ForEach(comparison.entries) { EntryView(entry: $0).frame(maxWidth: .infinity, alignment: .topLeading) }
+                        ForEach(comparison.entries) { EntryView(entry: $0, showsProfile: hasProfiles, toolQuestions: comparison.toolQuestions).frame(maxWidth: .infinity, alignment: .topLeading) }
                     }
                 }
             }
@@ -70,9 +72,9 @@ struct ComparisonView: View {
         .onChange(of: models) { fill() }
     }
 
-    private func picker(_ title: LocalizedStringKey, _ choice: Binding<AppModel.Startable?>) -> some View {
+    private func picker(_ title: LocalizedStringKey, _ choice: Binding<AppModel.Contender?>) -> some View {
         Picker(title, selection: choice) {
-            ForEach(models, id: \.self) { Text(verbatim: $0.title).tag(AppModel.Startable?.some($0)) }
+            ForEach(models, id: \.self) { Text(verbatim: $0.title).tag(AppModel.Contender?.some($0)) }
         }
         .disabled(comparison.isRunning)
     }
@@ -90,16 +92,19 @@ struct ComparisonView: View {
 
 private struct EntryView: View {
     let entry: Comparison.Entry
+    let showsProfile: Bool
+    let toolQuestions: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(verbatim: entry.model).font(.headline).lineLimit(2).truncationMode(.middle)
+            if showsProfile { (entry.profile.map { Text(verbatim: $0) } ?? Text("Usual")).foregroundStyle(.secondary) }
             switch entry.step {
             case .waiting: Text("Waiting its turn").foregroundStyle(.secondary)
             case .starting: progress("Starting")
             case .answering: progress("Answering")
             case .testing(let done):
-                ProgressView(value: Double(done), total: Double(ServerController.toolQuestions)) { Text("Testing the tools").foregroundStyle(.secondary) }
+                ProgressView(value: Double(done), total: Double(max(toolQuestions, 1))) { Text("Testing the tools").foregroundStyle(.secondary) }
             case .stopped: Text("Stopped").foregroundStyle(.secondary)
             case .failed(let reason): Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
             case .done: EmptyView()
@@ -118,6 +123,7 @@ private struct EntryView: View {
             Text("Tool calls").foregroundStyle(.secondary)
             ToolLabel(score: score)
             if score.withoutTool > 0 { Text("Answers without a tool: \(score.withoutTool)").foregroundStyle(.secondary) }
+            if let missed = score.missed { Text("Missed questions: \(missed.count)").foregroundStyle(.secondary).help(Text(verbatim: missed.joined(separator: "\n"))) }
         }
         .font(.callout)
     }

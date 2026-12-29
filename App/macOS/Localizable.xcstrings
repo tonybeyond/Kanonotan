@@ -1,6 +1,17 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%@ (yours)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ (perso)"
+          }
+        }
+      }
+    },
     "%@ are copied and checked. Then Splash deletes the original from the Hugging Face cache, for good." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -34,6 +45,17 @@
         }
       }
     },
+    "%@ had no request for a while." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ n’avait plus de requête depuis un moment."
+          }
+        }
+      }
+    },
     "%@ of %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -63,6 +85,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%1$@ des %2$@ derniers tokens"
+          }
+        }
+      }
+    },
+    "%@ read from the cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ relus depuis le cache"
           }
         }
       }
@@ -111,6 +144,28 @@
         }
       }
     },
+    "%lld of %lld right, your questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld justes sur %lld, avec tes questions"
+          }
+        }
+      }
+    },
+    "%lld questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld questions"
+          }
+        }
+      }
+    },
     "%lld running, %lld done" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -151,6 +206,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Un profil est un autre jeu de réglages pour ce modèle, par exemple un pour les agents et un pour les longs documents."
+          }
+        }
+      }
+    },
+    "A score with your questions is not to be compared with the others." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un score obtenu avec tes questions ne se compare pas aux autres."
           }
         }
       }
@@ -206,6 +272,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajouter un dossier de modèles…"
+          }
+        }
+      }
+    },
+    "Add a Question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter une question"
           }
         }
       }
@@ -452,6 +529,17 @@
         }
       }
     },
+    "Cancelled" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annulée"
+          }
+        }
+      }
+    },
     "Change Model" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -562,6 +650,17 @@
         }
       }
     },
+    "Choose a question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis une question"
+          }
+        }
+      }
+    },
     "Choose…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -649,6 +748,17 @@
         }
       }
     },
+    "Comparison" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparaison"
+          }
+        }
+      }
+    },
     "Connected as %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -693,6 +803,17 @@
         }
       }
     },
+    "Copies the selected results, or all of them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copie les résultats sélectionnés, ou tous."
+          }
+        }
+      }
+    },
     "Copy" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -711,6 +832,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copier la commande"
+          }
+        }
+      }
+    },
+    "Copy as a Table" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier en tableau"
           }
         }
       }
@@ -759,6 +891,17 @@
         }
       }
     },
+    "Creates or replaces a file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crée ou remplace un fichier"
+          }
+        }
+      }
+    },
     "Cut at %lld tokens" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -766,6 +909,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Coupé à %lld tokens"
+          }
+        }
+      }
+    },
+    "Date" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Date"
           }
         }
       }
@@ -803,6 +957,17 @@
         }
       }
     },
+    "Delete all results?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer tous les résultats ?"
+          }
+        }
+      }
+    },
     "Delete the profile “%@”?" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -810,6 +975,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer le profil « %@ » ?"
+          }
+        }
+      }
+    },
+    "Delete the selected results?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Supprimer les résultats sélectionnés ?"
           }
         }
       }
@@ -843,6 +1019,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ignorer"
+          }
+        }
+      }
+    },
+    "Done" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Terminée"
           }
         }
       }
@@ -902,24 +1089,57 @@
         }
       }
     },
-    "Download two models to compare them." : {
+    "Download complete" : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Télécharge deux modèles pour les comparer."
+            "value" : "Téléchargement terminé"
           }
         }
       }
     },
-    "Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. The answers are not kept once you quit." : {
+    "Download two models to compare them, or make a profile of settings for one." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Chaque modèle démarre à son tour avec ses propres réglages, répond sans raisonner d’abord, sauf si tu lui imposes un effort, puis s’arrête. Les réponses ne sont pas gardées après la fermeture de l’app."
+            "value" : "Télécharge deux modèles pour les comparer, ou crée un profil de réglages pour l’un d’eux."
+          }
+        }
+      }
+    },
+    "Each model starts in turn with its own settings, answers without reasoning first unless you impose an effort on it, then stops. The results are kept in History." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque modèle démarre à son tour avec ses propres réglages, répond sans raisonner d’abord sauf si tu lui imposes un effort, puis s’arrête. Les résultats sont gardés dans Historique."
+          }
+        }
+      }
+    },
+    "Each one asks the model for something it can only know, or do, with a tool." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chacune demande au modèle quelque chose qu’il ne peut savoir, ou faire, qu’avec un outil."
+          }
+        }
+      }
+    },
+    "Edit Questions…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier les questions…"
           }
         }
       }
@@ -986,6 +1206,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Premier modèle"
+          }
+        }
+      }
+    },
+    "First word" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Premier mot"
           }
         }
       }
@@ -1067,6 +1298,17 @@
         }
       }
     },
+    "From the cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis le cache"
+          }
+        }
+      }
+    },
     "Get Homebrew" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1096,6 +1338,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aide à lire les messages"
+          }
+        }
+      }
+    },
+    "History" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Historique"
           }
         }
       }
@@ -1166,6 +1419,17 @@
         }
       }
     },
+    "Incomplete" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Incomplète"
+          }
+        }
+      }
+    },
     "Install in Terminal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1232,13 +1496,13 @@
         }
       }
     },
-    "It starts from the settings in use now." : {
+    "It starts as a copy of the settings in use now." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il part des réglages en cours."
+            "value" : "Il part d’une copie des réglages en cours."
           }
         }
       }
@@ -1342,6 +1606,17 @@
         }
       }
     },
+    "Lists a folder" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Liste un dossier"
+          }
+        }
+      }
+    },
     "Look for a new version once a day" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1437,6 +1712,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Min P"
+          }
+        }
+      }
+    },
+    "Missed questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions manquées"
+          }
+        }
+      }
+    },
+    "Missed questions: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questions manquées : %lld"
           }
         }
       }
@@ -1672,6 +1969,50 @@
         }
       }
     },
+    "No model is running" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun modèle ne tourne"
+          }
+        }
+      }
+    },
+    "No request" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune requête"
+          }
+        }
+      }
+    },
+    "No request yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune requête pour l’instant"
+          }
+        }
+      }
+    },
+    "No results yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun résultat pour l’instant"
+          }
+        }
+      }
+    },
     "None" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1749,6 +2090,39 @@
         }
       }
     },
+    "Notifications" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Notifications"
+          }
+        }
+      }
+    },
+    "Notify me while I use another app" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Me prévenir quand j’utilise une autre app"
+          }
+        }
+      }
+    },
+    "Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En ce moment"
+          }
+        }
+      }
+    },
     "Off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1789,6 +2163,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sur ce Mac"
+          }
+        }
+      }
+    },
+    "One a line, such as a file name. All must be there; capitals do not matter. Empty: any call to a right tool counts." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un élément par ligne, par exemple un nom de fichier. Tous doivent y être ; les majuscules ne comptent pas. Vide : tout appel à un outil accepté compte."
           }
         }
       }
@@ -1855,6 +2240,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ouvrir les éléments d’ouverture…"
+          }
+        }
+      }
+    },
+    "Open Notification Settings…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir les réglages des notifications…"
           }
         }
       }
@@ -1969,6 +2365,17 @@
         }
       }
     },
+    "Prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demande"
+          }
+        }
+      }
+    },
     "Question" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2002,6 +2409,28 @@
         }
       }
     },
+    "Reading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture"
+          }
+        }
+      }
+    },
+    "Reading (tokens/s)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lecture (tokens/s)"
+          }
+        }
+      }
+    },
     "Reading speed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2009,6 +2438,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vitesse de lecture"
+          }
+        }
+      }
+    },
+    "Reads %@ tokens/s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lit %@ tokens/s"
           }
         }
       }
@@ -2024,6 +2464,28 @@
         }
       }
     },
+    "Reads a file" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lit un fichier"
+          }
+        }
+      }
+    },
+    "Reads a web page" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lit une page web"
+          }
+        }
+      }
+    },
     "Reads about 2,800 tokens and writes 256 of code, in a minute at most on most models. Other texts are written more slowly." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2031,6 +2493,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Lit environ 2 800 tokens et écrit 256 tokens de code, en une minute au plus avec la plupart des modèles. Les autres textes s'écrivent plus lentement."
+          }
+        }
+      }
+    },
+    "Reads the prompt" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lit la demande"
           }
         }
       }
@@ -2068,6 +2541,17 @@
         }
       }
     },
+    "Remove This Question" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer cette question"
+          }
+        }
+      }
+    },
     "Remove Token" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2075,6 +2559,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer le token"
+          }
+        }
+      }
+    },
+    "Rename" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer"
+          }
+        }
+      }
+    },
+    "Rename the profile “%@”" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer le profil « %@ »"
+          }
+        }
+      }
+    },
+    "Rename…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Renommer…"
           }
         }
       }
@@ -2101,6 +2618,17 @@
         }
       }
     },
+    "Requests…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requêtes…"
+          }
+        }
+      }
+    },
     "Restarting its engine" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2123,6 +2651,28 @@
         }
       }
     },
+    "Restore the Original Questions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rétablir les questions d’origine"
+          }
+        }
+      }
+    },
+    "Runs a command, which can do all the rest" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lance une commande, qui peut faire tout le reste"
+          }
+        }
+      }
+    },
     "Runs well" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2141,6 +2691,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cache SSD des conversations (Go)"
+          }
+        }
+      }
+    },
+    "Save" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer"
           }
         }
       }
@@ -2174,6 +2735,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La recherche a échoué"
+          }
+        }
+      }
+    },
+    "Searches the files for a text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cherche un texte dans les fichiers"
           }
         }
       }
@@ -2266,6 +2838,17 @@
         }
       }
     },
+    "Show Requests" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir les requêtes"
+          }
+        }
+      }
+    },
     "Show Server" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2354,6 +2937,17 @@
         }
       }
     },
+    "Speed tests, tool tests and comparisons are kept here, on this Mac only." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les tests de vitesse, les tests des outils et les comparaisons sont gardés ici, sur ce Mac seulement."
+          }
+        }
+      }
+    },
     "Speed-up model" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2394,6 +2988,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Splash ajoute les fichiers pour les images et un petit modèle d’accélération, souvent 2 à 5 Go de plus."
+          }
+        }
+      }
+    },
+    "Splash already frees the model's memory after 10 minutes without a request, and loads it again for the next one. A stopped model does not come back by itself: you start it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash libère déjà la mémoire du modèle après 10 minutes sans requête, et le recharge à la suivante. Un modèle arrêté ne revient pas tout seul : c’est à toi de le redémarrer."
           }
         }
       }
@@ -2449,6 +3054,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Splash n'utilise pas cette partie, qui alourdit seulement le fichier. Il accélère l'écriture avec son propre petit modèle."
+          }
+        }
+      }
+    },
+    "Splash gives the size and the progress of each request, not its text." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash donne la taille et l’avancement de chaque requête, pas son texte."
           }
         }
       }
@@ -2596,6 +3212,17 @@
         }
       }
     },
+    "Stop the model after" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter le modèle après"
+          }
+        }
+      }
+    },
     "Stop the model, or wait for the download, before you update." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2640,6 +3267,17 @@
         }
       }
     },
+    "Stopped after a time without requests, as your settings ask." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêté après un temps sans requête, comme le demandent tes réglages."
+          }
+        }
+      }
+    },
     "Stopped, the GPU took over" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2680,6 +3318,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Température"
+          }
+        }
+      }
+    },
+    "Test" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Test"
           }
         }
       }
@@ -2750,6 +3399,17 @@
         }
       }
     },
+    "The comparison is over" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La comparaison est terminée"
+          }
+        }
+      }
+    },
     "The connection to Hugging Face failed. Download again to go on from here." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2783,6 +3443,17 @@
         }
       }
     },
+    "The download failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le téléchargement a échoué"
+          }
+        }
+      }
+    },
     "The keychain refused the token." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2790,6 +3461,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le trousseau a refusé le token."
+          }
+        }
+      }
+    },
+    "The last minute. Each line has its own scale." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La dernière minute. Chaque courbe a sa propre échelle."
           }
         }
       }
@@ -2816,6 +3498,28 @@
         }
       }
     },
+    "The model is always offered the six. One call to a tool you ticked is enough." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les six sont toujours proposés au modèle. Un seul appel à un outil coché suffit."
+          }
+        }
+      }
+    },
+    "The model is ready" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle est prêt"
+          }
+        }
+      }
+    },
     "The model runs from where it is. Its first start takes longer: Splash reads all of it once." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2823,6 +3527,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le modèle est utilisé là où il est. Son premier démarrage est plus long : Splash le lit une fois en entier."
+          }
+        }
+      }
+    },
+    "The model was stopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle a été arrêté"
+          }
+        }
+      }
+    },
+    "The requests of your agents and apps show here as the model works on them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les requêtes de tes agents et de tes apps s’affichent ici pendant que le modèle les traite."
+          }
+        }
+      }
+    },
+    "The server stopped" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le serveur s’est arrêté"
           }
         }
       }
@@ -2845,6 +3582,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ajoute ensuite ton token dans les réglages."
+          }
+        }
+      }
+    },
+    "They cannot be brought back." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "On ne peut pas les récupérer."
           }
         }
       }
@@ -2959,6 +3707,17 @@
         }
       }
     },
+    "Time" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Heure"
+          }
+        }
+      }
+    },
     "To install it" : {
       "localizations" : {
         "fr" : {
@@ -2976,6 +3735,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Token"
+          }
+        }
+      }
+    },
+    "Tokens/s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tokens/s"
           }
         }
       }
@@ -3020,6 +3790,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Test des outils"
+          }
+        }
+      }
+    },
+    "Tools" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outils"
+          }
+        }
+      }
+    },
+    "Tools that are right" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outils acceptés"
           }
         }
       }
@@ -3112,6 +3904,17 @@
         }
       }
     },
+    "Waiting" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En attente"
+          }
+        }
+      }
+    },
     "Waiting for the download before it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3134,6 +3937,17 @@
         }
       }
     },
+    "What the call must contain" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que l’appel doit contenir"
+          }
+        }
+      }
+    },
     "What the model had already read, such as the agent's instructions, and did not read again. The larger the share, the sooner it answers." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3141,6 +3955,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce que le modèle avait déjà lu, comme les consignes de l’agent, et n’a pas eu à relire. Plus la part est grande, plus il répond vite."
+          }
+        }
+      }
+    },
+    "When a model is ready, a download or a comparison ends, or the server stops by itself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quand un modèle est prêt, quand un téléchargement ou une comparaison se termine, ou quand le serveur s’arrête tout seul."
           }
         }
       }
@@ -3177,6 +4002,28 @@
         }
       }
     },
+    "Without requests" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sans requête"
+          }
+        }
+      }
+    },
+    "Writes" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrit"
+          }
+        }
+      }
+    },
     "Writes %@ tokens/s" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3188,6 +4035,28 @@
         }
       }
     },
+    "Writing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écriture"
+          }
+        }
+      }
+    },
+    "Writing (tokens/s)" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écriture (tokens/s)"
+          }
+        }
+      }
+    },
     "Writing speed" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3195,6 +4064,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vitesse d’écriture"
+          }
+        }
+      }
+    },
+    "Written" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrits"
           }
         }
       }
@@ -3221,6 +4101,17 @@
         }
       }
     },
+    "macOS does not let Kanonotan notify you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS ne laisse pas Kanonotan te prévenir."
+          }
+        }
+      }
+    },
     "macOS waits for your approval." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3228,6 +4119,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "macOS attend ton accord."
+          }
+        }
+      }
+    },
+    "tokens/s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tokens/s"
           }
         }
       }
