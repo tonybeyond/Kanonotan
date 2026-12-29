@@ -1,0 +1,66 @@
+import AppKit
+import KanonotanKit
+import SwiftUI
+
+/// The server at hand while the window is closed.
+struct MenuBarView: View {
+    static let key = "menuBar"
+    /// Shown unless the user turned it off.
+    static var isShown: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+
+    @Environment(\.openWindow) private var openWindow
+    @AppStorage("port") private var port = 8000
+    let app: AppModel
+
+    private var server: ServerController { app.server }
+
+    var body: some View {
+        if server.isRunning, let model = server.model { Text(verbatim: model) }
+        Text(server.state.title)
+        if server.state == .ready, let speed = server.status?.tokensPerSecond {
+            Text("Writes \(speed.formatted(.number.precision(.fractionLength(0)))) tokens/s")
+        }
+        if server.clientMistake != nil { Button("An app has wrong settings…") { show(.server) } }
+        if case .failed = server.state { Button("See Why…") { show(.server) } }
+        if app.comparison.isRunning { Button("Comparing two models…") { show(.comparison) } }
+        Divider()
+        if server.isRunning, !app.comparison.isRunning {
+            Button("Stop") { Task { await server.stop() } }.disabled(server.state == .stopping)
+        }
+        if !app.startable.isEmpty {
+            Menu(server.isRunning ? "Change Model" : "Start a Model") {
+                ForEach(app.startable, id: \.self) { model in
+                    Button { app.change(to: model, port: port) } label: { Text(verbatim: model.title) }.disabled(app.isServing(model))
+                }
+            }
+            .disabled(app.runtime == nil || app.comparison.isRunning || app.isChanging || server.state == .stopping)
+        }
+        Divider()
+        Button("Open Kanonotan") { show(nil) }
+        Button("Quit Kanonotan") { NSApp.terminate(nil) }
+    }
+
+    private func show(_ page: AppModel.Item?) {
+        if let page { app.selection = page }
+        openWindow(id: "main")
+        NSApp.activate()
+    }
+}
+
+/// Filled while a model serves.
+struct MenuBarIcon: View {
+    let state: ServerController.State
+
+    var body: some View {
+        Image(systemName: name).accessibilityLabel(Text(verbatim: "Kanonotan"))
+    }
+
+    private var name: String {
+        switch state {
+        case .ready: "bolt.horizontal.circle.fill"
+        case .starting, .recovering, .stopping: "ellipsis.circle"
+        case .failed: "exclamationmark.triangle"
+        case .stopped: "bolt.horizontal.circle"
+        }
+    }
+}

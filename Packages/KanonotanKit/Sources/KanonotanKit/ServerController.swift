@@ -76,9 +76,14 @@ public struct CacheUse: Hashable, Sendable {
     public var isRunning: Bool { program != nil }
     public var address: String { "http://127.0.0.1:\(port)" }
 
-    /// The draft to download when Splash refused a local model for want of it.
+    /// The repository of the speed-up model chosen in the settings, when it is not on this Mac.
+    private var absentSpeedUp: String?
+
+    /// The draft to download when a model cannot start for want of it.
     public var missingDraft: String? {
-        guard case .failed(let reason) = state, local != nil else { return nil }
+        guard case .failed(let reason) = state else { return nil }
+        if let absentSpeedUp { return absentSpeedUp }
+        guard local != nil else { return nil }
         return reason.firstMatch(of: /run 'hf download ([\w.-]+\/[\w.-]+)'/).map { String($0.1) }
     }
 
@@ -103,13 +108,23 @@ public struct CacheUse: Hashable, Sendable {
         (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
         (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
         (lastCacheUse, clientMistake) = (nil, nil)
+        absentSpeedUp = nil
+        var speedUp: URL?
+        if let chosen = settings.speedUpModel.flatMap(SpeedUpModel.init) {
+            speedUp = chosen.files
+            if speedUp == nil {
+                if case .repository(let name) = chosen { absentSpeedUp = name }
+                state = .failed("error: the speed-up model \(settings.speedUpModel ?? "") is not on this Mac")
+                return
+            }
+        }
         do {
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: log)
             let output = try FileHandle(forWritingTo: log)
             defer { try? output.close() }
-            let command = runtime.serve(model, files: files, port: port, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
+            let command = runtime.serve(model, files: files, speedUp: speedUp, port: port, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
             let program = try Program(command, log: output)
             self.program = program
             let following = Task { await follow(program.pid) }

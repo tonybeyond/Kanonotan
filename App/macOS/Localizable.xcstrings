@@ -89,6 +89,17 @@
         }
       }
     },
+    "%@, read when needed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@, lus au besoin"
+          }
+        }
+      }
+    },
     "%lld of %lld right" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -210,6 +221,72 @@
         }
       }
     },
+    "Address for the Anthropic API" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse pour l'API Anthropic"
+          }
+        }
+      }
+    },
+    "Address in a Lima virtual machine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse dans une machine virtuelle Lima"
+          }
+        }
+      }
+    },
+    "Always" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toujours"
+          }
+        }
+      }
+    },
+    "An app asked for a model by another name, and was refused." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une app a demandé un modèle sous un autre nom, et a été refusée."
+          }
+        }
+      }
+    },
+    "An app has wrong settings…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une app est mal réglée…"
+          }
+        }
+      }
+    },
+    "An app used a wrong address, and was refused." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une app a utilisé une mauvaise adresse, et a été refusée."
+          }
+        }
+      }
+    },
     "An update never stops a model by itself: Kanonotan installs it when you quit, or when you ask." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -265,6 +342,17 @@
         }
       }
     },
+    "As Splash decides" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au choix de Splash"
+          }
+        }
+      }
+    },
     "Asks %lld questions that need a tool, such as reading a file. No tool is run." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -309,6 +397,17 @@
         }
       }
     },
+    "Automatic does so where this Mac has the room. Otherwise parts of some models stay on the SSD, and are read when needed." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Automatique le fait quand ce Mac a la place. Sinon, une partie de certains modèles reste sur le SSD et se lit au besoin."
+          }
+        }
+      }
+    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -327,6 +426,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annuler le téléchargement"
+          }
+        }
+      }
+    },
+    "Change Model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de modèle"
           }
         }
       }
@@ -364,6 +474,17 @@
         }
       }
     },
+    "Check Now" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rechercher"
+          }
+        }
+      }
+    },
     "Check and Save" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -386,17 +507,6 @@
         }
       }
     },
-    "Check Now" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Rechercher"
-          }
-        }
-      }
-    },
     "Checking the model…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -404,6 +514,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vérification du modèle…"
+          }
+        }
+      }
+    },
+    "Choose a Folder…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisir un dossier…"
           }
         }
       }
@@ -480,6 +601,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comparer"
+          }
+        }
+      }
+    },
+    "Comparing two models…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comparaison de deux modèles…"
           }
         }
       }
@@ -638,6 +770,28 @@
         }
       }
     },
+    "Dismiss" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ignorer"
+          }
+        }
+      }
+    },
+    "Download" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharger"
+          }
+        }
+      }
+    },
     "Download %@" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -792,6 +946,28 @@
         }
       }
     },
+    "For an app that runs in a virtual machine of this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour une app qui tourne dans une machine virtuelle de ce Mac."
+          }
+        }
+      }
+    },
+    "For apps made for Claude." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les apps faites pour Claude."
+          }
+        }
+      }
+    },
     "Forget This Folder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -902,6 +1078,17 @@
         }
       }
     },
+    "In its settings, give the model name %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dans ses réglages, donne le nom de modèle %@."
+          }
+        }
+      }
+    },
     "Install in Terminal" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -920,6 +1107,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les installer quand Kanonotan se ferme"
+          }
+        }
+      }
+    },
+    "It asked for %@. Copy the address from “Other apps” below into its settings." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elle a demandé %@. Copie dans ses réglages l'adresse donnée plus bas, sous « Autres apps »."
           }
         }
       }
@@ -1012,6 +1210,17 @@
         }
       }
     },
+    "Left on the SSD" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Resté sur le SSD"
+          }
+        }
+      }
+    },
     "Look for updates once a day" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1100,13 +1309,13 @@
         }
       }
     },
-    "Model name for your agents" : {
+    "Model name" : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nom du modèle pour tes agents"
+            "value" : "Nom du modèle"
           }
         }
       }
@@ -1118,6 +1327,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les modèles que tu copies ou déplaces vont là. Les téléchargements restent dans le cache Hugging Face, où Splash les garde."
+          }
+        }
+      }
+    },
+    "Most apps ask for this one, often as “base URL” or “OpenAI compatible”." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C'est celle que demandent la plupart des apps, souvent sous le nom « base URL » ou « OpenAI compatible »."
           }
         }
       }
@@ -1232,6 +1452,17 @@
         }
       }
     },
+    "No key is needed. If an app insists on one, any word will do." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucune clé n'est nécessaire. Si une app en exige une, n'importe quel mot convient."
+          }
+        }
+      }
+    },
     "No model files found." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1309,6 +1540,17 @@
         }
       }
     },
+    "Nothing: the whole model is in memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien : tout le modèle est en mémoire"
+          }
+        }
+      }
+    },
     "Off" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1353,13 +1595,13 @@
         }
       }
     },
-    "Only this Mac and its Lima virtual machines can reach the server. In a virtual machine, its address is %@. It stops when you quit Kanonotan." : {
+    "Only this Mac and its Lima virtual machines can reach the server. It stops when you quit Kanonotan." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Seuls ce Mac et ses machines virtuelles Lima peuvent joindre le serveur. Dans une machine virtuelle, son adresse est %@. Il s’arrête quand tu quittes Kanonotan."
+            "value" : "Seuls ce Mac et ses machines virtuelles Lima peuvent joindre le serveur. Il s'arrête quand tu quittes Kanonotan."
           }
         }
       }
@@ -1386,6 +1628,17 @@
         }
       }
     },
+    "Open Kanonotan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ouvrir Kanonotan"
+          }
+        }
+      }
+    },
     "Open on Hugging Face" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1408,6 +1661,17 @@
         }
       }
     },
+    "Other apps" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autres apps"
+          }
+        }
+      }
+    },
     "Otherwise an agent that asks for its own effort gets it, as Claude Code does." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1415,6 +1679,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Sinon, un agent qui demande son propre effort l'obtient, comme Claude Code."
+          }
+        }
+      }
+    },
+    "Parts of the model that are read from the SSD when needed, which is slower. “Keep the whole model in memory”, on the model's page, avoids it where this Mac has the room." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les parties du modèle lues sur le SSD au besoin, ce qui est plus lent. « Garder tout le modèle en mémoire », sur la page du modèle, l'évite quand ce Mac a la place."
           }
         }
       }
@@ -1459,6 +1734,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Question"
+          }
+        }
+      }
+    },
+    "Quit Kanonotan" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter Kanonotan"
           }
         }
       }
@@ -1672,6 +1958,17 @@
         }
       }
     },
+    "See Why…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir pourquoi…"
+          }
+        }
+      }
+    },
     "Server" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1690,6 +1987,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Plusieurs modèles d'Ollama peuvent partager un fichier : seul Ollama les supprime. Après la copie, utilise « ollama rm »."
+          }
+        }
+      }
+    },
+    "Show Kanonotan in the menu bar" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher Kanonotan dans la barre des menus"
           }
         }
       }
@@ -1899,6 +2207,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Démarrer un modèle"
+          }
+        }
+      }
+    },
+    "Start, change or stop a model there. Kanonotan then stays open when you close its window." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu peux y démarrer, changer ou arrêter un modèle. Kanonotan reste alors ouvert quand tu fermes sa fenêtre."
           }
         }
       }
@@ -2167,6 +2486,17 @@
         }
       }
     },
+    "The small model that proposes the next words. Splash has one for each family; for another, give its Hugging Face name or its folder. It must be a DFlash2 model made for this one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le petit modèle qui propose les mots suivants. Splash en a un par famille ; pour un autre, donne son nom Hugging Face ou son dossier. Ce doit être un modèle DFlash2 fait pour celui-ci."
+          }
+        }
+      }
+    },
     "Then add your token in Settings." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2185,6 +2515,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limite de réflexion (tokens)"
+          }
+        }
+      }
+    },
+    "This folder has no speed-up model." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce dossier ne contient pas de modèle d'accélération."
           }
         }
       }
@@ -2240,6 +2581,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce modèle a besoin de son modèle d'accélération, à télécharger une seule fois."
+          }
+        }
+      }
+    },
+    "This speed-up model is not on this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce modèle d'accélération n'est pas sur ce Mac."
           }
         }
       }
@@ -2447,6 +2799,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Avec la commande `kanonotan`, un agent peut lister tes modèles et en comparer deux tant que Kanonotan est ouvert. Elle n’arrête jamais un modèle en marche."
+          }
+        }
+      }
+    },
+    "Writes %@ tokens/s" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Écrit %@ tokens/s"
           }
         }
       }

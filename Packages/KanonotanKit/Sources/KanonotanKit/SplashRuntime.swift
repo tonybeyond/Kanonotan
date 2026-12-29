@@ -58,12 +58,14 @@ public struct SplashRuntime: Hashable, Sendable {
 
     /// Offline: a start never downloads. The server stops by itself once the process `owner` has ended.
     /// `files` are those of a model outside the Hugging Face cache: its GGUF or its folder, and its projector.
-    public func serve(_ model: String, files: (model: URL, projector: URL?)? = nil, port: Int, settings: ServeSettings, owner: Int32) -> SplashCommand {
+    /// `speedUp` is the folder of another small model than the family's: a folder needs no Hub, whatever the model.
+    public func serve(_ model: String, files: (model: URL, projector: URL?)? = nil, speedUp: URL? = nil, port: Int, settings: ServeSettings, owner: Int32) -> SplashCommand {
         var arguments = settings.arguments(model: model, port: port) + ["--offline"]
         if let files {
             arguments += ["--model-dir", files.model.path]
             if let projector = files.projector, !settings.textOnly { arguments += ["--mmproj", projector.path] }
         }
+        if let speedUp { arguments += ["--draft-model", speedUp.path] }
         var command = command(program, arguments)
         command.environment["SPLASH_APP_PID"] = String(owner)
         command.environment["HF_TOKEN"] = nil

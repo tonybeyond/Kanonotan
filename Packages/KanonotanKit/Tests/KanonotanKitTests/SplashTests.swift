@@ -279,6 +279,30 @@ import Testing
         try await wait("stopped") { server.state == .stopped && !server.isRunning }
     }
 
+    @Test func takesTheSpeedUpModelOfTheSettings() async throws {
+        #expect(SpeedUpModel("o/d-DFlash2") == .repository("o/d-DFlash2") && SpeedUpModel("/m/d") == .folder(URL(filePath: "/m/d")))
+        for bad in ["", "d", "--help", "o/../d", "o/d/e", "o/-d"] { #expect(SpeedUpModel(bad) == nil) }
+        let files = FileManager.default, home = folder.appending(path: "hub/models--o--d"), draft = home.appending(path: "snapshots/c1")
+        try files.createDirectory(at: draft, withIntermediateDirectories: true)
+        try files.createDirectory(at: home.appending(path: "refs"), withIntermediateDirectories: true)
+        try Data("c1".utf8).write(to: home.appending(path: "refs/main"))
+        try Data().write(to: draft.appending(path: "config.json"))
+        let cache = HubCache(folder: folder.appending(path: "hub"))
+        #expect(SpeedUpModel.repository("o/d").files(in: cache) == nil)
+        try Data().write(to: draft.appending(path: "model.safetensors"))
+        #expect(SpeedUpModel.repository("o/d").files(in: cache)?.path == draft.path)
+
+        let (server, runtime) = try server(#"echo "$@" > "\#(folder.path)/args"; echo 'error: enough' >&2; exit 1"#)
+        var settings = ServeSettings(); settings.speedUpModel = draft.path
+        server.start("a/b", port: 9, settings: settings, runtime: runtime)
+        try await wait("the end") { server.state == .failed("error: enough") }
+        #expect(try String(contentsOf: folder.appending(path: "args"), encoding: .utf8).contains("--draft-model \(draft.path)"))
+        #expect(server.missingDraft == nil)
+        settings.speedUpModel = "nobody/kanonotan-test-absent"
+        server.start("a/b", port: 9, settings: settings, runtime: runtime)
+        #expect(!server.isRunning && server.missingDraft == "nobody/kanonotan-test-absent")
+    }
+
     /// Room by the numbers, that other apps hold: Splash then decides, once.
     @Test func startsWithoutTheWholeModelWhereMemoryIsShort() async throws {
         let (server, runtime) = try server(#"""

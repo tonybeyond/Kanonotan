@@ -139,7 +139,7 @@ import SwiftUI
     }
 
     /// Whether the server is free: a comparison keeps it from one model to the next.
-    var canStart: Bool { !server.isRunning && !comparison.isRunning }
+    var canStart: Bool { !server.isRunning && !comparison.isRunning && !isChanging }
 
     var startable: [Startable] {
         let all = library.installed.filter(\.isComplete).map { .installed($0.id) }
@@ -201,6 +201,29 @@ import SwiftUI
     func start(_ model: String, port: Int) { start(.installed(model), port: port) }
     func start(_ model: LocalModel, port: Int) { start(.local(model), port: port) }
 
+    func isServing(_ model: Startable) -> Bool {
+        guard server.isRunning else { return false }
+        return switch model {
+        case .installed(let id): server.local == nil && server.model == id
+        case .local(let model): server.local?.id == model.id
+        }
+    }
+
+    private(set) var isChanging = false
+
+    /// Stops the running model first.
+    func change(to model: Startable, port: Int) {
+        guard !isChanging, !comparison.isRunning, !isServing(model) else { return }
+        isChanging = true
+        Task {
+            defer { isChanging = false }
+            await server.stop()
+            // The server says so a moment after its end.
+            while server.isRunning { try? await Task.sleep(for: .milliseconds(50)) }
+            if !comparison.isRunning { launch(model, port: port) }
+        }
+    }
+
     private func hasRoom(_ name: String, _ size: Int64, _ shape: ModelShape?) -> Bool { fit(name, size: size, shape: shape).verdict == .comfortable }
 
     private func launch(_ model: Startable, port: Int) {
@@ -226,11 +249,15 @@ import SwiftUI
 
     /// Then starts the model that needed it, unless another one was started meanwhile.
     func downloadDraft(_ repository: String, port: Int) {
-        guard let model = server.local else { return }
+        guard let name = server.model else { return }
+        let local = server.local
         library.downloadDraft(repository, token: token) { [self] in
-            if server.missingDraft == repository, server.local == model { start(model, port: port) }
+            if server.missingDraft == repository, server.model == name, server.local == local { start(local.map(Startable.local) ?? .installed(name), port: port) }
         }
     }
+
+    /// For the settings of a model, with no start.
+    func fetchSpeedUp(_ repository: String) { library.downloadDraft(repository, token: token) {} }
 
     func installer(_ homebrew: URL) throws -> URL {
         try SplashRuntime.writeInstaller(in: Self.folder.appending(path: "agents"), homebrew: homebrew)

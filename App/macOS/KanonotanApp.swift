@@ -17,6 +17,7 @@ struct KanonotanApp: App {
     @NSApplicationDelegateAdaptor private var delegate: Delegate
     @State private var model = AppModel()
     @State private var updater = Updater()
+    @AppStorage(MenuBarView.key) private var showsMenuBar = true
 
     private static let disks = NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)
         .merge(with: NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)).receive(on: RunLoop.main)
@@ -33,6 +34,7 @@ struct KanonotanApp: App {
                 CommandGroup(after: .appInfo) { Button("Check for Updates…") { updater.check() }.disabled(!updater.canCheck) }
             }
         }
+        MenuBarExtra(isInserted: $showsMenuBar) { MenuBarView(app: model) } label: { MenuBarIcon(state: model.server.state) }
         Settings { AccountView(updater: updater).environment(model) }
     }
 }
@@ -40,9 +42,9 @@ struct KanonotanApp: App {
 final class Delegate: NSObject, NSApplicationDelegate {
     var model: AppModel?
 
-    /// With its window closed, the app goes on serving and downloading.
+    /// With its window closed, the app goes on serving and downloading, and stays at hand in the menu bar.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        guard let model else { return true }
+        guard !MenuBarView.isShown, let model else { return !MenuBarView.isShown }
         return !model.server.isRunning && !model.comparison.isRunning && model.library.current == nil && model.local.copy == nil
     }
 

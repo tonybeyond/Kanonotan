@@ -32,6 +32,7 @@ struct AccountView: View {
                 Text("A token with read access is enough. It is only sent to huggingface.co.")
             }
             FolderSettings()
+            MenuBarSettings()
             CommandSettings()
             if let updater { UpdateSettings(updater: updater) }
         }
@@ -71,6 +72,18 @@ private struct UpdateSettings: View {
             Text("Updates")
         } footer: {
             Text("An update never stops a model by itself: Kanonotan installs it when you quit, or when you ask.")
+        }
+    }
+}
+
+private struct MenuBarSettings: View {
+    @AppStorage(MenuBarView.key) private var isShown = true
+
+    var body: some View {
+        Section {
+            Toggle("Show Kanonotan in the menu bar", isOn: $isShown)
+        } footer: {
+            Text("Start, change or stop a model there. Kanonotan then stays open when you close its window.")
         }
     }
 }

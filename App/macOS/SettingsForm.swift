@@ -77,9 +77,53 @@ struct SettingsForm: View {
         Section("Speed") {
             NumberRow("Requests at once", $settings.concurrentRequests, bad: settings.problems.contains(.concurrentRequests))
             Toggle("Use the Neural Engine where it helps", isOn: $settings.neuralEngine)
+            SpeedUpRow(name: $settings.speedUpModel)
         }
         if settings != ServeSettings() {
             Button("Restore Defaults") { settings = ServeSettings() }
+        }
+    }
+}
+
+/// Another small model than the one Splash has for the family.
+private struct SpeedUpRow: View {
+    @Environment(AppModel.self) private var app
+    @Binding var name: String?
+    @State private var choosing = false
+
+    private var text: Binding<String> {
+        Binding { name ?? "" } set: { new in
+            let new = new.trimmingCharacters(in: .whitespacesAndNewlines)
+            name = new.isEmpty ? nil : new
+        }
+    }
+
+    var body: some View {
+        let model = name.flatMap(SpeedUpModel.init)
+        LabeledContent {
+            TextField("Speed-up model", text: text, prompt: Text("Automatic")).labelsHidden().foregroundStyle(name != nil && model == nil ? .red : .primary)
+            Button("Choose a Folder…", systemImage: "folder") { choosing = true }.labelStyle(.iconOnly).buttonStyle(.plain).help("Choose a Folder…")
+        } label: {
+            Text("Speed-up model")
+            Text("The small model that proposes the next words. Splash has one for each family; for another, give its Hugging Face name or its folder. It must be a DFlash2 model made for this one.")
+        }
+        .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result { name = url.path }
+        }
+        switch model {
+        case .repository(let repository):
+            if let download = app.library.current, download.id == repository {
+                DownloadProgress(download: download)
+            } else if model?.files == nil {
+                LabeledContent("This speed-up model is not on this Mac.") {
+                    Button("Download", systemImage: "arrow.down.circle") { app.fetchSpeedUp(repository) }.disabled(app.runtime == nil || app.library.waiting.contains(repository))
+                }
+                if let failure = app.library.failures[repository] {
+                    Label(AppModel.words(failure), systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
+                }
+            }
+        case .folder: if model?.files == nil { Label("This folder has no speed-up model.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        case nil: EmptyView()
         }
     }
 }

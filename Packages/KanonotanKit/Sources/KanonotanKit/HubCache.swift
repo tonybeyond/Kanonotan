@@ -20,6 +20,14 @@ struct HubCache: Sendable {
         folder.appending(path: "models--" + repository.replacing("/", with: "--"))
     }
 
+    /// The files of the version last fetched.
+    func snapshot(of repository: String) -> URL? {
+        let home = home(repository)
+        guard let version = try? String(contentsOf: home.appending(path: "refs/main"), encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
+              !version.isEmpty, !version.contains("/"), !version.hasPrefix(".") else { return nil }
+        return home.appending(path: "snapshots/" + version)
+    }
+
     /// The names of the blobs the snapshots of a model use.
     func used(by repository: String) -> Set<String> {
         let files = FileManager.default

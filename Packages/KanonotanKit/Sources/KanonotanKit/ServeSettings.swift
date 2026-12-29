@@ -19,6 +19,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
     /// The effort goes for every request, whatever it asks.
     public var effortForAll: Bool
     public var thinkingBudget: Int?
+    /// A repository or a folder, as `SpeedUpModel` reads it; nil for the one Splash has for the family.
+    public var speedUpModel: String?
 
     public init() {
         context = nil
@@ -37,6 +39,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         reasoningEffort = nil
         effortForAll = false
         thinkingBudget = nil
+        speedUpModel = nil
     }
 
     private enum CodingKeys: String, CodingKey, Sendable {
@@ -56,6 +59,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         case reasoningEffort
         case effortForAll
         case thinkingBudget
+        case speedUpModel
     }
 
     /// Until 0.6, a yes or nothing.
@@ -81,6 +85,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         reasoningEffort = try container.decodeIfPresent(String.self, forKey: .reasoningEffort)
         effortForAll = try container.decodeIfPresent(Bool.self, forKey: .effortForAll) ?? false
         thinkingBudget = try container.decodeIfPresent(Int.self, forKey: .thinkingBudget)
+        speedUpModel = try container.decodeIfPresent(String.self, forKey: .speedUpModel)
     }
 
     public enum Problem: String, Hashable, Sendable, CaseIterable {
@@ -96,6 +101,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         case minP
         case reasoningEffort
         case thinkingBudget
+        case speedUpModel
     }
 
     public var problems: Set<Problem> {
@@ -142,6 +148,9 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         }
         if let thinkingBudget, !(0...1_000_000).contains(thinkingBudget) {
             result.insert(.thinkingBudget)
+        }
+        if let speedUpModel, SpeedUpModel(speedUpModel) == nil {
+            result.insert(.speedUpModel)
         }
 
         return result
