@@ -42,6 +42,7 @@ struct ServerView: View {
             if server.isRunning { activity }
             agents
             ClientSettings(port: server.isRunning ? server.port : port)
+            NetworkSection()
         }
         .formStyle(.grouped)
         .navigationTitle("Server")
@@ -96,7 +97,11 @@ struct ServerView: View {
                 if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }
             }
         } footer: {
-            Text("Only this Mac and its Lima virtual machines can reach the server. It stops when you quit Kanonotan.")
+            if app.network.isOn {
+                Text("This Mac and, with your key, the other computers of your private networks can reach the server. It stops when you quit Kanonotan.")
+            } else {
+                Text("Only this Mac and its Lima virtual machines can reach the server. It stops when you quit Kanonotan.")
+            }
         }
     }
 

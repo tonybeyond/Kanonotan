@@ -27,7 +27,9 @@ import SwiftUI
     let server = ServerController(log: .libraryDirectory.appending(path: "Logs/Kanonotan/server.log"))
     let comparison = Comparison()
     let history = MeasureHistory(file: folder.appending(path: "history.json"))
+    let network = NetworkAccess()
     static let idleKey = "idleStopMinutes"
+    static let textsKey = "keepsTexts"
     /// The next one to compare models on.
     var question = ""
     private(set) var runtime: SplashRuntime?
@@ -59,7 +61,13 @@ import SwiftUI
         server.learned = { [weak self] in self?.learn($0, $1) }
         if let mine = ToolQuestion.load(from: Self.toolsFile) { server.toolQuestions = mine }
         server.found = { [weak self] in self?.record($0, $1) }
-        server.changed = { [weak self] in self?.tell($0, $1) }
+        server.changed = { [weak self] in
+            guard let self else { return }
+            network.aim(at: server.isRunning ? server.port : 0)
+            tell($0, $1)
+        }
+        server.keepsTexts = { UserDefaults.standard.bool(forKey: Self.textsKey) }
+        server.takenPorts = { [weak self] in self.map { [$0.network.port] } ?? [] }
         server.idleLimit = {
             let minutes = UserDefaults.standard.integer(forKey: Self.idleKey)
             return minutes > 0 ? .seconds(minutes * 60) : nil
@@ -144,6 +152,7 @@ import SwiftUI
         if UserDefaults.standard.bool(forKey: Self.resumesKey) { (toResume, resumesUntil) = (UserDefaults.standard.string(forKey: Self.lastKey), .now + 120) }
         await library.refresh()
         await local.refresh()
+        network.resume()
         resume()
         offersLast = !UserDefaults.standard.bool(forKey: Self.resumesKey)
     }
@@ -304,6 +313,12 @@ import SwiftUI
         guard let name = server.model, server.isRunning, profiles(for: name).active != profile else { return }
         let model = server.local.map(Startable.local) ?? .installed(name)
         change(to: model, port: port, again: true) { [self] in useProfile(profile, for: name) }
+    }
+
+    /// The running model, again, for what only a start changes.
+    func restart(port: Int) {
+        guard let name = server.model, server.isRunning else { return }
+        change(to: server.local.map(Startable.local) ?? .installed(name), port: port, again: true)
     }
 
     /// For the end of the app.

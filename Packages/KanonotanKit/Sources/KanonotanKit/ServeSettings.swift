@@ -11,6 +11,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
     public var neuralEngine: Bool
     public var idleReleaseMinutes: Int?
     public var diskCacheGB: Int?
+    /// What the model read stays on the SSD from one start to the next.
+    public var keepsCache: Bool
     public var temperature: Double?
     public var topP: Double?
     public var topK: Int?
@@ -32,6 +34,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         neuralEngine = true
         idleReleaseMinutes = nil
         diskCacheGB = nil
+        keepsCache = false
         temperature = nil
         topP = nil
         topK = nil
@@ -52,6 +55,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         case neuralEngine
         case idleReleaseMinutes
         case diskCacheGB
+        case keepsCache
         case temperature
         case topP
         case topK
@@ -78,6 +82,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         neuralEngine = try container.decodeIfPresent(Bool.self, forKey: .neuralEngine) ?? true
         idleReleaseMinutes = try container.decodeIfPresent(Int.self, forKey: .idleReleaseMinutes)
         diskCacheGB = try container.decodeIfPresent(Int.self, forKey: .diskCacheGB)
+        keepsCache = try container.decodeIfPresent(Bool.self, forKey: .keepsCache) ?? false
         temperature = try container.decodeIfPresent(Double.self, forKey: .temperature)
         topP = try container.decodeIfPresent(Double.self, forKey: .topP)
         topK = try container.decodeIfPresent(Int.self, forKey: .topK)
@@ -170,6 +175,9 @@ public struct ServeSettings: Codable, Hashable, Sendable {
     /// The name a Lima virtual machine gives this Mac. Splash refuses the names it is not told, and stays closed to the network.
     public static let virtualMachineHost = "host.lima.internal"
 
+    /// Apart from Splash's own, so that the app can tell its size and delete it.
+    public static let keptCache = URL.cachesDirectory.appending(path: "Kanonotan/kept-cache")
+
     public func arguments(model: String, port: Int) -> [String] {
         var args = ["serve", "--model", model, "--port", String(port), "--no-webui", "--allowed-host", Self.virtualMachineHost]
         args += ["--served-model-name", Self.clientName, "--announce-served-name"]
@@ -209,6 +217,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
             args.append("--max-cache-disk")
             args.append(diskCacheGB == 0 ? "0" : "\(diskCacheGB)G")
         }
+        // Splash refuses to keep a cache that is turned off.
+        if keepsCache, diskCacheGB != 0 { args += ["--persistent-cache", "--cache-dir", Self.keptCache.path] }
         if let temperature, !invalid.contains(.temperature) {
             args.append("--sampling-default")
             args.append("temperature=\(Self.formatDouble(temperature))")

@@ -51,6 +51,11 @@ struct SettingsForm: View {
             }
             Toggle("Text only", isOn: $settings.textOnly)
             NumberRow("SSD cache for conversations (GB)", $settings.diskCacheGB, bad: settings.problems.contains(.diskCache))
+            Toggle(isOn: $settings.keepsCache) {
+                Text("Keep this cache after a stop")
+                Text("At the next start, your agents go on without having their instructions and conversations read again. It takes space on the SSD, encrypted by Splash.")
+            }
+            .disabled(settings.diskCacheGB == 0)
             NumberRow("Free the memory after (minutes)", $settings.idleReleaseMinutes, bad: settings.problems.contains(.idleRelease))
         }
         Section("Answers") {

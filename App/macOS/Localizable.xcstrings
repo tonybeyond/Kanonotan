@@ -364,6 +364,17 @@
         }
       }
     },
+    "Agent or you" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’agent ou toi"
+          }
+        }
+      }
+    },
     "Always" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -492,6 +503,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "À l’ouverture de la session, Kanonotan s’ouvre sans sa fenêtre si son icône est dans la barre des menus."
+          }
+        }
+      }
+    },
+    "At the next start, your agents go on without having their instructions and conversations read again. It takes space on the SSD, encrypted by Splash." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au démarrage suivant, tes agents reprennent sans que leurs consignes et leurs conversations soient relues. Il prend de la place sur le SSD, chiffré par Splash."
           }
         }
       }
@@ -701,6 +723,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Choisis une question"
+          }
+        }
+      }
+    },
+    "Choose a request to read it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisis une requête pour la lire."
           }
         }
       }
@@ -1177,6 +1210,17 @@
         }
       }
     },
+    "Earlier messages: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages précédents : %lld"
+          }
+        }
+      }
+    },
     "Edit Questions…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1287,6 +1331,17 @@
         }
       }
     },
+    "For Claude Code and apps made for Claude, without /v1." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour Claude Code et les apps faites pour Claude, sans /v1."
+          }
+        }
+      }
+    },
     "For an app that runs in a virtual machine of this Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1316,6 +1371,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Oublier ce dossier"
+          }
+        }
+      }
+    },
+    "Forget the Texts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oublier les textes"
           }
         }
       }
@@ -1353,6 +1419,17 @@
         }
       }
     },
+    "From the next start." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "À partir du prochain démarrage."
+          }
+        }
+      }
+    },
     "Get Homebrew" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1382,6 +1459,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aide à lire les messages"
+          }
+        }
+      }
+    },
+    "Hide" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Masquer"
           }
         }
       }
@@ -1463,6 +1551,17 @@
         }
       }
     },
+    "In memory only, for the last 50. The requests then pass through Kanonotan on their way to Splash." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En mémoire seulement, pour les 50 dernières. Les requêtes passent alors par Kanonotan avant d’arriver à Splash."
+          }
+        }
+      }
+    },
     "Incomplete" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1503,6 +1602,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Version installée"
+          }
+        }
+      }
+    },
+    "Instructions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consignes"
           }
         }
       }
@@ -1617,6 +1727,17 @@
         }
       }
     },
+    "Keep the text of requests" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garder le texte des requêtes"
+          }
+        }
+      }
+    },
     "Keep the whole model in memory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1624,6 +1745,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Garder tout le modèle en mémoire"
+          }
+        }
+      }
+    },
+    "Keep this cache after a stop" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Garder ce cache après un arrêt"
+          }
+        }
+      }
+    },
+    "Kept cache" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cache gardé"
+          }
+        }
+      }
+    },
+    "Key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clé"
           }
         }
       }
@@ -1657,6 +1811,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Resté sur le SSD"
+          }
+        }
+      }
+    },
+    "Let your other computers use the model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisser tes autres ordinateurs utiliser le modèle"
           }
         }
       }
@@ -1756,6 +1921,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mémoire utilisée"
+          }
+        }
+      }
+    },
+    "Messages: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Messages : %lld"
           }
         }
       }
@@ -1947,6 +2123,17 @@
         }
       }
     },
+    "New Key…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nouvelle clé…"
+          }
+        }
+      }
+    },
     "New Profile" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2068,6 +2255,17 @@
         }
       }
     },
+    "No text" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun texte"
+          }
+        }
+      }
+    },
     "None" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2141,6 +2339,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Non utilisé"
+          }
+        }
+      }
+    },
+    "Nothing yet" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rien pour l’instant"
           }
         }
       }
@@ -2361,6 +2570,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Autres apps"
+          }
+        }
+      }
+    },
+    "Other computers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autres ordinateurs"
           }
         }
       }
@@ -2673,6 +2893,28 @@
         }
       }
     },
+    "Replace" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacer"
+          }
+        }
+      }
+    },
+    "Replace the key?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Remplacer la clé ?"
+          }
+        }
+      }
+    },
     "Requests" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2706,6 +2948,17 @@
         }
       }
     },
+    "Restart the Model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Redémarrer le modèle"
+          }
+        }
+      }
+    },
     "Restarting its engine" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2735,6 +2988,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Rétablir les questions d’origine"
+          }
+        }
+      }
+    },
+    "Result of a tool" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Résultat d’un outil"
           }
         }
       }
@@ -2893,6 +3157,17 @@
         }
       }
     },
+    "Show" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher"
+          }
+        }
+      }
+    },
     "Show Kanonotan in the menu bar" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2911,6 +3186,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voir le journal"
+          }
+        }
+      }
+    },
+    "Show More" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir la suite"
           }
         }
       }
@@ -3146,17 +3432,6 @@
         }
       }
     },
-    "Splash gives the size and the progress of each request, not its text." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Splash donne la taille et l’avancement de chaque requête, pas son texte."
-          }
-        }
-      }
-    },
     "Splash is up to date." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3329,6 +3604,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Arrêter le modèle après"
+          }
+        }
+      }
+    },
+    "Stop the model first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrête d’abord le modèle."
           }
         }
       }
@@ -3520,6 +3806,17 @@
         }
       }
     },
+    "The computers that use the current one must get the new one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il faudra donner la nouvelle aux ordinateurs qui utilisent l’actuelle."
+          }
+        }
+      }
+    },
     "The connection to Hugging Face failed. Download again to go on from here." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3560,6 +3857,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le téléchargement a échoué"
+          }
+        }
+      }
+    },
+    "The keychain refused the key." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le trousseau a refusé la clé."
           }
         }
       }
@@ -3641,6 +3949,17 @@
         }
       }
     },
+    "The port %lld is in use. Choose another one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le port %lld est déjà utilisé. Choisis-en un autre."
+          }
+        }
+      }
+    },
     "The requests of your agents and apps show here as the model works on them." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3696,6 +4015,17 @@
         }
       }
     },
+    "Thinking" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réflexion"
+          }
+        }
+      }
+    },
     "Thinking limit (tokens)" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3703,6 +4033,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limite de réflexion (tokens)"
+          }
+        }
+      }
+    },
+    "This Mac and, with your key, the other computers of your private networks can reach the server. It stops when you quit Kanonotan." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac et, avec ta clé, les autres ordinateurs de tes réseaux privés peuvent joindre le serveur. Il s’arrête quand tu quittes Kanonotan."
+          }
+        }
+      }
+    },
+    "This Mac is on no private network." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n’est sur aucun réseau privé."
           }
         }
       }
@@ -3773,6 +4125,17 @@
         }
       }
     },
+    "This request came before the texts were kept, or from Kanonotan's own tests." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette requête est arrivée avant que les textes soient gardés, ou vient des tests de Kanonotan."
+          }
+        }
+      }
+    },
     "This speed-up model is not on this Mac." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3791,6 +4154,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ceux de Splash, d'Ollama et de LM Studio sont trouvés tout seuls à leur emplacement habituel."
+          }
+        }
+      }
+    },
+    "Those of your private networks only, and with a key." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seulement ceux de tes réseaux privés, et avec une clé."
           }
         }
       }
@@ -3911,6 +4285,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Outils acceptés"
+          }
+        }
+      }
+    },
+    "Tools: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Outils : %lld"
           }
         }
       }
@@ -4069,6 +4454,17 @@
         }
       }
     },
+    "What they exchange with this Mac is not encrypted: use it on a network you trust. The apps of this Mac need no key." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce qu’ils échangent avec ce Mac n’est pas chiffré : à utiliser sur un réseau de confiance. Les apps de ce Mac n’ont pas besoin de clé."
+          }
+        }
+      }
+    },
     "What your agents send" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4076,6 +4472,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce que tes agents envoient"
+          }
+        }
+      }
+    },
+    "What your models read and keep from one start to the next, where their settings ask for it. Splash encrypts it, and deletes what was not used for 14 days." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce que tes modèles ont lu et gardent d’un démarrage à l’autre, quand leurs réglages le demandent. Splash le chiffre, et supprime ce qui n’a pas servi depuis 14 jours."
           }
         }
       }

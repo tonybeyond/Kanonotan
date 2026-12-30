@@ -2,7 +2,7 @@
 
 A Mac app to choose, tune and serve language models that run on your own computer. *Kanonotan* means "mind" or "thoughts" in Pangasinan, a language of the Philippines.
 
-Kanonotan has no chat: it is made for the coding agents you already use, such as Claude Code, OpenCode and Hermes. The models run on [Splash](https://github.com/incoai/splash), used as it is.
+Kanonotan has no chat: it is made for the coding agents you already use, such as Claude Code, OpenCode, Codex, Hermes and Pi. The models run on [Splash](https://github.com/incoai/splash), used as it is.
 
 **Status: early development.** What works today:
 
@@ -17,8 +17,11 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Downloads and deletions**, through Splash: one download at a time, with its progress. A cancelled one goes on from where it stopped.
 - **The server**: start it, stop it, and see its state, memory, reading and writing speeds, how much the speed-up model helps, how much of the last prompts came from the cache, and whether the Neural Engine takes part. A speed test takes a minute at most on most models.
 - **The requests, live**: a window shows each one as the model works on it, with its progress, its size, what came from the cache, and its reading and writing speeds. Reading and writing each have their own chart of the last minute. The tokens read and written since the model started are added up.
+- **The text of requests**, if you turn it on: choose a request to read what the agent sent and what the model answers, as it writes. The last 50 stay in memory only, never on the disk, and are gone when you quit. Kanonotan then stands between your agents and Splash, which moves to the next free port; your agents keep the same address.
+- **Your other computers**, if you allow them: they reach the running model through a port of its own, with a key kept in the macOS keychain, and only from private networks. The traffic is not encrypted, so use it on a network you trust.
+- **A cache that outlives a stop**, if you turn it on for a model: what it has read is kept on the disk, encrypted by Splash, so an agent's first answer after a restart does not wait for the whole prompt again. The app shows its size and can delete it.
 - **Does it use its tools?** Twenty questions that need a tool, such as reading a file, show whether a model looks before it answers or makes things up. No tool is run. The app tells which questions were missed, and you can change them, or write your own.
-- **Your agents**: Claude Code, OpenCode or Hermes open in your terminal, in the folder you choose, connected to the running model. An agent in a [Lima](https://lima-vm.io) virtual machine reaches it at `http://host.lima.internal:8000/v1`, with the model name `kanonotan`.
+- **Your agents**: Claude Code, OpenCode, Codex, Hermes or Pi open in your terminal, in the folder you choose, connected to the running model. An agent in a [Lima](https://lima-vm.io) virtual machine reaches it at `http://host.lima.internal:8000/v1`, with the model name `kanonotan`.
 - **One name for every model**: your agents can ask for `kanonotan`, whichever model runs. Change models without touching their settings; the model's own name works too.
 - **The whole model in memory** where this Mac has the room. Otherwise the server page tells how much of it is read from the SSD.
 - **Other apps**: the addresses and the model name to copy into their settings, and a note when one of them asks for a wrong model or address.

@@ -36,7 +36,7 @@ struct KanonotanApp: App {
             }
         }
         Window("Requests", id: RequestsView.window) {
-            RequestsView().environment(model).frame(minWidth: 860, minHeight: 440).onSight { model.sees(RequestsView.window, $0) }
+            RequestsView().environment(model).onSight { model.sees(RequestsView.window, $0) }
         }
         .defaultSize(width: 940, height: 600)
         // At login the app opens without a window.

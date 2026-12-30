@@ -1,16 +1,21 @@
 import Foundation
 import Security
 
-/// The Hugging Face token, in the login keychain and nowhere else.
+/// A secret, in the login keychain and nowhere else: the Hugging Face token, unless `account` tells another.
 public struct TokenStore: Sendable {
-    public struct Failure: Error, Hashable { public let status: OSStatus }
+    public struct Failure: Error, Hashable {
+        public let status: OSStatus
+
+        public init(status: OSStatus) { self.status = status }
+    }
 
     private let service: String
+    private let account: String
 
-    public init(service: String) { self.service = service }
+    public init(service: String, account: String = "huggingface.co") { (self.service, self.account) = (service, account) }
 
     private var query: [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: "huggingface.co"]
+        [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account]
     }
 
     public func token() throws -> String? {

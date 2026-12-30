@@ -7,6 +7,11 @@ struct RequestsView: View {
 
     @Environment(AppModel.self) private var app
     private var server: ServerController { app.server }
+    @AppStorage("port") private var port = 8000
+    @AppStorage(AppModel.textsKey) private var keepsTexts = false
+    @State private var chosen: RequestJournal.Entry.ID?
+    @State private var texts: [RequestText] = []
+    private var isReading: Bool { server.recorder != nil && chosen != nil }
 
     var body: some View {
         let journal = server.requests
@@ -25,18 +30,41 @@ struct RequestsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                RequestTable(entries: journal.entries).equatable()
+                RequestTable(entries: journal.entries, chosen: chosen) { chosen = $0 }.equatable()
             }
             Divider()
             HStack {
-                Text("Splash gives the size and the progress of each request, not its text.").foregroundStyle(.secondary)
+                Toggle("Keep the text of requests", isOn: $keepsTexts).toggleStyle(.checkbox)
+                    .help("In memory only, for the last 50. The requests then pass through Kanonotan on their way to Splash.")
+                if server.isRunning, (server.recorder != nil) != keepsTexts {
+                    Text("From the next start.").foregroundStyle(.secondary)
+                    Button("Restart the Model") { app.restart(port: port) }.disabled(app.isChanging || app.comparison.isRunning)
+                } else if server.recorder != nil {
+                    Text(texts.isEmpty ? "Nothing yet" : "Choose a request to read it.").foregroundStyle(.secondary)
+                    if !texts.isEmpty { Button("Forget the Texts") { server.recorder?.clear(); texts = server.recorder?.texts ?? [] } }
+                }
                 Spacer()
                 if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }
             }
             .font(.callout)
             .padding(10)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .frame(minWidth: 760, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .inspector(isPresented: Binding { isReading } set: { if !$0 { chosen = nil } }) {
+            RequestTextView(text: chosen.flatMap { journal.texts(among: texts)[$0] }).inspectorColumnWidth(min: 320, ideal: 400, max: 700)
+        }
+        // The window grows for the text, or its two sides would be cut.
+        .frame(minWidth: isReading ? 1170 : 860, minHeight: 440)
+        .task(id: server.recorder.map(ObjectIdentifier.init)) {
+            // With each new model; once a second is enough to follow an answer.
+            (texts, chosen) = ([], nil)
+            guard let recorder = server.recorder else { return }
+            while !Task.isCancelled {
+                let new = recorder.texts
+                if new != texts { texts = new }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
         .navigationTitle("Requests")
         .navigationSubtitle(server.isRunning ? server.model ?? "" : "")
     }
@@ -241,9 +269,13 @@ private struct Pointer: View {
 private struct RequestTable: View, Equatable {
     /// The oldest first.
     let entries: [RequestJournal.Entry]
+    let chosen: RequestJournal.Entry.ID?
+    let choose: (RequestJournal.Entry.ID?) -> Void
+
+    static func == (a: RequestTable, b: RequestTable) -> Bool { a.entries == b.entries && a.chosen == b.chosen }
 
     var body: some View {
-        Table(entries.reversed()) {
+        Table(entries.reversed(), selection: Binding { chosen } set: { choose($0) }) {
             TableColumn("Time") { Text($0.start, format: .dateTime.hour().minute().second()).monospacedDigit() }.width(70)
             TableColumn("State") { StepCell(entry: $0) }.width(min: 130, ideal: 170)
             TableColumn("Prompt") { entry in

@@ -2,14 +2,16 @@ import Foundation
 
 /// The coding agents Kanonotan opens on the server, with the settings Splash gives them.
 public enum Agent: String, CaseIterable, Identifiable, Sendable {
-    case claude, opencode, hermes
+    case claude, opencode, codex, hermes, pi
 
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .claude: "Claude Code"
         case .opencode: "OpenCode"
+        case .codex: "Codex"
         case .hermes: "Hermes"
+        case .pi: "Pi"
         }
     }
 

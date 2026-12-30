@@ -32,6 +32,7 @@ struct AccountView: View {
                 Text("A token with read access is enough. It is only sent to huggingface.co.")
             }
             FolderSettings()
+            KeptCacheSettings()
             StartupSettings()
             MenuBarSettings()
             NoticeSettings()

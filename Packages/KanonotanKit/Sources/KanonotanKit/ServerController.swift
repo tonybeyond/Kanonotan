@@ -35,7 +35,16 @@ public struct CacheUse: Hashable, Sendable {
     public private(set) var model: String?
     /// That model, when it is another app's or in a folder of the user's.
     public private(set) var local: LocalModel?
+    /// Where the apps find it.
     public private(set) var port = 8000
+    /// Where Splash itself listens: the same, unless a relay stands between.
+    public private(set) var enginePort = 8000
+    /// Whether the next start keeps the text of the requests, which only a relay can see.
+    @ObservationIgnored public var keepsTexts: () -> Bool = { false }
+    /// Ports that others of the app use.
+    @ObservationIgnored public var takenPorts: () -> Set<Int> = { [] }
+    public private(set) var recorder: TextRecorder?
+    @ObservationIgnored private var relay: Relay?
     public private(set) var status: ServerStatus?
     /// For the latest request, or the few that came together.
     public private(set) var lastCacheUse: CacheUse?
@@ -95,7 +104,8 @@ public struct CacheUse: Hashable, Sendable {
     }
 
     public var isRunning: Bool { program != nil }
-    public var address: String { "http://127.0.0.1:\(port)" }
+    /// For the app itself, whose tests are not the requests of an agent.
+    var address: String { "http://127.0.0.1:\(enginePort)" }
 
     /// The repository of the speed-up model chosen in the settings, when it is not on this Mac.
     private var absentSpeedUp: String?
@@ -131,7 +141,7 @@ public struct CacheUse: Hashable, Sendable {
         (lastCacheUse, clientMistake) = (nil, nil)
         (journal, latest, stoppedIdle) = (RequestJournal(), nil, false)
         requests = journal
-        absentSpeedUp = nil
+        (absentSpeedUp, enginePort, recorder) = (nil, port, nil)
         var speedUp: URL?
         if let chosen = settings.speedUpModel.flatMap(SpeedUpModel.init) {
             speedUp = chosen.files
@@ -142,12 +152,18 @@ public struct CacheUse: Hashable, Sendable {
             }
         }
         do {
+            if keepsTexts() {
+                guard let free = Relay.freePort(from: port + 1, except: takenPorts()) else { throw Relay.Failure(port: port + 1, reason: "all are in use") }
+                let recorder = TextRecorder()
+                relay = try Relay(port: port, reach: .thisMac, target: free, recorder: recorder)
+                (enginePort, self.recorder) = (free, recorder)
+            }
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: log)
             let output = try FileHandle(forWritingTo: log)
             defer { try? output.close() }
-            let command = runtime.serve(model, files: files, speedUp: speedUp, port: port, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
+            let command = runtime.serve(model, files: files, speedUp: speedUp, port: enginePort, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
             let program = try Program(command, log: output)
             self.program = program
             let following = Task { await follow(program.pid) }
@@ -157,8 +173,14 @@ public struct CacheUse: Hashable, Sendable {
                 ended(program.pid)
             }
         } catch {
+            closeRelay()
             state = .failed(error.localizedDescription)
         }
+    }
+
+    private func closeRelay() {
+        relay?.stop()
+        relay = nil
     }
 
     /// Splash lets running requests finish for a few seconds, and asks for 30 s before it is killed.
@@ -300,6 +322,7 @@ public struct CacheUse: Hashable, Sendable {
         // A failure is recorded under the server's own pid; a refusal before that only in the log.
         let end = state == .stopping ? State.stopped : .failed(record(of: pid)?.failure ?? Self.lastError(in: log))
         (program, status, latest) = (nil, nil, nil)
+        closeRelay()
         journal.end()
         requests = journal
         cancelTest()
@@ -360,7 +383,7 @@ public struct CacheUse: Hashable, Sendable {
     }
 
     private func record(of pid: Int32) -> ServeRecord? {
-        guard let data = try? Data(contentsOf: records.appending(path: "serve-\(port).json")),
+        guard let data = try? Data(contentsOf: records.appending(path: "serve-\(enginePort).json")),
               let record = ServeRecord(data), record.pid == pid else { return nil }
         return record
     }
