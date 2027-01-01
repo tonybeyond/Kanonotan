@@ -2651,13 +2651,13 @@
         }
       }
     },
-    "This Mac cannot be reached now: it is on no private network, or its port is in use." : {
+    "This Mac cannot be reached now: it is on no private network, or the keychain refused its certificate." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce Mac n’est pas joignable : il n’est sur aucun réseau privé, ou son port est occupé."
+            "value" : "Ce Mac n’est pas joignable : il n’est sur aucun réseau privé, ou le trousseau a refusé son certificat."
           }
         }
       }
@@ -2761,13 +2761,13 @@
         }
       }
     },
-    "The one they ask is the primary. The others then only take the requests it gives them." : {
+    "The one you choose is the primary. The others then only take the requests it gives them." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Celui-ci est le Mac primaire. Les autres ne prennent alors que les requêtes qu’il leur donne."
+            "value" : "Celui que tu choisis est le Mac primaire. Les autres ne prennent alors que les requêtes qu’il leur donne."
           }
         }
       }
@@ -2959,13 +2959,13 @@
         }
       }
     },
-    "This Mac takes the requests of its own apps again, and the others forget it. Its models stay." : {
+    "This Mac takes the requests of its own apps again, and the others forget it if they answer now. Its models stay." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ce Mac reprend les requêtes de ses propres apps, et les autres l’oublient. Ses modèles restent."
+            "value" : "Ce Mac reprend les requêtes de ses propres apps, et les autres l’oublient s’ils répondent maintenant. Ses modèles restent."
           }
         }
       }
@@ -3142,6 +3142,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Jumelé avec ce Mac"
+          }
+        }
+      }
+    },
+    "Each of the two Macs is in a swarm already. Leave one of the swarms first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chacun des deux Mac est déjà dans un essaim. Quitte d’abord l’un des essaims."
+          }
+        }
+      }
+    },
+    "Once paired, this Mac encrypts all it exchanges: your other computers then need new commands, from the Server page." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une fois jumelé, ce Mac chiffre tous ses échanges : tes autres ordinateurs ont alors besoin de nouvelles commandes, sur la page Serveur."
           }
         }
       }

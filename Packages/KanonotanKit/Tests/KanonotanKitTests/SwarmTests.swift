@@ -19,7 +19,7 @@ import Testing
     @Test(.timeLimit(.minutes(1))) func pairsWithTheRightCodeOnce() async throws {
         let a = peer("A", try PrivateAuthority()), b = peer("B", try PrivateAuthority()), met = Mutex<[(SwarmPeer, String, String)]>([])
         let port = try #require(Relay.freePort(from: 25_500))
-        let host = try Pairing.Host(port: port) { one, secret, address in met.withLock { $0.append((one, secret, address)) }; return .success(b) }
+        let host = try Pairing.Host(port: port) { one, _, secret, address in met.withLock { $0.append((one, secret, address)) }; return .success(b) }
         defer { host.stop() }
         await #expect(throws: Pairing.Failure.wrongCode) { try await Pairing.join("127.0.0.1", port: port, code: "AAAA-AAAA-AAAA-AAAA", as: a) }
         #expect(met.withLock { $0.isEmpty })
@@ -95,9 +95,9 @@ import Testing
         defer { relay.stop() }
         func ask() -> (status: Int, body: Data)? { Wire.get("/v1/models", from: Fleet.Member(Node(name: "", host: "127.0.0.1", port: port), key: nil)) }
         #expect(ask()?.status == 200)
-        relay.refuse(with: "ask the other Mac")
+        relay.refuse(with: "ask the other Mac, \"16/2\"")
         let got = try #require(ask())
-        #expect(got.status == 403 && String(decoding: got.body, as: UTF8.self).contains("ask the other Mac") && server.requests.count == 1)
+        #expect(got.status == 403 && String(decoding: got.body, as: UTF8.self).contains("ask the other Mac") && (try? JSONSerialization.jsonObject(with: got.body)) != nil && server.requests.count == 1)
         relay.refuse(with: nil)
         #expect(ask()?.status == 200)
     }
@@ -115,7 +115,7 @@ extension Swarm {
     var peers: [Node] = [], secrets: [UUID: String] = [:], refusal: String?, downloads: [String] = []
     var verdict = MemoryFit.Verdict.comfortable
     private var relay: Relay?
-    private let file = FileManager.default.temporaryDirectory.appending(path: "kanonotan-swarm-\(UUID().uuidString).json")
+    let file = FileManager.default.temporaryDirectory.appending(path: "kanonotan-swarm-\(UUID().uuidString).json")
 
     init(_ name: String, port: Int, pairing: Int, target: Int) throws {
         (self.name, self.port, self.target) = (name, port, target)
@@ -137,7 +137,7 @@ extension Swarm {
         } else if gate == nil { relay?.stop(); relay = nil }
     }
     var isListening: Bool { relay != nil }
-    func own(_ id: UUID) -> SwarmPeer? { relay == nil ? nil : SwarmPeer(id: id, name: name, addresses: ["127.0.0.1"], port: port, certificate: authority.pem) }
+    func own(_ id: UUID) -> SwarmPeer? { SwarmPeer(id: id, name: name, addresses: ["127.0.0.1"], port: port, certificate: authority.pem) }
     func play(_ role: SwarmControl.Role, refusal: String?) { self.refusal = refusal }
     func room(for model: SwarmModel) -> SwarmRoom { SwarmRoom(verdict: verdict, hasDisk: true, hasSplash: true, step: downloads.contains(model.id) ? .running(0.5) : .absent) }
     func download(_ model: SwarmModel) { downloads.append(model.id) }
@@ -165,6 +165,12 @@ extension Swarm {
         let (a, b, c) = (macs[0], macs[1], macs[2])
         defer { macs.forEach { $0.end() } }
         #expect(a.control.role == .alone && !a.isListening)
+        // A code opens nothing else, and is not lost to a Mac that is refused.
+        try a.control.show()
+        let first = try #require(a.control.shown?.code)
+        #expect(!a.isListening)
+        await #expect(throws: SwarmControl.Failure.pairing(.refused(Pairing.isItself))) { try await a.control.join("127.0.0.1", code: first) }
+        await #expect(throws: SwarmControl.Failure.pairing(.refused(Pairing.isItself))) { try await a.control.join("127.0.0.1", code: first) }
         // B types the code of A, and each knows the other at once.
         func pair(_ shows: FakeMac, _ types: FakeMac, _ port: Int) async throws {
             try shows.control.show()
@@ -175,6 +181,8 @@ extension Swarm {
         #expect(a.peers.map(\.name) == ["B"] && b.peers.map(\.name) == ["A"] && a.control.role == .open && b.control.role == .open)
         #expect(a.secrets[b.control.id] == b.secrets[a.control.id] && a.asks(b) == 200 && b.asks(a) == 200)
         #expect(await soon { a.control.shown == nil })
+        // The others know it by its id, even after a restart.
+        #expect(SwarmControl(file: a.file).id == a.control.id)
         // C joins B, and A hears of it.
         try await pair(b, c, b.control.door)
         #expect(await soon { a.peers.count == 2 && c.peers.count == 2 })
@@ -192,6 +200,26 @@ extension Swarm {
         #expect(a.control.rooms["a/b:Q4"]?[b.control.id]??.step == .running(0.5) && a.control.rooms["a/b:Q4"]?[c.control.id]??.fit == .tooLarge)
         await a.control.cancel(model, on: b.control.id)
         #expect(b.downloads.isEmpty)
+        // Two swarms do not mix.
+        let d = try FakeMac("D", port: try #require(Relay.freePort(from: 26_010)), pairing: try #require(Relay.freePort(from: 26_030)), target: server.port)
+        let e = try FakeMac("E", port: try #require(Relay.freePort(from: 26_050)), pairing: try #require(Relay.freePort(from: 26_070)), target: server.port)
+        defer { d.end(); e.end() }
+        try await pair(d, e, d.control.door)
+        try d.control.show()
+        let code = try #require(d.control.shown?.code)
+        await #expect(throws: SwarmControl.Failure.pairing(.refused(Pairing.hasOthers))) { try await c.control.join("127.0.0.1:\(d.control.door)", code: code) }
+        // One that was away hears later who was taken out.
+        c.open(to: nil)
+        try a.control.remove(b.control.id)
+        #expect(await soon { b.control.role == .alone })
+        #expect(c.peers.count == 2)
+        c.open(to: c.control.gate)
+        try? await Task.sleep(for: .milliseconds(200))
+        await a.control.sync()
+        #expect(await soon { c.peers.map(\.name) == ["A"] })
+        #expect(a.asks(c) == 200)
+        try await pair(a, b, a.control.door)
+        #expect(await soon { b.peers.count == 2 && c.peers.count == 2 })
         // One that leaves is free again, and forgotten everywhere.
         try c.control.leave()
         #expect(c.control.role == .alone && c.refusal == nil && c.secrets.isEmpty && !c.isListening)

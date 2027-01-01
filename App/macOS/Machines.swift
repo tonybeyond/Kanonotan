@@ -34,7 +34,9 @@ import SystemConfiguration
     /// The primary of a swarm shares, whatever the user chose before.
     private(set) var isPrimary = false
     /// What the apps are told on a secondary, which shares nothing.
-    @ObservationIgnored private var refusal: String?
+    private var refusal: String?
+    /// Whether this Mac itself shares requests now.
+    var isSharing: Bool { isOn && refusal == nil }
 
     init(file: URL) {
         self.file = file
@@ -60,13 +62,15 @@ import SystemConfiguration
     /// At the opening of the app.
     func resume() { if wantsIt { open() } }
 
-    private var wantsIt: Bool { isPrimary || UserDefaults.standard.bool(forKey: Self.onKey) }
+    private var wantsIt: Bool { UserDefaults.standard.bool(forKey: Self.onKey) }
 
     func play(isPrimary: Bool, refusal: String?) {
         guard isPrimary != self.isPrimary || refusal != self.refusal else { return }
         (self.isPrimary, self.refusal) = (isPrimary, refusal)
         relay?.refuse(with: refusal)
-        if wantsIt { open() } else { close() }
+        if refusal != nil { reports = [:] }
+        // It stays so afterwards: to close would cut the answers under way.
+        if isPrimary { UserDefaults.standard.set(true, forKey: Self.onKey); open() }
     }
 
     func set(_ on: Bool) {
@@ -141,7 +145,7 @@ import SystemConfiguration
     }
 
     private func update() {
-        guard isOn else { return }
+        guard isSharing else { return }
         fleet.setHere(here()?.health)
         // Only what changed: each change has the views computed again.
         if case let new = fleet.reports, new != reports { reports = new }
@@ -196,7 +200,11 @@ import SystemConfiguration
         Task { await check() }
     }
 
-    func forgetPaired(_ id: UUID) throws { if let node = kept.nodes.first(where: { $0.id == id }) { try remove(node) } }
+    /// The secret of one that is no longer in the list opens nothing, even if the keychain keeps it.
+    func forgetPaired(_ id: UUID) throws {
+        guard let node = kept.nodes.first(where: { $0.id == id }) else { return }
+        do { try remove(node) } catch is TokenStore.Failure {}
+    }
 
     /// A nil key leaves the one that is kept; an empty one removes it.
     func save(_ node: Node, key: String?) throws {
@@ -379,8 +387,8 @@ private struct MachineRow: View {
                 case .node(let node): Text(verbatim: node.name)
                 }
                 Text(state).font(.callout).foregroundStyle(.secondary)
-                if isUsed, app.machines.isOn, let name = app.machines.names[row.id] { Text(verbatim: name).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
-                if isUsed, app.machines.isOn, let report, report.health != nil {
+                if isUsed, app.machines.isSharing, let name = app.machines.names[row.id] { Text(verbatim: name).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+                if isUsed, app.machines.isSharing, let report, report.health != nil {
                     if let pace = report.pace {
                         Text("Reads \(Self.speed(pace.read)) tokens/s, writes \(Self.speed(pace.write))").font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     } else if report.isMeasuring { Text("Measuring its speed…").font(.callout).foregroundStyle(.secondary) }
@@ -404,7 +412,8 @@ private struct MachineRow: View {
     private static func speed(_ seconds: Double) -> String { (1 / max(seconds, 0.000_01)).formatted(.number.precision(.significantDigits(2))) }
 
     private var color: Color {
-        guard app.machines.isOn, isUsed else { return .secondary }
+        if case .node(let node) = row, node.isPaired == true, app.swarm.troubles[node.id] != nil { return .orange }
+        guard app.machines.isSharing, isUsed else { return .secondary }
         if report?.health != nil { return .green }
         return report?.problem == nil || report?.problem == .noModel ? .secondary : .orange
     }
@@ -415,7 +424,7 @@ private struct MachineRow: View {
             if app.swarm.troubles[node.id] == .unreachable { return String(localized: "It does not answer") }
         }
         guard isUsed else { return String(localized: "Not used") }
-        guard app.machines.isOn else { if case .node(let node) = row { return "\(node.host):\(node.port)" } else { return String(localized: "Its running model") } }
+        guard app.machines.isSharing else { if case .node(let node) = row { return "\(node.host):\(node.port)" } else { return String(localized: "Its running model") } }
         if let health = report?.health {
             let name = health.title ?? health.model
             let context = health.context.map { String(localized: "\($0.formatted()) tokens of context") }

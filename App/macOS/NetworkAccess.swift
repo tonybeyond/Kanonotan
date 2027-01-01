@@ -56,8 +56,9 @@ import SystemConfiguration
 
     /// What the other Macs of the swarm must know of this one.
     func own(_ id: UUID) -> SwarmPeer? {
-        guard isOpen, let certificate, !addresses.isEmpty else { return nil }
-        return SwarmPeer(id: id, name: Machines.ownName, addresses: addresses, port: port, certificate: certificate)
+        let places = Relay.addresses()
+        guard !places.isEmpty, let certificate = try? authority().pem else { return nil }
+        return SwarmPeer(id: id, name: Machines.ownName, addresses: places, port: port, certificate: certificate)
     }
 
     func set(_ on: Bool) {
@@ -152,12 +153,15 @@ import SystemConfiguration
         watch = nil
     }
 
+    @ObservationIgnored private var known: PrivateAuthority?
+
     /// Always the same one: the other computers keep its certificate.
     private func authority() throws -> PrivateAuthority {
-        if let kept = try authorityStore.token().flatMap(PrivateAuthority.init(stored:)) { return kept }
-        let new = try PrivateAuthority()
-        try authorityStore.save(new.stored)
-        return new
+        if let known { return known }
+        let kept = try authorityStore.token().flatMap(PrivateAuthority.init(stored:)), own = try kept ?? PrivateAuthority()
+        if kept == nil { try authorityStore.save(own.stored) }
+        known = own
+        return own
     }
 
     private static var localName: String? { (SCDynamicStoreCopyLocalHostName(nil) as String?).map { $0 + ".local" } }

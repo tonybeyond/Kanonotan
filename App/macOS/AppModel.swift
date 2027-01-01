@@ -96,8 +96,10 @@ import SwiftUI
     }
 
     /// The other computers ask the model of this Mac, or all of the swarm where this Mac is its primary.
-    private func aim() {
-        network.aim(at: machines.isPrimary && machines.isOn ? machines.port : server.isRunning ? server.port : 0)
+    func aim() {
+        // On a secondary, the door of its own apps is locked: the primary, let in by the gate, goes past it.
+        let own = server.refusal == nil ? server.port : server.enginePort
+        network.aim(at: machines.isPrimary && machines.isOn ? machines.port : server.isRunning ? own : 0)
     }
 
     private static let toolsFile = folder.appending(path: "tool-questions.json")

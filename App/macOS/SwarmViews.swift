@@ -12,8 +12,9 @@ extension AppModel: SwarmHouse {
     func play(_ role: SwarmControl.Role, refusal: String?) {
         if server.refusal != refusal { server.refusal = refusal }
         machines.play(isPrimary: role == .primary, refusal: refusal)
+        aim()
         // The apps of this Mac still reach Splash itself: the model starts again behind the lock, once nobody waits for an answer.
-        if server.isOpenDespiteRefusal, server.state == .ready, server.testing == nil, server.status?.activeRequests ?? 0 == 0 { restart(port: server.port) }
+        if server.isOpenDespiteRefusal, server.state == .ready, server.testing == nil, server.isIdle { restart(port: server.port) }
     }
 
     func room(for model: SwarmModel) -> SwarmRoom {
@@ -34,12 +35,14 @@ extension SwarmControl {
 
     static func words(_ error: any Error) -> String {
         switch error as? Failure {
-        case .closed: String(localized: "This Mac cannot be reached now: it is on no private network, or its port is in use.")
+        case .closed: String(localized: "This Mac cannot be reached now: it is on no private network, or the keychain refused its certificate.")
         case .notACode: String(localized: "This code is not complete. It has 16 letters and digits.")
         case .notAnAddress: String(localized: "This address is not one.")
         case .itself: String(localized: "This is the address of this Mac.")
         case .pairing(.unreachable): String(localized: "No Mac shows a code at this address. Check that the other one still shows it, with Kanonotan 0.17 or later.")
         case .pairing(.wrongCode): String(localized: "The other Mac refuses this code. Check it, or show a new one there.")
+        case .pairing(.refused(Pairing.isItself)): String(localized: "This is the address of this Mac.")
+        case .pairing(.refused(Pairing.hasOthers)): String(localized: "Each of the two Macs is in a swarm already. Leave one of the swarms first.")
         case .pairing(.refused(let why)): String(localized: "The other Mac refused: \(why)")
         case nil: error is TokenStore.Failure ? String(localized: "The keychain refused the key.") : error.localizedDescription
         }
@@ -65,7 +68,7 @@ struct SwarmSection: View {
                     ForEach(swarm.peers) { peer in Text("\(peer.name) only").tag(UUID?.some(peer.id)) }
                 } label: {
                     Text("Your agents ask")
-                    Text("The one they ask is the primary. The others then only take the requests it gives them.")
+                    Text("The one you choose is the primary. The others then only take the requests it gives them.")
                 }
             }
             switch swarm.role {
@@ -81,6 +84,7 @@ struct SwarmSection: View {
                 if app.server.isOpenDespiteRefusal { Text("Its model starts again behind the lock once it has no request left.").font(.callout).foregroundStyle(.secondary) }
                 if hasTrouble { Label("\(swarm.name(of: primary)) does not answer. Leave the swarm to use this Mac by itself.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
             }
+            if swarm.role == .alone, app.network.isOn, !app.network.isSecure { Text("Once paired, this Mac encrypts all it exchanges: your other computers then need new commands, from the Server page.").font(.callout).foregroundStyle(.secondary) }
             if let shown = swarm.shown {
                 LabeledContent {
                     Text(verbatim: shown.code).font(.title2.monospaced()).textSelection(.enabled)
@@ -107,7 +111,7 @@ struct SwarmSection: View {
         .sheet(isPresented: $isJoining) { JoinSheet() }
         .confirmationDialog("Leave the swarm?", isPresented: $isLeaving) {
             Button("Leave", role: .destructive) { attempt { try swarm.leave() } }
-        } message: { Text("This Mac takes the requests of its own apps again, and the others forget it. Its models stay.") }
+        } message: { Text("This Mac takes the requests of its own apps again, and the others forget it if they answer now. Its models stay.") }
     }
 
     private func attempt(_ work: () throws -> Void) { do { try work(); problem = nil } catch { problem = SwarmControl.words(error) } }

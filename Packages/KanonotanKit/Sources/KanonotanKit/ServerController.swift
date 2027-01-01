@@ -59,6 +59,8 @@ public struct CacheUse: Hashable, Sendable {
     @ObservationIgnored public var refusal: String? { didSet { relay?.refuse(with: refusal) } }
     /// Whether the apps still reach Splash itself: a start is needed for a relay to stand between.
     public var isOpenDespiteRefusal: Bool { refusal != nil && isRunning && relay == nil }
+    /// Whether nobody waits for an answer, as last heard.
+    public var isIdle: Bool { latest?.activeRequests ?? 0 == 0 }
     public private(set) var status: ServerStatus?
     /// For the latest request, or the few that came together.
     public private(set) var lastCacheUse: CacheUse?

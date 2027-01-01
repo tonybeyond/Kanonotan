@@ -375,7 +375,11 @@ public final class Relay: Sendable {
     /// In the words of both APIs.
     static func refuse(_ client: Int32, _ status: Int, _ message: String) { answer(client, status, problem(message)) }
 
-    static func problem(_ message: String) -> String { #"{"type":"error","error":{"type":"kanonotan","message":"\#(message)"}}"# }
+    static func problem(_ message: String) -> String {
+        // The name of a computer may hold a quote.
+        let words = (try? JSONEncoder().encode(message)).map { String(decoding: $0, as: UTF8.self).replacing("\\/", with: "/") } ?? "\"\""
+        return #"{"type":"error","error":{"type":"kanonotan","message":\#(words)}}"#
+    }
 
     static func whole(_ status: Int, _ body: String) -> Data { whole(status, Data(body.utf8)) }
 

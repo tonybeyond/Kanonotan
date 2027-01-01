@@ -48,8 +48,8 @@ struct ServerView: View {
             } else {
                 agents
                 ClientSettings(port: server.isRunning ? server.port : port)
+                NetworkSection()
             }
-            NetworkSection()
         }
         .formStyle(.grouped)
         .navigationTitle("Server")
