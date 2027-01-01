@@ -11,6 +11,7 @@ import SwiftUI
         case comparison
         case suggestions
         case history
+        case machines
         case installed(InstalledModel.ID)
         case hub(HubModel)
         case local(LocalModel.ID)
@@ -31,6 +32,7 @@ import SwiftUI
     let comparison = Comparison()
     let history = MeasureHistory(file: folder.appending(path: "history.json"))
     let network = NetworkAccess()
+    let machines = Machines(file: folder.appending(path: "computers.json"))
     static let idleKey = "idleStopMinutes"
     static let textsKey = "keepsTexts"
     /// The next one to compare models on.
@@ -70,10 +72,17 @@ import SwiftUI
         server.changed = { [weak self] in
             guard let self else { return }
             network.aim(at: server.isRunning ? server.port : 0)
+            machines.hereChanged()
             tell($0, $1)
         }
         server.keepsTexts = { UserDefaults.standard.bool(forKey: Self.textsKey) }
-        server.takenPorts = { [weak self] in self.map { [$0.network.port] } ?? [] }
+        server.takenPorts = { [weak self] in self.map { [$0.network.port, $0.machines.port] } ?? [] }
+        machines.here = { [weak self] in
+            guard let self, server.state == .ready else { return nil }
+            // Splash answers one request after another.
+            let slots = server.engine == .llama ? server.model.flatMap { self.settings[$0]?.concurrentRequests } ?? 1 : 1
+            return (server.port, NodeHealth(model: ServeSettings.clientName, context: server.status?.contextTokens, slots: slots, sharesContext: slots > 1, title: server.model))
+        }
         server.idleLimit = {
             let minutes = UserDefaults.standard.integer(forKey: Self.idleKey)
             return minutes > 0 ? .seconds(minutes * 60) : nil
@@ -167,6 +176,7 @@ import SwiftUI
         await library.refresh()
         await local.refresh()
         network.resume()
+        machines.resume()
         resume()
         offersLast = !UserDefaults.standard.bool(forKey: Self.resumesKey)
     }

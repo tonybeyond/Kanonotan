@@ -1,0 +1,359 @@
+import Foundation
+import Synchronization
+
+/// The computers that share the requests, and which of them gets the next one.
+///
+/// A request goes where it should end first, by the measured pace of each computer, what waits there, and what it has read
+/// already of the conversation. Until they are measured, and where two are about as fast, the order of the user decides.
+/// Models are never split.
+public final class Fleet: Sendable {
+    /// One of them, with all it takes to ask it.
+    public struct Member: Identifiable, Hashable, Sendable {
+        /// The name of this Mac among them.
+        public static let here = "here"
+
+        public let id: String
+        let host: String
+        let port: Int
+        let key: String?
+        let certificate: String?
+        let wanted: String?
+
+        /// The model that runs on this Mac.
+        public init(port: Int) { (id, host, self.port, key, certificate, wanted) = (Self.here, "127.0.0.1", port, nil, nil, nil) }
+
+        public init(_ node: Node, key: String?) {
+            (id, host, port, self.key, certificate, wanted) = (node.id.uuidString, node.host, node.port, key, node.certificate, node.model)
+        }
+
+        var isHere: Bool { id == Self.here }
+    }
+
+    public enum Problem: Hashable, Sendable {
+        case unreachable, refusedKey, noModel
+    }
+
+    /// What the app shows of one.
+    public struct Report: Hashable, Sendable {
+        public internal(set) var health: NodeHealth?
+        public internal(set) var problem: Problem?
+        public internal(set) var running = 0
+        /// Requests answered since the address opened.
+        public internal(set) var served = 0
+        /// Requests it left to another one.
+        public internal(set) var missed = 0
+        /// Of the requests that run.
+        var tokens = 0
+        /// Of the model that runs there now.
+        public var pace: Pace? { measured.flatMap { $0.health == health ? $0.pace : nil } }
+        var measured: Measured?
+        public internal(set) var isMeasuring = false
+        /// Since it last answered with this model.
+        var attempts = 0
+        /// When it was last asked for its pace, and when it last answered a request.
+        var measuredAt: ContinuousClock.Instant?
+        var servedAt: ContinuousClock.Instant?
+
+        /// Not known yet, or known for long by a computer in use: it may have been busy with something else that day.
+        /// One that nobody uses is left alone, or its model would never leave the memory.
+        func needsMeasure(at now: ContinuousClock.Instant) -> Bool {
+            if pace == nil { return attempts < 3 }
+            guard let measuredAt, let servedAt else { return false }
+            return now - measuredAt > .seconds(1_800) && now - servedAt < .seconds(180)
+        }
+    }
+
+    struct Measured: Hashable, Sendable {
+        let health: NodeHealth
+        let pace: Pace
+    }
+
+    private struct State {
+        var members: [Member] = []
+        var reports: [String: Report] = [:]
+        /// Where each conversation began, and when it was last seen.
+        var homes: [Int: (member: String, turn: Int)] = [:]
+        var turn = 0
+    }
+
+    static let homeLimit = 2_000
+    private let state = Mutex(State())
+
+    public init() {}
+
+    public var reports: [String: Report] { state.withLock { $0.reports } }
+
+    /// In the order the user wants them used.
+    public func set(_ members: [Member]) {
+        state.withLock { state in
+            for member in members where state.members.first(where: { $0.id == member.id }) != member {
+                // Another address or key: what was known no longer holds, but its requests still run.
+                (state.reports[member.id, default: Report()].health, state.reports[member.id, default: Report()].problem) = (nil, nil)
+                // This Mac only changes its port.
+                if !member.isHere { (state.reports[member.id, default: Report()].measured, state.reports[member.id, default: Report()].attempts) = (nil, 0) }
+            }
+            state.members = members
+            let known = Set(members.map(\.id))
+            state.reports = state.reports.filter { known.contains($0.key) }
+            state.homes = state.homes.filter { known.contains($0.value.member) }
+        }
+    }
+
+    /// The app knows its own model without asking.
+    public func setHere(_ health: NodeHealth?) { learn(Member.here, health, health == nil ? .noModel : nil) }
+
+    func learn(_ id: String, _ health: NodeHealth?, _ problem: Problem?) {
+        state.withLock { state in
+            guard state.members.contains(where: { $0.id == id }) else { return }
+            var report = state.reports[id] ?? Report()
+            if report.health != health { report.attempts = 0 }
+            (report.health, report.problem) = (health, problem)
+            state.reports[id] = report
+        }
+    }
+
+    func learn(_ id: String, _ pace: Pace) {
+        state.withLock { state in if let health = state.reports[id]?.health { state.reports[id]?.measured = Measured(health: health, pace: pace) } }
+    }
+
+    /// Measures those that need it and have nothing to do. Alone, a computer has no need of it.
+    func measure(at now: ContinuousClock.Instant = .now) {
+        let idle = state.withLock { state -> [(Member, NodeHealth, Int)] in
+            guard state.members.count > 1 else { return [] }
+            return state.members.compactMap { member in
+                // A server that does not tell its context may have to load the model first.
+                guard let report = state.reports[member.id], let health = report.health, health.context != nil,
+                      report.needsMeasure(at: now), !report.isMeasuring, report.running == 0 else { return nil }
+                state.reports[member.id]?.isMeasuring = true
+                state.reports[member.id]?.attempts += 1
+                state.reports[member.id]?.measuredAt = now
+                return (member, health, report.served)
+            }
+        }
+        for (member, health, served) in idle {
+            Thread.detachNewThread { [self] in
+                let pace = Pace.measure(member, health)
+                state.withLock { state in
+                    guard let report = state.reports[member.id] else { return }
+                    state.reports[member.id]?.isMeasuring = false
+                    // A request that came meanwhile slowed it down.
+                    guard let pace, state.members.contains(member), report.running == 0, report.served == served else { return }
+                    state.reports[member.id]?.measured = Measured(health: health, pace: pace)
+                }
+            }
+        }
+    }
+
+    /// Asks the other computers what they can take, all at once.
+    public func refresh() async {
+        let others = state.withLock { $0.members.filter { !$0.isHere } }
+        await withTaskGroup(of: Void.self) { group in
+            for member in others {
+                group.addTask {
+                    let (health, problem) = await Self.ask(member)
+                    // Changed meanwhile, its answer says nothing.
+                    guard self.state.withLock({ $0.members.contains(member) }) else { return }
+                    self.learn(member.id, health, problem)
+                }
+            }
+        }
+        measure()
+    }
+
+    /// The longest context among those that answer: a conversation that grows moves to one that holds it.
+    public var context: Int? { state.withLock { state in state.members.compactMap { state.reports[$0.id]?.health?.context }.max() } }
+
+    // MARK: The choice
+
+    /// Who gets a request, counted as running there until `leave`. Nil when nobody is left.
+    func take(_ request: FleetRequest, except tried: Set<String> = [], onlyHere: Bool = false) -> (member: Member, health: NodeHealth)? {
+        state.withLock { state in
+            let open = state.members.compactMap { member -> (member: Member, health: NodeHealth, report: Report)? in
+                guard !tried.contains(member.id), !onlyHere || member.isHere, let report = state.reports[member.id], let health = report.health else { return nil }
+                return (member, health, report)
+            }
+            let fitting = open.filter { request.fits($0.health) }
+            let home = request.conversations.compactMap { state.homes[$0]?.member }.first
+            func hasRoom(_ one: (member: Member, health: NodeHealth, report: Report)) -> Bool {
+                one.report.running < one.health.slots && (!one.health.sharesContext || request.fits(one.health, beside: one.report.tokens))
+            }
+            // Without a pace, a conversation stays where it has been read, and waits there if it must. It only moves up the list: a faster
+            // computer soon reads it again, when a slower one would take longer than the wait.
+            let place = fitting.firstIndex { $0.member.id == home }
+            let usual = place.map { place in hasRoom(fitting[place]) ? fitting[place] : fitting[..<place].first(where: hasRoom) ?? fitting[place] }
+                ?? fitting.first(where: hasRoom)
+                // All are busy: the shortest queue for what they do at once.
+                ?? fitting.min { Double($0.report.running) / Double($0.health.slots) < Double($1.report.running) / Double($1.health.slots) }
+                // Too long for all: the size is only a guess, and the longest context tells best.
+                ?? open.max { $0.health.context ?? 0 < $1.health.context ?? 0 }
+            guard var chosen = usual else { return nil }
+            if let pace = chosen.report.pace {
+                func end(_ one: (member: Member, health: NodeHealth, report: Report), _ pace: Pace) -> Double {
+                    request.seconds(pace, one.health, one.report, hasRoom: hasRoom(one), isKnown: one.member.id == home)
+                }
+                var least = end(chosen, pace)
+                for one in fitting {
+                    // Clearly sooner: these are only guesses, and a conversation should not wander.
+                    if let pace = one.report.pace, case let seconds = end(one, pace), seconds < least * 0.7 { (chosen, least) = (one, seconds) }
+                }
+            }
+            let id = chosen.member.id
+            state.reports[id]?.running += 1
+            state.reports[id]?.tokens += request.tokens
+            if !request.names.isEmpty, !request.onlyCounts {
+                state.turn += 1
+                for name in request.names { state.homes[name] = (id, state.turn) }
+                if state.homes.count > Self.homeLimit {
+                    let recent = state.turn - Self.homeLimit / 2
+                    state.homes = state.homes.filter { $0.value.turn > recent }
+                }
+            }
+            return (chosen.member, chosen.health)
+        }
+    }
+
+    enum Outcome: Equatable {
+        case served
+        /// It could not, and may work for the next request.
+        case missed
+        /// Nothing more goes there until `refresh` finds it well.
+        case lost(Problem)
+    }
+
+    func leave(_ id: String, _ request: FleetRequest, _ outcome: Outcome) {
+        state.withLock { state in
+            guard var report = state.reports[id] else { return }
+            report.running = max(0, report.running - 1)
+            report.tokens = max(0, report.tokens - request.tokens)
+            switch outcome {
+            case .served: (report.served, report.servedAt) = (report.served + 1, .now)
+            case .missed: report.missed += 1
+            case .lost(let problem):
+                report.missed += 1
+                // The app itself tells of its own model.
+                if id != Member.here { (report.health, report.problem) = (nil, problem) }
+            }
+            state.reports[id] = report
+        }
+    }
+
+    // MARK: The other computers
+
+    private static func ask(_ member: Member) async -> (NodeHealth?, Problem?) {
+        await withCheckedContinuation { done in
+            Thread.detachNewThread { done.resume(returning: look(member)) }
+        }
+    }
+
+    private static func look(_ member: Member) -> (NodeHealth?, Problem?) {
+        guard let (status, list) = Wire.get("/v1/models", from: member) else { return (nil, .unreachable) }
+        if status == 401 || status == 403 { return (nil, .refusedKey) }
+        guard status == 200 else { return (nil, .noModel) }
+        if let own = NodeHealth.kanonotan(list) { return (own, nil) }
+        if let (status, more) = Wire.get("/api/v1/models", from: member), status == 200, (try? JSONSerialization.jsonObject(with: more) as? [String: Any])?["models"] != nil {
+            let health = NodeHealth.studio(more, wanted: member.wanted)
+            return (health, health == nil ? .noModel : nil)
+        }
+        let health = NodeHealth.other(list, wanted: member.wanted)
+        return (health, health == nil ? .noModel : nil)
+    }
+}
+
+/// What the choice needs to know of a request.
+struct FleetRequest: Sendable {
+    static let paths: Set<String> = ["/v1/chat/completions", "/v1/completions", "/v1/messages", "/v1/messages/count_tokens", "/v1/responses"]
+
+    let body: Data
+    /// What this conversation is known by from now on: its instructions with its first message, then that message alone.
+    let names: [Int]
+    /// Those that may tell where it began, the surest first. Agents sent out together can begin with the same words:
+    /// the message alone only counts once there is an answer, for the apps whose instructions change on the way.
+    let conversations: [Int]
+    /// A guess of the size of the prompt.
+    let tokens: Int
+    private let answer: Int
+    /// It asks for the size of a prompt: nothing of the conversation is read.
+    let onlyCounts: Bool
+    /// Where the body names the model, with the quotes.
+    private let name: Range<Int>?
+
+    init?(_ body: Data, path: String = "") {
+        guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
+        self.body = body
+        onlyCounts = path.hasSuffix("/count_tokens")
+        let (messages, _) = TextRecorder.messages(in: body)
+        if let first = messages.first(where: { $0.role == "user" })?.text {
+            // Claude Code begins its instructions with a line that is new at each request.
+            let rules = messages.prefix { $0.role != "user" }.map { $0.text.replacing(/x-anthropic-billing-header[^\n]*/, with: "") }
+            names = [(rules + [first]).hashValue, first.hashValue]
+        } else { names = [] }
+        conversations = messages.contains { $0.role == "assistant" } ? names : Array(names.prefix(1))
+        let tools = object["tools"].flatMap { try? JSONSerialization.data(withJSONObject: $0) }?.count ?? 0
+        // Plain English has four bytes to a token, names and numbers little more than two. Rather too many than too few:
+        // some servers cut what is too long without a word.
+        tokens = (messages.reduce(tools) { $0 + $1.text.utf8.count }) * 2 / 5
+        answer = ["max_tokens", "max_completion_tokens", "max_output_tokens"].lazy.compactMap { (object[$0] as? NSNumber)?.intValue }.first { $0 > 0 } ?? 2_048
+        name = Self.name(in: body)
+    }
+
+    /// Whether the prompt and a fair part of the answer find room, beside what already runs there.
+    func fits(_ health: NodeHealth, beside other: Int = 0) -> Bool {
+        guard let context = health.context else { return true }
+        return other + tokens + min(answer, context / 4) <= context
+    }
+
+    /// How long until the answer is whole.
+    func seconds(_ pace: Pace, _ health: NodeHealth, _ report: Fleet.Report, hasRoom: Bool, isKnown: Bool) -> Double {
+        // Agents mostly answer with a few lines or the call of a tool.
+        let written = Double(min(answer, 300)) * pace.write
+        // What it has read of this conversation, it does not read again.
+        let own = Double(isKnown ? tokens / 10 : tokens) * pace.read + written
+        let slots = Double(health.slots)
+        if hasRoom { return own * (1 + Double(report.running) / 2) }
+        return own * (1 + (slots - 1) / 2) + (Double(report.tokens) * pace.read + Double(report.running) * written) / slots
+    }
+
+    /// The same bytes but for the name of the model: what the cache of the server knows stays as it was.
+    func body(for model: String) -> Data {
+        guard let quoted = try? JSONSerialization.data(withJSONObject: model, options: [.fragmentsAllowed, .withoutEscapingSlashes]) else { return body }
+        guard let name else {
+            guard let start = body.firstIndex(of: UInt8(ascii: "{")) else { return body }
+            let isEmpty = body[(start + 1)...].first { !Self.isSpace($0) } == UInt8(ascii: "}")
+            return body[...start] + Data("\"model\":".utf8) + quoted + (isEmpty ? Data() : Data(",".utf8)) + body[(start + 1)...]
+        }
+        return body[..<(body.startIndex + name.lowerBound)] + quoted + body[(body.startIndex + name.upperBound)...]
+    }
+
+    private static func isSpace(_ byte: UInt8) -> Bool { [32, 9, 10, 13].contains(byte) }
+
+    /// The value of `model` in the object itself, not in one inside it.
+    private static func name(in body: Data) -> Range<Int>? {
+        body.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Range<Int>? in
+            var place = 0, depth = 0
+            func string() -> Range<Int> {
+                let start = place
+                place += 1
+                while place < bytes.count, bytes[place] != UInt8(ascii: "\"") { place += bytes[place] == UInt8(ascii: "\\") ? 2 : 1 }
+                place = min(place + 1, bytes.count)
+                return start..<place
+            }
+            func space() { while place < bytes.count, isSpace(bytes[place]) { place += 1 } }
+            while place < bytes.count {
+                switch bytes[place] {
+                case UInt8(ascii: "{"), UInt8(ascii: "["): depth += 1; place += 1
+                case UInt8(ascii: "}"), UInt8(ascii: "]"): depth -= 1; place += 1
+                case UInt8(ascii: "\""):
+                    let word = string()
+                    guard depth == 1, bytes[word].elementsEqual("\"model\"".utf8) else { continue }
+                    space()
+                    guard place < bytes.count, bytes[place] == UInt8(ascii: ":") else { continue }
+                    place += 1
+                    space()
+                    return place < bytes.count && bytes[place] == UInt8(ascii: "\"") ? string() : nil
+                default: place += 1
+                }
+            }
+            return nil
+        }
+    }
+}

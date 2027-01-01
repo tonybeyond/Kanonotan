@@ -157,6 +157,8 @@ import Testing
         let engine = try FakeServer(from: server.enginePort, reply: ["HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nllamacpp:prompt_tokens_total 18\n"])
         #expect(engine.port == server.enginePort)
         try await wait("ready") { server.state == .ready && server.status?.tokensRead == 18 }
+        // The fake engine answers from elsewhere, maybe before this one has written what it was given.
+        try await wait("arguments") { (try? String(contentsOf: folder.appending(path: "args"), encoding: .utf8))?.hasSuffix("\n") == true }
         let arguments = try String(contentsOf: folder.appending(path: "args"), encoding: .utf8)
         #expect(arguments.contains("--model \(folder.path)/a.gguf") && arguments.contains("--mmproj \(folder.path)/p.gguf") && arguments.contains("--port \(server.enginePort)"))
         func status(_ origin: String) async throws -> Int? {

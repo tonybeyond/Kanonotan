@@ -51,6 +51,8 @@ targets:
         # The server on this Mac answers over HTTP.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # In French in InfoPlist.xcstrings.
+        NSLocalNetworkUsageDescription: Kanonotan sends requests to the computers you add, and answers them if you allow it.
         SUFeedURL: $(UPDATE_FEED_URL)
         SUPublicEDKey: $(UPDATE_PUBLIC_KEY)
         SURequireSignedFeed: true

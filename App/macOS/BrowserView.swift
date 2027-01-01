@@ -19,6 +19,7 @@ struct BrowserView: View {
         NavigationSplitView {
             List(selection: $app.selection) {
                 ServerRow().tag(AppModel.Item.server)
+                Label("Computers", systemImage: "point.3.connected.trianglepath.dotted").tag(AppModel.Item.machines)
                 Label("Compare", systemImage: "rectangle.split.2x1").tag(AppModel.Item.comparison)
                 Label("History", systemImage: "clock.arrow.circlepath").tag(AppModel.Item.history)
                 Label("Suggestions", systemImage: "sparkle.magnifyingglass").tag(AppModel.Item.suggestions)
@@ -73,6 +74,7 @@ struct BrowserView: View {
             case .comparison: ComparisonView()
             case .suggestions: SuggestionsView()
             case .history: HistoryView()
+            case .machines: MachinesView()
             case .server, nil: ServerView()
             }
         }

@@ -78,6 +78,17 @@
         }
       }
     },
+    "%@ gets no more requests, and its key leaves the keychain." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne reçoit plus de requêtes, et sa clé quitte le trousseau."
+          }
+        }
+      }
+    },
     "%@ had no request for a while." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -166,6 +177,17 @@
         }
       }
     },
+    "%@ tokens of context" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tokens de contexte"
+          }
+        }
+      }
+    },
     "%@ tokens/s" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -184,6 +206,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@, lus au besoin"
+          }
+        }
+      }
+    },
+    "%lld at once" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld à la fois"
           }
         }
       }
@@ -217,6 +250,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%lld questions"
+          }
+        }
+      }
+    },
+    "%lld running · %lld answered · %lld left to another" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$lld en cours · %2$lld traitées · %3$lld laissées à un autre"
           }
         }
       }
@@ -327,6 +371,39 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Activité"
+          }
+        }
+      }
+    },
+    "Add" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter"
+          }
+        }
+      }
+    },
+    "Add a Computer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un ordinateur"
+          }
+        }
+      }
+    },
+    "Add a Computer…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ajouter un ordinateur…"
           }
         }
       }
@@ -474,6 +551,17 @@
         }
       }
     },
+    "An https address needs the certificate of the other Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Une adresse https a besoin du certificat de l’autre Mac."
+          }
+        }
+      }
+    },
     "An update never stops a model by itself: Kanonotan installs it when you quit, or when you ask." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -492,6 +580,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Une autre app l'a peut-être téléchargé et devrait alors recommencer. Cette action est définitive."
+          }
+        }
+      }
+    },
+    "Another Mac with Kanonotan: copy the address, the key and the certificate from its Server page. A PC: the address of LM Studio, or of another server with the API of OpenAI, opened to this Mac. Without a certificate nothing is encrypted, unless your network does it, as NetBird and Tailscale do." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un autre Mac avec Kanonotan : copie l’adresse, la clé et le certificat depuis sa page Serveur. Un PC : l’adresse de LM Studio, ou d’un autre serveur avec l’API d’OpenAI, ouvert à ce Mac. Sans certificat, rien n’est chiffré, sauf si ton réseau s’en charge, comme NetBird et Tailscale."
           }
         }
       }
@@ -547,6 +646,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Au choix de Splash"
+          }
+        }
+      }
+    },
+    "Asking it…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interrogation…"
           }
         }
       }
@@ -942,6 +1052,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Comparaison"
+          }
+        }
+      }
+    },
+    "Computers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordinateurs"
           }
         }
       }
@@ -1430,6 +1551,28 @@
         }
       }
     },
+    "Edit the Computer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier l’ordinateur"
+          }
+        }
+      }
+    },
+    "Edit…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modifier…"
+          }
+        }
+      }
+    },
     "Encrypt what they exchange" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1558,6 +1701,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Dossiers où chercher des modèles"
+          }
+        }
+      }
+    },
+    "For a Kanonotan that encrypts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour un Kanonotan qui chiffre"
           }
         }
       }
@@ -1815,6 +1969,17 @@
         }
       }
     },
+    "If it wants one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "S’il en demande une"
+          }
+        }
+      }
+    },
     "Impose it on the agents" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1914,6 +2079,17 @@
         }
       }
     },
+    "It does not answer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne répond pas"
+          }
+        }
+      }
+    },
     "It does not run alone: Splash uses it to make other models write faster." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1954,6 +2130,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il s'installe avec Homebrew, absent lui aussi de ce Mac. Installe d'abord Homebrew, puis lance cette commande."
+          }
+        }
+      }
+    },
+    "It refuses the key" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il refuse la clé"
           }
         }
       }
@@ -2046,6 +2233,17 @@
         }
       }
     },
+    "Its running model" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son modèle en marche"
+          }
+        }
+      }
+    },
     "Kanonotan" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2064,6 +2262,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kanonotan peut ouvrir ton terminal et l'installer avec cette commande."
+          }
+        }
+      }
+    },
+    "Kanonotan measures the speed of each one, with a short text, and counts what waits there. Where two are about as fast, the first of the list is preferred: drag them to change the order. A model is never split, and the computers may run different ones. Turn off one whose model does not suit you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan mesure la vitesse de chacun, avec un texte court, et compte ce qui y attend. À vitesse proche, le premier de la liste est préféré : fais-les glisser pour changer l’ordre. Un modèle n’est jamais découpé, et les ordinateurs peuvent en servir de différents. Désactive celui dont le modèle ne te convient pas."
           }
         }
       }
@@ -2310,6 +2519,17 @@
         }
       }
     },
+    "Measuring its speed…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mesure de sa vitesse…"
+          }
+        }
+      }
+    },
     "Memory" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2497,6 +2717,17 @@
         }
       }
     },
+    "My PC" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mon PC"
+          }
+        }
+      }
+    },
     "Name" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2669,6 +2900,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Aucun modèle ne tourne"
+          }
+        }
+      }
+    },
+    "No model runs there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun modèle n’y tourne"
           }
         }
       }
@@ -2893,6 +3135,17 @@
         }
       }
     },
+    "Once a computer answers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dès qu’un ordinateur répond"
+          }
+        }
+      }
+    },
     "Once a model runs" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3091,6 +3344,17 @@
         }
       }
     },
+    "Paste it in a terminal of this Mac, in the folder of your project." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colle-la dans un terminal de ce Mac, dans le dossier de ton projet."
+          }
+        }
+      }
+    },
     "Paste it in the terminal of the other computer, a Mac or a PC with Linux, where the agent is installed. It holds your key." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3267,6 +3531,17 @@
         }
       }
     },
+    "Reads %@ tokens/s, writes %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lit %1$@ tokens/s, en écrit %2$@"
+          }
+        }
+      }
+    },
     "Reads %@ tokens/s. OpenCode and Hermes send less: about %@." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3344,6 +3619,28 @@
         }
       }
     },
+    "Remove" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer"
+          }
+        }
+      }
+    },
+    "Remove this computer?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer cet ordinateur ?"
+          }
+        }
+      }
+    },
     "Remove This Question" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3362,6 +3659,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Supprimer le token"
+          }
+        }
+      }
+    },
+    "Remove…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retirer…"
           }
         }
       }
@@ -3549,6 +3857,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Voir des modèles qui tournent"
+          }
+        }
+      }
+    },
+    "Share the requests between your computers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Répartir les requêtes entre tes ordinateurs"
           }
         }
       }
@@ -4378,6 +4697,17 @@
         }
       }
     },
+    "The apps of this Mac need no key. The address of the Server page stays as it is, for this Mac alone." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les apps de ce Mac n’ont pas besoin de clé. L’adresse de la page Serveur ne change pas, pour ce Mac seul."
+          }
+        }
+      }
+    },
     "The commands below carry the certificate of this Mac. Other apps must be told to trust it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4576,6 +4906,17 @@
         }
       }
     },
+    "The one that is loaded" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celui qui est chargé"
+          }
+        }
+      }
+    },
     "The port %lld is in use. Choose another one." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4693,6 +5034,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limite de réflexion (tokens)"
+          }
+        }
+      }
+    },
+    "This address is not one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cette adresse n’en est pas une."
+          }
+        }
+      }
+    },
+    "This certificate cannot be read. Copy it again from the other Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce certificat est illisible. Copie-le à nouveau depuis l’autre Mac."
           }
         }
       }
@@ -5070,6 +5433,17 @@
         }
       }
     },
+    "Unchanged" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inchangée"
+          }
+        }
+      }
+    },
     "Unknown" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -5110,6 +5484,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mises à jour"
+          }
+        }
+      }
+    },
+    "Use it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’utiliser"
           }
         }
       }
@@ -5395,6 +5780,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Écrits"
+          }
+        }
+      }
+    },
+    "Your agents keep one address. Each request goes to the computer that should answer it first." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes agents gardent une seule adresse. Chaque requête va à l’ordinateur qui devrait y répondre le premier."
           }
         }
       }

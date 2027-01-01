@@ -13,6 +13,8 @@ public final class Relay: Sendable {
         /// The private networks of this Mac, for who has the key, and nothing but the API.
         /// Encrypted where there is an identity to show.
         case network(key: String, identity: ServerIdentity? = nil)
+        /// The apps of this Mac, for all the computers of the fleet.
+        case fleet(Fleet)
     }
 
     public struct Failure: Error, LocalizedError {
@@ -158,12 +160,12 @@ public final class Relay: Sendable {
 
     private var isNetwork: Bool { if case .network = reach { true } else { false } }
 
-    private func hold(_ descriptor: Int32) -> Bool {
+    func hold(_ descriptor: Int32) -> Bool {
         state.withLock { !$0.isStopped && $0.open.count < Self.connectionLimit && $0.open.insert(descriptor).inserted }
     }
 
     /// Closed under the lock, or `stop` could shut down a descriptor given to another file meanwhile.
-    private func release(_ descriptor: Int32) {
+    func release(_ descriptor: Int32) {
         state.withLock { $0.open.remove(descriptor); close(descriptor) }
     }
 
@@ -187,6 +189,10 @@ public final class Relay: Sendable {
         if case .guarded = reach {
             guard head.isFromThisMac else { return Self.refuse(client, 403, "only the apps of this Mac may use this server") }
             head.closeAfter()
+        }
+        if case .fleet(let fleet) = reach {
+            guard head.isFromThisMac else { return Self.refuse(client, 403, "only the apps of this Mac may use this server") }
+            return route(client, head, Data(data[found.upperBound...]), by: fleet)
         }
         let server = socket(AF_INET, SOCK_STREAM, 0)
         guard server >= 0 else { return Self.refuse(client, 503, "this Mac has too many connections") }
@@ -262,7 +268,7 @@ public final class Relay: Sendable {
         return found.sorted { ($0.name.hasPrefix("en") ? 0 : 1, $0.name) < ($1.name.hasPrefix("en") ? 0 : 1, $1.name) }.map(\.address)
     }
 
-    private static func withAddress(_ address: UInt32, _ port: Int, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
+    static func withAddress(_ address: UInt32, _ port: Int, _ body: (UnsafePointer<sockaddr>, socklen_t) -> Int32) -> Int32 {
         var full = sockaddr_in()
         full.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
         full.sin_family = sa_family_t(AF_INET)
@@ -276,7 +282,7 @@ public final class Relay: Sendable {
         setsockopt(descriptor, level, option, &value, socklen_t(MemoryLayout<Int32>.size))
     }
 
-    private static func prepare(_ descriptor: Int32) {
+    static func prepare(_ descriptor: Int32) {
         _ = fcntl(descriptor, F_SETFD, FD_CLOEXEC)
         set(descriptor, SOL_SOCKET, SO_NOSIGPIPE, 1)
         set(descriptor, IPPROTO_TCP, TCP_NODELAY, 1)
@@ -285,18 +291,35 @@ public final class Relay: Sendable {
         set(descriptor, IPPROTO_TCP, TCP_KEEPALIVE, 60)
     }
 
-    private static func limit(_ descriptor: Int32, seconds: Int) {
+    static func limit(_ descriptor: Int32, seconds: Int) {
         var time = timeval(tv_sec: seconds, tv_usec: 0)
         setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &time, socklen_t(MemoryLayout<timeval>.size))
     }
 
-    /// Nil at the end.
+    /// Waits for what `event` names, for half a second at most. Between two local sockets the system now and then forgets to
+    /// wake who waits, the end of the other one above all (14 times in 200,000 on macOS 27): who waits looks again by itself.
+    private static func pause(_ descriptor: Int32, _ event: Int32) {
+        var one = pollfd(fd: descriptor, events: Int16(event), revents: 0)
+        _ = poll(&one, 1, 500)
+    }
+
+    /// Nil at the end, or once `limit` is over.
     static func read(_ descriptor: Int32) -> Data? {
         var buffer = [UInt8](repeating: 0, count: 1 << 16)
+        var time = timeval(), size = socklen_t(MemoryLayout<timeval>.size)
+        getsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &time, &size)
+        let end = time.tv_sec > 0 ? ContinuousClock.now + .seconds(time.tv_sec) : nil
         while true {
-            let count = recv(descriptor, &buffer, buffer.count, 0)
+            let count = recv(descriptor, &buffer, buffer.count, MSG_DONTWAIT)
             if count > 0 { return Data(buffer[..<count]) }
-            if count == 0 || errno != EINTR { return nil }
+            if count == 0 { return nil }
+            switch errno {
+            case EINTR: continue
+            case EAGAIN:
+                if let end, ContinuousClock.now >= end { return nil }
+                pause(descriptor, POLLIN)
+            default: return nil
+            }
         }
     }
 
@@ -304,20 +327,33 @@ public final class Relay: Sendable {
         data.withUnsafeBytes { bytes in
             var done = 0
             while done < bytes.count {
-                let count = send(descriptor, bytes.baseAddress! + done, bytes.count - done, 0)
-                if count > 0 { done += count } else if errno != EINTR { return false }
+                let count = send(descriptor, bytes.baseAddress! + done, bytes.count - done, MSG_DONTWAIT)
+                if count > 0 { done += count; continue }
+                switch errno {
+                case EINTR: continue
+                case EAGAIN: pause(descriptor, POLLOUT)
+                case ENOBUFS: usleep(1_000)
+                default: return false
+                }
             }
             return true
         }
     }
 
     /// In the words of both APIs.
-    private static func refuse(_ client: Int32, _ status: Int, _ message: String) {
-        let names = [400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 503: "Service Unavailable"]
-        let body = #"{"type":"error","error":{"type":"kanonotan","message":"\#(message)"}}"#
+    static func refuse(_ client: Int32, _ status: Int, _ message: String) { answer(client, status, problem(message)) }
+
+    static func problem(_ message: String) -> String { #"{"type":"error","error":{"type":"kanonotan","message":"\#(message)"}}"# }
+
+    static func whole(_ status: Int, _ body: String) -> Data {
+        let names = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 411: "Length Required", 413: "Content Too Large", 503: "Service Unavailable"]
         let head = "HTTP/1.1 \(status) \(names[status] ?? "Error")\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n"
             + (status == 503 ? "Retry-After: 2\r\n" : "") + "Connection: close\r\n\r\n"
-        guard write(Data((head + body).utf8), to: client) else { return }
+        return Data((head + body).utf8)
+    }
+
+    static func answer(_ client: Int32, _ status: Int, _ body: String) {
+        guard write(whole(status, body), to: client) else { return }
         // Closed with bytes unread, the connection would lose the answer.
         shutdown(client, SHUT_WR)
         limit(client, seconds: 1)
@@ -384,6 +420,18 @@ struct HTTPHead: Sendable {
 
     /// One request per connection: the next one is looked at, too.
     mutating func closeAfter() { lines = [lines[0], "Connection: close"] + lines.dropFirst().filter { !["connection", "keep-alive"].contains(Self.name(of: $0)) } }
+
+    /// Marks a request that one Kanonotan passes to another.
+    static let hop = "x-kanonotan-hop"
+
+    /// For a computer of the fleet: with its key, not the client's, and nothing that tells of the page or the app that asks.
+    func forward(to member: Fleet.Member, length: Int) -> HTTPHead {
+        let dropped: Set<String> = ["host", "authorization", "x-api-key", "connection", "keep-alive", "content-length", "expect", "origin", "referer", "cookie", Self.hop]
+        var new = self
+        new.lines = [lines[0], "Host: \(member.host):\(member.port)", "Connection: close", "Content-Length: \(length)", "X-Kanonotan-Hop: 1"]
+            + (member.key.map { ["Authorization: Bearer \($0)"] } ?? []) + lines.dropFirst().filter { !dropped.contains(Self.name(of: $0) ?? "") }
+        return new
+    }
 
     /// The key stays here, and the server knows this Mac by its own name only.
     mutating func enter() {

@@ -8,9 +8,14 @@ struct LoadTests {
         let first = meter.read()
         #expect(first.processor == nil && first.memory == Int64(ProcessInfo.processInfo.physicalMemory))
         #expect(first.used > 1 << 30 && first.used < first.memory && first.used + first.available == first.memory)
-        try await Task.sleep(for: .milliseconds(300))
-        let share = try #require(meter.read().processor)
-        #expect((0...1).contains(share))
+        // The system counts when it likes, a busy one later.
+        var share: Double?
+        for _ in 0..<20 where share == nil {
+            try await Task.sleep(for: .milliseconds(200))
+            share = meter.read().processor
+        }
+        let found = try #require(share)
+        #expect((0...1).contains(found))
     }
 
     @Test func comparesTwoReadings() {

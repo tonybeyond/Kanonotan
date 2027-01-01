@@ -36,6 +36,8 @@
 	</dict>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Kanonotan contributors. MIT License.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Kanonotan sends requests to the computers you add, and answers them if you allow it.</string>
 	<key>SUFeedURL</key>
 	<string>$(UPDATE_FEED_URL)</string>
 	<key>SUPublicEDKey</key>

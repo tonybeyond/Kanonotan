@@ -1,0 +1,373 @@
+import KanonotanKit
+import Observation
+import SwiftUI
+
+/// The computers that share the requests, behind one address of this Mac.
+@Observable final class Machines {
+    private struct Kept: Codable {
+        var nodes: [Node] = []
+        /// Where this Mac comes among them.
+        var herePlace = 0
+        var usesHere = true
+    }
+
+    private static let onKey = "sharesRequests", portKey = "sharedPort"
+    private let file: URL
+    private let fleet = Fleet()
+    private var kept: Kept
+    private(set) var isOn = false
+    private(set) var port = UserDefaults.standard.object(forKey: portKey) as? Int ?? 8020
+    private(set) var problem: String?
+    private(set) var reports: [String: Fleet.Report] = [:]
+    /// The longest one among those that answer.
+    private(set) var context: Int?
+    @ObservationIgnored private var relay: Relay?
+    @ObservationIgnored private var watch: Task<Void, Never>?
+    /// The port of the model of this Mac and what it can take; nil while none is ready.
+    @ObservationIgnored var here: () -> (port: Int, health: NodeHealth)? = { nil }
+
+    init(file: URL) {
+        self.file = file
+        kept = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
+    }
+
+    enum Row: Identifiable, Hashable {
+        case here, node(Node)
+        var id: String { switch self { case .here: Fleet.Member.here; case .node(let node): node.id.uuidString } }
+    }
+
+    /// In the order they are used.
+    var rows: [Row] {
+        var rows = kept.nodes.map(Row.node)
+        rows.insert(.here, at: min(max(kept.herePlace, 0), rows.count))
+        return rows
+    }
+
+    var usesHere: Bool { kept.usesHere }
+    var address: String { "http://127.0.0.1:\(port)" }
+
+    /// At the opening of the app.
+    func resume() { if UserDefaults.standard.bool(forKey: Self.onKey) { open() } }
+
+    func set(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: Self.onKey)
+        if on { open() } else { close() }
+    }
+
+    func setPort(_ new: Int) {
+        let new = min(max(new, 1024), 65_535)
+        guard new != port else { return }
+        port = new
+        UserDefaults.standard.set(new, forKey: Self.portKey)
+        if isOn || problem != nil { close(); open() }
+    }
+
+    private func open() {
+        guard relay == nil else { return }
+        do {
+            relay = try Relay(port: port, reach: .fleet(fleet), target: 0)
+            (isOn, problem) = (true, nil)
+            gather()
+            watch = Task { [weak self] in
+                // Often for what runs, rarely for what asks the network.
+                for count in 0... {
+                    guard let self, !Task.isCancelled else { return }
+                    if count % 8 == 0 { await fleet.refresh() }
+                    update()
+                    try? await Task.sleep(for: .seconds(2))
+                }
+            }
+        } catch { problem = String(localized: "The port \(port) is in use. Choose another one.") }
+    }
+
+    private func close() {
+        watch?.cancel()
+        relay?.stop()
+        (relay, watch, isOn, problem, reports, context) = (nil, nil, false, nil, [:], nil)
+    }
+
+    /// Tells the fleet who belongs to it.
+    private func gather() {
+        fleet.set(rows.compactMap { row in
+            switch row {
+            case .here: kept.usesHere ? Fleet.Member(port: here()?.port ?? 0) : nil
+            case .node(let node): node.isOn ? Fleet.Member(node, key: try? Self.store(node.id).token()) : nil
+            }
+        })
+        update()
+    }
+
+    private func update() {
+        guard isOn else { return }
+        fleet.setHere(here()?.health)
+        // Only what changed: each change has the views computed again.
+        if case let new = fleet.reports, new != reports { reports = new }
+        if case let new = fleet.context, new != context { context = new }
+    }
+
+    /// The model of this Mac started, stopped or moved.
+    func hereChanged() { if isOn { gather() } }
+
+    /// Asks one again at once, after a change.
+    func check() async {
+        guard isOn else { return }
+        await fleet.refresh()
+        update()
+    }
+
+    // MARK: The list
+
+    private static func store(_ id: Node.ID) -> TokenStore { TokenStore(service: "Kanonotan", account: "computer \(id.uuidString)") }
+
+    /// Without its key, which stays in the keychain. Nil where the keychain has none.
+    func hasKey(_ node: Node) -> Bool { (try? Self.store(node.id).token()) != nil }
+
+    /// A nil key leaves the one that is kept; an empty one removes it.
+    func save(_ node: Node, key: String?) throws {
+        if let key { try Self.store(node.id).save(key) }
+        var new = kept
+        if let place = new.nodes.firstIndex(where: { $0.id == node.id }) { new.nodes[place] = node } else {
+            new.nodes.append(node)
+        }
+        try keep(new)
+        Task { await check() }
+    }
+
+    func remove(_ node: Node) throws {
+        var new = kept
+        guard let place = new.nodes.firstIndex(where: { $0.id == node.id }) else { return }
+        new.nodes.remove(at: place)
+        if place < new.herePlace { new.herePlace -= 1 }
+        try keep(new)
+        try Self.store(node.id).save(nil)
+    }
+
+    func use(_ row: Row, _ on: Bool) throws {
+        var new = kept
+        switch row {
+        case .here: new.usesHere = on
+        case .node(let node): if let place = new.nodes.firstIndex(where: { $0.id == node.id }) { new.nodes[place].isOn = on }
+        }
+        try keep(new)
+        if on { Task { await check() } }
+    }
+
+    func move(_ from: IndexSet, to: Int) throws {
+        var all = rows
+        all.move(fromOffsets: from, toOffset: to)
+        var new = kept
+        new.nodes = all.compactMap { if case .node(let node) = $0 { node } else { nil } }
+        new.herePlace = all.firstIndex(of: .here) ?? 0
+        try keep(new)
+    }
+
+    private func keep(_ new: Kept) throws {
+        try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(new).write(to: file, options: .atomic)
+        kept = new
+        if isOn { gather() }
+    }
+}
+
+struct MachinesView: View {
+    @Environment(AppModel.self) private var app
+    @State private var port = 0
+    @State private var edited: Edited?
+    @State private var removed: Node?
+    @State private var problem: String?
+
+    private struct Edited: Identifiable {
+        let node: Node?
+        let id = UUID()
+    }
+
+    private var machines: Machines { app.machines }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: Binding { machines.isOn } set: { machines.set($0) }) {
+                    Text("Share the requests between your computers")
+                    Text("Your agents keep one address. Each request goes to the computer that should answer it first.")
+                }
+                if let problem = machines.problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if machines.isOn || machines.problem != nil {
+                    TextField("Port", value: $port, format: .number.grouping(.never)).onSubmit { machines.setPort(port); port = machines.port }
+                }
+                if machines.isOn {
+                    let full = machines.address + "/v1"
+                    LabeledContent {
+                        Text(verbatim: full).monospaced().textSelection(.enabled)
+                        CopyButton(title: "Copy", text: full)
+                    } label: {
+                        Text("Address")
+                        Text("For Claude Code and apps made for Claude, without /v1.")
+                    }
+                    LabeledContent("Model name") { Text(verbatim: ServeSettings.clientName).monospaced().textSelection(.enabled) }
+                    LabeledContent {
+                        if let context = machines.context {
+                            ForEach([Agent.claude, .opencode, .codex]) { agent in
+                                if let command = agent.directCommand(port: machines.port, context: context) { CopyButton(title: "\(agent.title)", text: command) }
+                            }
+                        } else { Text("Once a computer answers").foregroundStyle(.secondary) }
+                    } label: {
+                        Text("Copy a command")
+                        Text("Paste it in a terminal of this Mac, in the folder of your project.")
+                    }
+                }
+            } footer: {
+                Text("The apps of this Mac need no key. The address of the Server page stays as it is, for this Mac alone.")
+            }
+            Section {
+                List {
+                    ForEach(machines.rows) { row in
+                        MachineRow(row: row, edit: { edited = Edited(node: $0) }, remove: { removed = $0 }, use: { on in attempt { try machines.use(row, on) } })
+                    }
+                    .onMove { from, to in attempt { try machines.move(from, to: to) } }
+                }
+                Button("Add a Computer…", systemImage: "plus") { edited = Edited(node: nil) }
+                if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            } header: {
+                Text("Computers")
+            } footer: {
+                Text("Kanonotan measures the speed of each one, with a short text, and counts what waits there. Where two are about as fast, the first of the list is preferred: drag them to change the order. A model is never split, and the computers may run different ones. Turn off one whose model does not suit you.")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Computers")
+        .onAppear { port = machines.port }
+        .sheet(item: $edited) { MachineEditor(node: $0.node) }
+        .confirmationDialog("Remove this computer?", isPresented: Binding { removed != nil } set: { if !$0 { removed = nil } }, presenting: removed) { node in
+            Button("Remove", role: .destructive) { attempt { try machines.remove(node) } }
+        } message: { node in Text("\(node.name) gets no more requests, and its key leaves the keychain.") }
+    }
+
+    private func attempt(_ work: () throws -> Void) {
+        do { try work(); problem = nil } catch { problem = error is TokenStore.Failure ? String(localized: "The keychain refused the key.") : error.localizedDescription }
+    }
+}
+
+private struct MachineRow: View {
+    @Environment(AppModel.self) private var app
+    let row: Machines.Row
+    let edit: (Node) -> Void
+    let remove: (Node) -> Void
+    let use: (Bool) -> Void
+
+    private var isUsed: Bool { switch row { case .here: app.machines.usesHere; case .node(let node): node.isOn } }
+    private var report: Fleet.Report? { app.machines.reports[row.id] }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                switch row {
+                case .here: Text("This Mac")
+                case .node(let node): Text(verbatim: node.name)
+                }
+                Text(state).font(.callout).foregroundStyle(.secondary)
+                if isUsed, app.machines.isOn, let report, report.health != nil {
+                    if let pace = report.pace {
+                        Text("Reads \(Self.speed(pace.read)) tokens/s, writes \(Self.speed(pace.write))").font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                    } else if report.isMeasuring { Text("Measuring its speed…").font(.callout).foregroundStyle(.secondary) }
+                }
+                if let report, report.served + report.missed + report.running > 0 {
+                    Text("\(report.running) running · \(report.served) answered · \(report.missed) left to another").font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            Spacer()
+            if case .node(let node) = row {
+                Button("Edit…") { edit(node) }
+                Button("Remove…") { remove(node) }
+            }
+            Toggle("Use it", isOn: Binding { isUsed } set: { use($0) }).labelsHidden().toggleStyle(.switch).controlSize(.small)
+        }
+        .padding(.vertical, 2)
+    }
+
+    private static func speed(_ seconds: Double) -> String { (1 / max(seconds, 0.000_01)).formatted(.number.precision(.significantDigits(2))) }
+
+    private var color: Color {
+        guard app.machines.isOn, isUsed else { return .secondary }
+        if report?.health != nil { return .green }
+        return report?.problem == nil || report?.problem == .noModel ? .secondary : .orange
+    }
+
+    private var state: String {
+        guard isUsed else { return String(localized: "Not used") }
+        guard app.machines.isOn else { if case .node(let node) = row { return "\(node.host):\(node.port)" } else { return String(localized: "Its running model") } }
+        if let health = report?.health {
+            let name = health.title ?? health.model
+            let context = health.context.map { String(localized: "\($0.formatted()) tokens of context") }
+            return [name, context, String(localized: "\(health.slots) at once")].compactMap(\.self).joined(separator: " · ")
+        }
+        return switch report?.problem {
+        case .unreachable: String(localized: "It does not answer")
+        case .refusedKey: String(localized: "It refuses the key")
+        case .noModel: String(localized: "No model runs there")
+        case nil: String(localized: "Asking it…")
+        }
+    }
+}
+
+private struct MachineEditor: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let node: Node?
+    @State private var name = ""
+    @State private var address = ""
+    @State private var key = ""
+    @State private var certificate = ""
+    @State private var model = ""
+    @State private var hadKey = false
+    @State private var problem: String?
+
+    var body: some View {
+        Form {
+            Section {
+                TextField("Name", text: $name, prompt: Text("My PC"))
+                TextField("Address", text: $address, prompt: Text(verbatim: "100.90.1.2:1234"))
+                SecureField("Key", text: $key, prompt: hadKey && !isElsewhere ? Text("Unchanged") : Text("If it wants one"))
+                TextField("Model", text: $model, prompt: Text("The one that is loaded"))
+                TextField("Certificate", text: $certificate, prompt: Text("For a Kanonotan that encrypts"), axis: .vertical).lineLimit(1...3)
+            } header: {
+                Text(node == nil ? "Add a Computer" : "Edit the Computer")
+            } footer: {
+                Text("Another Mac with Kanonotan: copy the address, the key and the certificate from its Server page. A PC: the address of LM Studio, or of another server with the API of OpenAI, opened to this Mac. Without a certificate nothing is encrypted, unless your network does it, as NetBird and Tailscale do.")
+            }
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        }
+        .formStyle(.grouped)
+        .frame(width: 520)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .confirmationAction) { Button(node == nil ? "Add" : "Save") { save() }.disabled(address.trimmingCharacters(in: .whitespaces).isEmpty) }
+        }
+        .onAppear {
+            guard let node else { return }
+            (name, address, certificate, model) = (node.name, "\(node.host):\(node.port)", node.certificate ?? "", node.model ?? "")
+            hadKey = app.machines.hasKey(node)
+        }
+    }
+
+    /// The key it had belongs to the computer at the former address.
+    private var isElsewhere: Bool {
+        guard let node, let place = Node.place(in: address) else { return false }
+        return place.host != node.host || place.port != node.port
+    }
+
+    private func save() {
+        func clean(_ text: String) -> String? { let text = text.trimmingCharacters(in: .whitespacesAndNewlines); return text.isEmpty ? nil : text }
+        guard let place = Node.place(in: address) else { problem = String(localized: "This address is not one."); return }
+        let authority = clean(certificate)
+        if let authority { guard Node.isCertificate(authority) else { problem = String(localized: "This certificate cannot be read. Copy it again from the other Mac."); return } }
+        if place.isSecure, authority == nil { problem = String(localized: "An https address needs the certificate of the other Mac."); return }
+        var new = node ?? Node(name: "", host: "", port: 0)
+        (new.name, new.host, new.port) = (clean(name) ?? place.host, place.host, place.port ?? (authority == nil ? 1234 : 8010))
+        (new.certificate, new.model) = (authority, clean(model))
+        do {
+            try app.machines.save(new, key: clean(key) ?? (isElsewhere ? "" : nil))
+            dismiss()
+        } catch { problem = error is TokenStore.Failure ? String(localized: "The keychain refused the key.") : error.localizedDescription }
+    }
+}

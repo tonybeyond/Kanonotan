@@ -58,7 +58,9 @@ final class FakeServer: @unchecked Sendable {
             send(client, bytes, bytes.count, 0)
             if isSlow {
                 usleep(50_000)
-                if recv(client, &buffer, 1, MSG_DONTWAIT) == 0 { lock.withLock { left += 1 }; return }
+                let count = recv(client, &buffer, 1, MSG_DONTWAIT)
+                // Closed, or cut with part of the answer unread.
+                if count == 0 || count < 0 && errno != EAGAIN { lock.withLock { left += 1 }; return }
             }
         }
     }

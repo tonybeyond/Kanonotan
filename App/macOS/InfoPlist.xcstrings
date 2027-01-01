@@ -1,0 +1,23 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kanonotan sends requests to the computers you add, and answers them if you allow it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kanonotan envoie des requêtes aux ordinateurs que tu ajoutes, et leur répond si tu l’autorises."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

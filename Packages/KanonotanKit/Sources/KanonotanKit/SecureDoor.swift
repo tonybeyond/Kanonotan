@@ -64,7 +64,7 @@ final class SecureDoor: Sendable {
     }
 
     /// False when who comes does not agree on the encryption, if there is one, or takes too long.
-    private static func greet(_ connection: NWConnection) -> Bool {
+    static func greet(_ connection: NWConnection, seconds: Int = 15) -> Bool {
         let isSettled = DispatchSemaphore(value: 0), isReady = Box<Bool>()
         connection.stateUpdateHandler = { state in
             switch state {
@@ -74,11 +74,12 @@ final class SecureDoor: Sendable {
             }
         }
         connection.start(queue: DispatchQueue(label: "Kanonotan.SecureDoor.connection"))
-        return isSettled.wait(timeout: .now() + 15) == .success && isReady.value == true
+        return isSettled.wait(timeout: .now() + .seconds(seconds)) == .success && isReady.value == true
     }
 
     /// Both ways, until both ends are done; closes `door`.
-    private static func carry(_ connection: NWConnection, _ door: Int32) {
+    /// With `untilLeft`, all ends as soon as `door` is left, even while the other computer takes nothing more.
+    static func carry(_ connection: NWConnection, _ door: Int32, untilLeft: Bool = false) {
         let hasRead = DispatchSemaphore(value: 0)
         Thread.detachNewThread {
             while let data = receive(connection) {
@@ -89,10 +90,14 @@ final class SecureDoor: Sendable {
             hasRead.signal()
         }
         var isOpen = true
-        while isOpen, let data = Relay.read(door) { isOpen = send(data, on: connection) }
-        if !isOpen { shutdown(door, SHUT_RDWR) }
-        // What was sent still leaves before the connection closes; the other thread is woken.
-        connection.cancel()
+        while isOpen, let data = Relay.read(door) { isOpen = send(data, on: connection, while: untilLeft ? door : nil) }
+        if isOpen {
+            // What was sent still leaves before the connection closes; the other thread is woken.
+            connection.cancel()
+        } else {
+            shutdown(door, SHUT_RDWR)
+            connection.forceCancel()
+        }
         hasRead.wait()
         close(door)
     }
@@ -108,13 +113,18 @@ final class SecureDoor: Sendable {
         return got.value.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    private static func send(_ data: Data, on connection: NWConnection) -> Bool {
+    private static func send(_ data: Data, on connection: NWConnection, while door: Int32? = nil) -> Bool {
         let isDone = DispatchSemaphore(value: 0), problem = Box<NWError>()
         connection.send(content: data, completion: .contentProcessed { error in
             problem.value = error
             isDone.signal()
         })
-        isDone.wait()
+        guard let door else { isDone.wait(); return problem.value == nil }
+        while isDone.wait(timeout: .now() + 1) == .timedOut {
+            // macOS only tells it to who asks for it.
+            var one = pollfd(fd: door, events: Int16(POLLHUP), revents: 0)
+            if poll(&one, 1, 0) > 0, one.revents & Int16(POLLHUP) != 0 { return false }
+        }
         return problem.value == nil
     }
 }
