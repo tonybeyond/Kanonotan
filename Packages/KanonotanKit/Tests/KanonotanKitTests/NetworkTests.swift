@@ -86,6 +86,17 @@ struct NetworkTests {
         try Relay(port: port, reach: reach, target: server.port).stop()
     }
 
+    /// Encryption is turned on and off where others just asked, in clear or not.
+    @Test(.timeLimit(.minutes(1))) func changesEncryptionOnTheSamePort() throws {
+        let server = try FakeServer(from: 22_100, reply: ["HTTP/1.1 200 OK\r\n\r\nok"]), port = try #require(Relay.freePort(from: 22_150))
+        let identity = try PrivateAuthority().identity(addresses: ["127.0.0.1"], names: [])
+        for (scheme, own) in [("http", nil), ("https", identity), ("http", nil), ("https", identity)] {
+            let relay = try Relay(port: port, reach: .network(key: "k", identity: own), target: server.port)
+            defer { relay.stop() }
+            #expect(try run("/usr/bin/curl", ["-sk", "-m", "10", "-H", "x-api-key: k", "\(scheme)://127.0.0.1:\(port)/v1/models"]).0 == "ok")
+        }
+    }
+
     /// An answer that gives no length ends with the connection: whole, and at once.
     @Test(.timeLimit(.minutes(1))) func endsAnEncryptedAnswer() throws {
         let server = try FakeServer(from: 21_900, reply: ["HTTP/1.1 200 OK\r\n\r\n"] + Array(repeating: String(repeating: "y", count: 100_000), count: 80))

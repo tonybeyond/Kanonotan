@@ -37,8 +37,8 @@ public final class Relay: Sendable {
     public init(port: Int, reach: Reach, target: Int, recorder: TextRecorder? = nil) throws {
         (self.reach, self.recorder, self.port) = (reach, recorder, port)
         self.target = Mutex(target)
-        let isLocal = if case .network = reach { false } else { true }
-        if case .network(_, let identity?) = reach {
+        // Encrypted or not, by the same door: after a plain listener, the system refuses it the port for 30 seconds.
+        if case .network(_, let identity) = reach {
             listener = -1
             // The system would wait for the port instead of refusing it.
             guard Self.soon({ Self.isFree(port, on: INADDR_ANY) }) else { throw Failure(port: port, reason: String(cString: strerror(EADDRINUSE))) }
@@ -64,7 +64,7 @@ public final class Relay: Sendable {
         Self.set(listener, SOL_SOCKET, SO_REUSEADDR, 1)
         _ = fcntl(listener, F_SETFD, FD_CLOEXEC)
         let own = listener
-        guard Self.soon({ Self.withAddress(isLocal ? INADDR_LOOPBACK : INADDR_ANY, port) { bind(own, $0, $1) } == 0 }), listen(listener, SOMAXCONN) == 0 else {
+        guard Self.soon({ Self.withAddress(INADDR_LOOPBACK, port) { bind(own, $0, $1) } == 0 }), listen(listener, SOMAXCONN) == 0 else {
             let reason = String(cString: strerror(errno))
             close(listener)
             throw Failure(port: port, reason: reason)
@@ -135,14 +135,13 @@ public final class Relay: Sendable {
             }
             if state.withLock({ $0.isStopped }) { close(client); return }
             let address = UInt32(bigEndian: peer.sin_addr.s_addr)
-            if case .network = reach, !Self.isPrivate(address) { close(client); continue }
             guard hold(client) else { close(client); continue }
             Self.prepare(client)
             Thread.detachNewThread { [self] in serveAndRelease(client, from: address) }
         }
     }
 
-    /// For one who comes through the encrypted door.
+    /// For one who comes through the door.
     private func enter(_ address: UInt32) -> (relay: Int32, door: Int32)? {
         guard Self.isPrivate(address) else { return nil }
         var ends: [Int32] = [-1, -1]

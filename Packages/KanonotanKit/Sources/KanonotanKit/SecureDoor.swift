@@ -2,19 +2,25 @@ import Foundation
 import Network
 import Security
 
-/// Listens for encrypted connections, and gives each to the relay as a plain socket of this process.
+/// Listens for connections from the network, encrypted where there is an identity, and gives each to the relay as a plain socket of this process.
 final class SecureDoor: Sendable {
     private let listener: NWListener
     private let queue = DispatchQueue(label: "Kanonotan.SecureDoor")
     private let hasLeft = DispatchSemaphore(value: 0)
 
     /// `enter` gets the address of who comes. It returns the relay's end of the socket, or nil to send them away; `serve` then works on it, in a thread of its own.
-    init(port: Int, identity: ServerIdentity, enter: @escaping @Sendable (UInt32) -> (relay: Int32, door: Int32)?, serve: @escaping @Sendable (Int32, UInt32) -> Void, giveUp: @escaping @Sendable (Int32) -> Void) throws {
-        let tls = NWProtocolTLS.Options(), tcp = NWProtocolTCP.Options()
-        guard let own = sec_identity_create(identity.value), let port = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { throw CocoaError(.coderInvalidValue) }
-        sec_protocol_options_set_local_identity(tls.securityProtocolOptions, own)
-        sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
-        sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions, "http/1.1")
+    init(port: Int, identity: ServerIdentity?, enter: @escaping @Sendable (UInt32) -> (relay: Int32, door: Int32)?, serve: @escaping @Sendable (Int32, UInt32) -> Void, giveUp: @escaping @Sendable (Int32) -> Void) throws {
+        let tcp = NWProtocolTCP.Options()
+        guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: port)) else { throw CocoaError(.coderInvalidValue) }
+        // Never in clear for want of a usable identity.
+        let tls = try identity.map { identity in
+            guard let own = sec_identity_create(identity.value) else { throw CocoaError(.coderInvalidValue) }
+            let tls = NWProtocolTLS.Options()
+            sec_protocol_options_set_local_identity(tls.securityProtocolOptions, own)
+            sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
+            sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions, "http/1.1")
+            return tls
+        }
         (tcp.noDelay, tcp.enableKeepalive, tcp.keepaliveIdle) = (true, true, 60)
         let parameters = NWParameters(tls: tls, tcp: tcp)
         parameters.allowLocalEndpointReuse = true
@@ -57,7 +63,7 @@ final class SecureDoor: Sendable {
         _ = hasLeft.wait(timeout: .now() + 3)
     }
 
-    /// False when who comes does not agree on the encryption, or takes too long.
+    /// False when who comes does not agree on the encryption, if there is one, or takes too long.
     private static func greet(_ connection: NWConnection) -> Bool {
         let isSettled = DispatchSemaphore(value: 0), isReady = Box<Bool>()
         connection.stateUpdateHandler = { state in
