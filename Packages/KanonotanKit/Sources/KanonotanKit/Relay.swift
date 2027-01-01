@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Network
 import Synchronization
 
 /// Passes HTTP requests on to the server of this Mac, byte for byte, one per connection as Splash wants it.
@@ -39,10 +40,20 @@ public final class Relay: Sendable {
             listener = -1
             // The system would wait for the port instead of refusing it.
             guard Self.soon({ Self.isFree(port, on: INADDR_ANY) }) else { throw Failure(port: port, reason: String(cString: strerror(EADDRINUSE))) }
-            do {
-                let new = try SecureDoor(port: port, identity: identity, enter: { [self] in enter($0) }, serve: { [self] in serveAndRelease($0, from: $1) }, giveUp: { [self] in release($0) })
-                door.withLock { $0 = new }
-            } catch { throw Failure(port: port, reason: error.localizedDescription) }
+            var problem: (any Error)?
+            // The look just taken can itself be held for an instant, by a program being started.
+            let isOpen = Self.soon {
+                do {
+                    let new = try SecureDoor(port: port, identity: identity, enter: { [self] in enter($0) }, serve: { [self] in serveAndRelease($0, from: $1) }, giveUp: { [self] in release($0) })
+                    door.withLock { $0 = new }
+                    return true
+                } catch {
+                    problem = error
+                    errno = if case NWError.posix(let code) = error { code.rawValue } else { 0 }
+                    return false
+                }
+            }
+            guard isOpen else { throw Failure(port: port, reason: problem?.localizedDescription ?? "") }
             return
         }
         listener = socket(AF_INET, SOCK_STREAM, 0)
