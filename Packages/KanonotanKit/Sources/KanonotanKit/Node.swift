@@ -51,7 +51,7 @@ public struct NodeHealth: Hashable, Sendable {
     static func kanonotan(_ data: Data) -> NodeHealth? {
         guard let all = models(data), let own = all.first(where: { $0["id"] as? String == ServeSettings.clientName }) else { return nil }
         let meta = own["meta"] as? [String: Any]
-        let title = all.lazy.compactMap { $0["id"] as? String }.first { $0 != ServeSettings.clientName }
+        let title = all.lazy.compactMap { $0["id"] as? String }.first { $0 != ServeSettings.clientName && !$0.hasPrefix(ServeSettings.clientName + "/") }
         return NodeHealth(model: ServeSettings.clientName, context: (own["context_length"] as? NSNumber ?? meta?["n_ctx"] as? NSNumber)?.intValue, title: title)
     }
 

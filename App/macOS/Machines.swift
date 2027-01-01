@@ -1,6 +1,7 @@
 import KanonotanKit
 import Observation
 import SwiftUI
+import SystemConfiguration
 
 /// The computers that share the requests, behind one address of this Mac.
 @Observable final class Machines {
@@ -11,13 +12,16 @@ import SwiftUI
         var usesHere = true
     }
 
-    private static let onKey = "sharesRequests", portKey = "sharedPort"
+    private static let onKey = "sharesRequests", portKey = "sharedPort", ruleKey = "sharingRule"
     private let file: URL
     private let fleet = Fleet()
     private var kept: Kept
     private(set) var isOn = false
     private(set) var port = UserDefaults.standard.object(forKey: portKey) as? Int ?? 8020
+    private(set) var rule = UserDefaults.standard.string(forKey: ruleKey).flatMap(Fleet.Rule.init) ?? .fastest
     private(set) var problem: String?
+    /// What agents call each computer.
+    private(set) var names: [String: String] = [:]
     private(set) var reports: [String: Fleet.Report] = [:]
     /// The longest one among those that answer.
     private(set) var context: Int?
@@ -29,6 +33,7 @@ import SwiftUI
     init(file: URL) {
         self.file = file
         kept = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
+        fleet.follow(rule)
     }
 
     enum Row: Identifiable, Hashable {
@@ -53,6 +58,17 @@ import SwiftUI
         UserDefaults.standard.set(on, forKey: Self.onKey)
         if on { open() } else { close() }
     }
+
+    func follow(_ new: Fleet.Rule) {
+        rule = new
+        UserDefaults.standard.set(new.rawValue, forKey: Self.ruleKey)
+        fleet.follow(new)
+    }
+
+    static var ownName: String { SCDynamicStoreCopyComputerName(nil, nil) as String? ?? "mac" }
+
+    /// Those an agent can ask for alone.
+    var choices: [(name: String, context: Int?)] { rows.compactMap { row in names[row.id].flatMap { name in reports[row.id]?.health.map { (name, $0.context) } } } }
 
     func setPort(_ new: Int) {
         let new = min(max(new, 1024), 65_535)
@@ -88,6 +104,13 @@ import SwiftUI
 
     /// Tells the fleet who belongs to it.
     private func gather() {
+        fleet.name(rows.map { row in
+            switch row {
+            case .here: (row.id, Self.ownName)
+            case .node(let node): (row.id, node.name)
+            }
+        })
+        names = fleet.names
         fleet.set(rows.compactMap { row in
             switch row {
             case .here: kept.usesHere ? Fleet.Member(port: here()?.port ?? 0) : nil
@@ -203,11 +226,16 @@ struct MachinesView: View {
                         Text("Address")
                         Text("For Claude Code and apps made for Claude, without /v1.")
                     }
-                    LabeledContent("Model name") { Text(verbatim: ServeSettings.clientName).monospaced().textSelection(.enabled) }
+                    LabeledContent {
+                        Text(verbatim: ServeSettings.clientName).monospaced().textSelection(.enabled)
+                    } label: {
+                        Text("Model name")
+                        Text("Kanonotan then chooses the computer.")
+                    }
                     LabeledContent {
                         if let context = machines.context {
                             ForEach([Agent.claude, .opencode, .codex]) { agent in
-                                if let command = agent.directCommand(port: machines.port, context: context) { CopyButton(title: "\(agent.title)", text: command) }
+                                if let command = agent.directCommand(port: machines.port, context: context, others: machines.choices) { CopyButton(title: "\(agent.title)", text: command) }
                             }
                         } else { Text("Once a computer answers").foregroundStyle(.secondary) }
                     } label: {
@@ -217,6 +245,23 @@ struct MachinesView: View {
                 }
             } footer: {
                 Text("The apps of this Mac need no key. The address of the Server page stays as it is, for this Mac alone.")
+            }
+            if machines.isOn {
+                Section {
+                    Picker("New conversations go to", selection: Binding { machines.rule } set: { machines.follow($0) }) {
+                        Text("The one that should answer first").tag(Fleet.Rule.fastest)
+                        Text("The first of the list that is free").tag(Fleet.Rule.order)
+                        Text("Each computer in turn").tag(Fleet.Rule.turns)
+                    }
+                } header: {
+                    Text("How they are shared")
+                } footer: {
+                    switch machines.rule {
+                    case .fastest: Text("Kanonotan compares the speed of each computer, what waits there and what it has read already. Where two are about as fast, the first of the list is preferred. A conversation may move to another computer.")
+                    case .order: Text("The next one only gets work once the one before is full. A conversation stays on its computer, unless it is full and one higher in the list is free.")
+                    case .turns: Text("Slow computers get as many conversations as quick ones, and the whole is then often slower. A conversation stays on its computer, as with the order of the list.")
+                    }
+                }
             }
             Section {
                 List {
@@ -230,7 +275,7 @@ struct MachinesView: View {
             } header: {
                 Text("Computers")
             } footer: {
-                Text("Kanonotan measures the speed of each one, with a short text, and counts what waits there. Where two are about as fast, the first of the list is preferred: drag them to change the order. A model is never split, and the computers may run different ones. Turn off one whose model does not suit you.")
+                Text("An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. Drag the computers to change their order. A model is never split, and they may run different ones: turn off one whose model does not suit you.")
             }
         }
         .formStyle(.grouped)
@@ -266,6 +311,7 @@ private struct MachineRow: View {
                 case .node(let node): Text(verbatim: node.name)
                 }
                 Text(state).font(.callout).foregroundStyle(.secondary)
+                if isUsed, app.machines.isOn, let name = app.machines.names[row.id] { Text(verbatim: name).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
                 if isUsed, app.machines.isOn, let report, report.health != nil {
                     if let pace = report.pace {
                         Text("Reads \(Self.speed(pace.read)) tokens/s, writes \(Self.speed(pace.write))").font(.callout).monospacedDigit().foregroundStyle(.secondary)

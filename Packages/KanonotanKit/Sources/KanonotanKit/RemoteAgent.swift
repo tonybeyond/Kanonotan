@@ -12,9 +12,11 @@ public struct RemoteAgent: Sendable {
     private let context: Int
     /// The authority the agent must trust, for an encrypted address.
     private let certificate: String?
+    /// The computers that can be asked for alone, for the agents that take several models.
+    private let others: [(name: String, context: Int?)]
 
-    public init(address: String, key: String, context: Int, certificate: String? = nil) {
-        (self.address, self.key, self.context, self.certificate) = (address, key, context, certificate)
+    public init(address: String, key: String, context: Int, certificate: String? = nil, others: [(name: String, context: Int?)] = []) {
+        (self.address, self.key, self.context, self.certificate, self.others) = (address, key, context, certificate, others)
     }
 
     /// For `sh`, `bash` and `zsh`. In parentheses: the terminal keeps nothing of it once the agent is closed.
@@ -58,13 +60,17 @@ public struct RemoteAgent: Sendable {
     }
 
     private func openCode(_ model: String) -> String {
-        let served = "kanonotan/\(model)", output = min(32_000, max(1, context / 4))
+        let served = "kanonotan/\(model)"
         let agents = Dictionary(uniqueKeysWithValues: ["build", "plan", "general", "explore", "title", "compaction"].map { ($0, ["model": served]) })
-        let limit = ["context": context, "input": max(1, context - output), "output": output]
+        func settings(_ name: String, _ context: Int) -> [String: Any] {
+            let output = min(32_000, max(1, context / 4))
+            return ["name": name, "reasoning": true, "limit": ["context": context, "input": max(1, context - output), "output": output]]
+        }
+        let models = Dictionary(([(model, context)] + others.map { ($0.name, $0.context ?? context) }).map { ($0.0, settings($0.0, $0.1)) }) { first, _ in first }
         let provider: [String: Any] = [
             "npm": "@ai-sdk/openai-compatible", "name": "Kanonotan",
             "options": ["baseURL": address + "/v1", "apiKey": key],
-            "models": [model: ["name": model, "reasoning": true, "limit": limit] as [String: Any]],
+            "models": models,
         ]
         let all: [String: Any] = ["model": served, "small_model": served, "agent": agents, "provider": ["kanonotan": provider]]
         let data = try? JSONSerialization.data(withJSONObject: all, options: [.sortedKeys, .withoutEscapingSlashes])

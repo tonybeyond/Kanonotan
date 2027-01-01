@@ -20,8 +20,8 @@ public enum Agent: String, CaseIterable, Identifiable, Sendable {
     }
 
     /// For a server that is not Splash's. Nil for an agent that only Splash sets up.
-    public func directCommand(port: Int, context: Int) -> String? {
-        RemoteAgent(address: "http://127.0.0.1:\(port)", key: "kanonotan", context: context).command(for: self)
+    public func directCommand(port: Int, context: Int, others: [(name: String, context: Int?)] = []) -> String? {
+        RemoteAgent(address: "http://127.0.0.1:\(port)", key: "kanonotan", context: context, others: others).command(for: self)
     }
 
     /// A script for the user's terminal. Their own shell runs it, as a login one, so that it finds the agent.

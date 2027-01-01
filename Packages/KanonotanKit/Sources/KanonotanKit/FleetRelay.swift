@@ -39,7 +39,7 @@ extension Relay {
     }
 
     func route(_ client: Int32, _ head: HTTPHead, _ start: Data, by fleet: Fleet) {
-        if head.method == "GET", head.path == "/v1/models" { return Self.answer(client, 200, Self.models(fleet.context)) }
+        if head.method == "GET", head.path == "/v1/models" { return Self.answer(client, 200, Self.models([(ServeSettings.clientName, fleet.context)] + fleet.open)) }
         guard head.method == "POST", FleetRequest.paths.contains(head.path) else { return Self.refuse(client, 404, "this address only takes the requests of a conversation") }
         guard let length = head.values("content-length").first.flatMap({ Int($0) }), length >= 0, head.values("transfer-encoding").isEmpty else {
             return Self.refuse(client, 411, "the request must tell its length")
@@ -57,8 +57,11 @@ extension Relay {
         defer { watch.end() }
         // From another Kanonotan, it goes no further, or two of them could send it back and forth.
         let isPassedOn = !head.values(HTTPHead.hop).isEmpty
+        let wish = isPassedOn ? .any : fleet.wish(request.model)
+        if wish == .unknown { return Self.refuse(client, 404, "no computer has the name that this request gives as its model") }
+        let only: String? = if case .one(let id) = wish { id } else { nil }
         var tried: Set<String> = [], refusal: Data?
-        while !watch.isGone, let (member, health) = fleet.take(request, except: tried, onlyHere: isPassedOn) {
+        while !watch.isGone, let (member, health) = fleet.take(request, except: tried, onlyHere: isPassedOn, only: only) {
             tried.insert(member.id)
             let (outcome, reply) = pass(request, head, to: member, health, for: client, watch)
             fleet.leave(member.id, request, outcome)
@@ -67,7 +70,7 @@ extension Relay {
         }
         guard !watch.isGone else { return }
         if let refusal { _ = Self.write(refusal, to: client) } else {
-            _ = Self.write(Self.whole(503, Self.problem("no computer can answer now")), to: client)
+            _ = Self.write(Self.whole(503, Self.problem(only == nil ? "no computer can answer now" : "the computer that this request names cannot answer now")), to: client)
         }
     }
 
@@ -112,8 +115,11 @@ extension Relay {
         return server
     }
 
-    private static func models(_ context: Int?) -> String {
-        let size = context.map { #","context_length":\#($0),"max_model_len":\#($0)"# } ?? ""
-        return #"{"object":"list","data":[{"id":"\#(ServeSettings.clientName)","object":"model","created":0,"owned_by":"kanonotan"\#(size)}]}"#
+    private static func models(_ all: [(name: String, context: Int?)]) -> String {
+        let list = all.map { one in
+            let size = one.context.map { #","context_length":\#($0),"max_model_len":\#($0)"# } ?? ""
+            return #"{"id":"\#(one.name)","object":"model","created":0,"owned_by":"kanonotan"\#(size)}"#
+        }
+        return #"{"object":"list","data":[\#(list.joined(separator: ","))]}"#
     }
 }

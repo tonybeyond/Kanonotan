@@ -2266,17 +2266,6 @@
         }
       }
     },
-    "Kanonotan measures the speed of each one, with a short text, and counts what waits there. Where two are about as fast, the first of the list is preferred: drag them to change the order. A model is never split, and the computers may run different ones. Turn off one whose model does not suit you." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kanonotan mesure la vitesse de chacun, avec un texte court, et compte ce qui y attend. À vitesse proche, le premier de la liste est préféré : fais-les glisser pour changer l’ordre. Un modèle n’est jamais découpé, et les ordinateurs peuvent en servir de différents. Désactive celui dont le modèle ne te convient pas."
-          }
-        }
-      }
-    },
     "Kanonotan then asks GitHub, where Homebrew finds Splash. It sends nothing about you or your models." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2526,6 +2515,116 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Vitesse inconnue : utilisé après les autres"
+          }
+        }
+      }
+    },
+    "New conversations go to" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les nouvelles conversations vont à"
+          }
+        }
+      }
+    },
+    "The one that should answer first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celui qui devrait répondre le premier"
+          }
+        }
+      }
+    },
+    "The first of the list that is free" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le premier de la liste qui est libre"
+          }
+        }
+      }
+    },
+    "Each computer in turn" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque ordinateur à son tour"
+          }
+        }
+      }
+    },
+    "How they are shared" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comment elles sont réparties"
+          }
+        }
+      }
+    },
+    "Kanonotan compares the speed of each computer, what waits there and what it has read already. Where two are about as fast, the first of the list is preferred. A conversation may move to another computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan compare la vitesse de chaque ordinateur, ce qui y attend et ce qu’il a déjà lu. À vitesse proche, le premier de la liste est préféré. Une conversation peut changer d’ordinateur."
+          }
+        }
+      }
+    },
+    "The next one only gets work once the one before is full. A conversation stays on its computer, unless it is full and one higher in the list is free." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le suivant ne reçoit du travail que si le précédent est occupé. Une conversation reste sur son ordinateur, sauf s’il est occupé et qu’un autre, plus haut dans la liste, est libre."
+          }
+        }
+      }
+    },
+    "Slow computers get as many conversations as quick ones, and the whole is then often slower. A conversation stays on its computer, as with the order of the list." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les ordinateurs lents reçoivent autant de conversations que les rapides, et l’ensemble est alors souvent plus lent. Une conversation reste sur son ordinateur, comme avec l’ordre de la liste."
+          }
+        }
+      }
+    },
+    "Kanonotan then chooses the computer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan choisit alors l’ordinateur."
+          }
+        }
+      }
+    },
+    "An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. Drag the computers to change their order. A model is never split, and they may run different ones: turn off one whose model does not suit you." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un agent qui demande comme modèle le nom d’un ordinateur, par exemple kanonotan/pc-bureau, a toujours celui-là, et une erreur s’il ne répond pas. Fais glisser les ordinateurs pour changer leur ordre. Un modèle n’est jamais découpé, et chacun peut avoir le sien : désactive celui dont le modèle ne te convient pas."
           }
         }
       }

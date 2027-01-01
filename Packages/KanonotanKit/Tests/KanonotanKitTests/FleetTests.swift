@@ -99,6 +99,46 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(try (6..<12).contains { all.take(try request("agent \($0) " + notes))?.member == pc })
     }
 
+    @Test func followsTheRuleOfTheUser() throws {
+        let one = member("one"), two = member("two"), all = fleet(here: nil, [(one, large), (two, large)])
+        all.learn(one.id, Pace(read: 0.01, write: 0.1)); all.learn(two.id, Pace(read: 0.0003, write: 0.005))
+        func places(_ rule: Fleet.Rule, _ tag: String) throws -> [Fleet.Member?] {
+            all.follow(rule)
+            return try (0..<4).map { let asked = try request("\(tag) \($0)"), got = all.take(asked)?.member; all.leave(got?.id ?? "", asked, .served); return got }
+        }
+        #expect(try places(.fastest, "a") == [two, two, two, two])
+        #expect(try places(.order, "b") == [one, one, one, one])
+        #expect(Set(try places(.turns, "c").compactMap(\.?.id).prefix(2)).count == 2)
+        // What was read stays where it is, whoever is next.
+        let talk = try request("talk"), first = all.take(talk)?.member
+        all.leave(first?.id ?? "", talk, .served)
+        #expect(all.take(talk)?.member == first)
+    }
+
+    @Test func namesEachComputer() async throws {
+        #expect(Fleet.name("Mac d'Éloïse (bureau)", beside: []) == "kanonotan/mac-d-eloise-bureau" && Fleet.name("日本", beside: []) == "kanonotan/computer")
+        #expect(Fleet.name("PC", beside: ["kanonotan/pc", "kanonotan/pc-2"]) == "kanonotan/pc-3")
+        let server = try FakeServer(from: 25_300, reply: reply(200, "{}")), pc = member("pc", port: server.port), mac = member("mac")
+        let all = fleet(here: nil, [(mac, large), (pc, small)])
+        all.name([(mac.id, "Mac"), (pc.id, "My PC")])
+        #expect(all.wish("kanonotan") == .any && all.wish("gpt-5") == .any && all.wish("Kanonotan/My-PC") == .one(pc.id) && all.wish("kanonotan/x") == .unknown)
+        let port = try #require(Relay.freePort(from: 25_350)), relay = try Relay(port: port, reach: .fleet(all), target: 0)
+        defer { relay.stop() }
+        #expect(try await ask(port, "/v1/chat/completions", body("hi", model: "kanonotan/my-pc")).1 == 200)
+        #expect(server.requests.count == 1 && server.requests[0].contains("\"muse\""))
+        #expect(try await ask(port, "/v1/chat/completions", body("hi", model: "kanonotan/x")).1 == 404)
+        // That one only, even if another could.
+        #expect(try await ask(port, "/v1/chat/completions", body("hi", model: "kanonotan/mac")).1 == 503)
+        #expect(server.requests.count == 1)
+        all.learn(mac.id, large, nil)
+        let list = try await ask(port, "/v1/models", nil).0
+        #expect(list.contains("\"kanonotan\"") && list.contains("kanonotan/mac") && list.contains("kanonotan/my-pc"))
+        // Another Kanonotan that reads this list does not take one of these for the model.
+        #expect(NodeHealth.kanonotan(Data(list.utf8))?.title == nil)
+        let command = try #require(Agent.opencode.directCommand(port: 1, context: 200_000, others: all.open))
+        #expect(command.contains("kanonotan/my-pc") && command.contains("8192"))
+    }
+
     @Test func fearsTheUnmeasured() throws {
         let slow = member("slow"), mini = member("mini"), other = member("other"), hidden = NodeHealth(model: "m", context: nil)
         let all = fleet(here: nil, [(slow, small), (mini, large)])

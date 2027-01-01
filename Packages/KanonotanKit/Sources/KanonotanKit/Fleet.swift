@@ -71,8 +71,24 @@ public final class Fleet: Sendable {
         let pace: Pace
     }
 
+    /// Who gets a conversation that nobody has read yet. One that was read stays where it was, or all of it is read again.
+    public enum Rule: String, CaseIterable, Identifiable, Sendable {
+        /// The one that should answer first.
+        case fastest
+        /// The first of the list that has room.
+        case order
+        /// Each in turn.
+        case turns
+        public var id: String { rawValue }
+    }
+
     private struct State {
         var members: [Member] = []
+        var rule = Rule.fastest
+        /// What agents call each one, to ask for it alone.
+        var names: [String: String] = [:]
+        /// When each last got a new conversation.
+        var given: [String: Int] = [:]
         var reports: [String: Report] = [:]
         /// Where each conversation began, and when it was last seen.
         var homes: [Int: (member: String, turn: Int)] = [:]
@@ -99,6 +115,39 @@ public final class Fleet: Sendable {
             let known = Set(members.map(\.id))
             state.reports = state.reports.filter { known.contains($0.key) }
             state.homes = state.homes.filter { known.contains($0.value.member) }
+        }
+    }
+
+    public func follow(_ rule: Rule) { state.withLock { $0.rule = rule } }
+
+    /// Names them for the agents, as `kanonotan/office-pc`; they stay the same as long as the list does.
+    public func name(_ all: [(id: String, name: String)]) {
+        state.withLock { state in
+            state.names = [:]
+            for one in all { state.names[one.id] = Self.name(one.name, beside: Set(state.names.values)) }
+        }
+    }
+
+    static func name(_ text: String, beside others: Set<String>) -> String {
+        let plain = text.folding(options: [.diacriticInsensitive, .caseInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US")).replacing(/[^a-z0-9]+/, with: "-")
+        let word = plain.trimmingCharacters(in: ["-"]), base = ServeSettings.clientName + "/" + (word.isEmpty ? "computer" : word)
+        return ([base] + (2...).lazy.prefix(others.count + 1).map { "\(base)-\($0)" }).first { !others.contains($0) } ?? base
+    }
+
+    public var names: [String: String] { state.withLock { $0.names } }
+
+    /// Those that answer, by the names agents may ask for.
+    public var open: [(name: String, context: Int?)] {
+        state.withLock { state in state.members.compactMap { member in state.names[member.id].flatMap { name in state.reports[member.id]?.health.map { (name, $0.context) } } } }
+    }
+
+    enum Wish: Equatable { case any, one(String), unknown }
+
+    /// What the name of a model asks for. Any other than those of the fleet is for all of them, as with one computer.
+    func wish(_ model: String?) -> Wish {
+        guard let model = model?.lowercased(), model.hasPrefix(ServeSettings.clientName + "/") else { return .any }
+        return state.withLock { state in
+            state.members.first { state.names[$0.id] == model }.map { .one($0.id) } ?? .unknown
         }
     }
 
@@ -169,10 +218,10 @@ public final class Fleet: Sendable {
     // MARK: The choice
 
     /// Who gets a request, counted as running there until `leave`. Nil when nobody is left.
-    func take(_ request: FleetRequest, except tried: Set<String> = [], onlyHere: Bool = false) -> (member: Member, health: NodeHealth)? {
+    func take(_ request: FleetRequest, except tried: Set<String> = [], onlyHere: Bool = false, only id: String? = nil) -> (member: Member, health: NodeHealth)? {
         state.withLock { state in
             let open = state.members.compactMap { member -> (member: Member, health: NodeHealth, report: Report)? in
-                guard !tried.contains(member.id), !onlyHere || member.isHere, let report = state.reports[member.id], let health = report.health else { return nil }
+                guard !tried.contains(member.id), !onlyHere || member.isHere, id == nil || id == member.id, let report = state.reports[member.id], let health = report.health else { return nil }
                 return (member, health, report)
             }
             let fitting = open.filter { request.fits($0.health) }
@@ -190,12 +239,13 @@ public final class Fleet: Sendable {
                 // Too long for all: the size is only a guess, and the longest context tells best.
                 ?? open.max { $0.health.context ?? 0 < $1.health.context ?? 0 }
             guard var chosen = usual else { return nil }
+            if state.rule == .turns, place == nil, let next = (fitting.contains(where: hasRoom) ? fitting.filter(hasRoom) : fitting).min(by: { state.given[$0.member.id] ?? 0 < state.given[$1.member.id] ?? 0 }) { chosen = next }
             // Next to others that are measured, the worst is feared of one that is not, even the first of the list.
             let isKnown = fitting.contains { $0.report.pace != nil }
             func pace(_ one: (member: Member, health: NodeHealth, report: Report)) -> Pace? {
                 one.report.pace ?? (isKnown && one.report.isUnmeasured ? .feared : nil)
             }
-            if let now = pace(chosen) {
+            if state.rule == .fastest, let now = pace(chosen) {
                 func end(_ one: (member: Member, health: NodeHealth, report: Report), _ pace: Pace) -> Double {
                     request.seconds(pace, one.health, one.report, hasRoom: hasRoom(one), isKnown: one.member.id == home)
                 }
@@ -210,6 +260,7 @@ public final class Fleet: Sendable {
             state.reports[id]?.tokens += request.tokens
             if !request.names.isEmpty, !request.onlyCounts {
                 state.turn += 1
+                if place == nil { state.given[id] = state.turn }
                 for name in request.names { state.homes[name] = (id, state.turn) }
                 if state.homes.count > Self.homeLimit {
                     let recent = state.turn - Self.homeLimit / 2
@@ -279,6 +330,8 @@ struct FleetRequest: Sendable {
     let conversations: [Int]
     /// A guess of the size of the prompt.
     let tokens: Int
+    /// The name of the model that is asked for.
+    let model: String?
     private let answer: Int
     /// It asks for the size of a prompt: nothing of the conversation is read.
     let onlyCounts: Bool
@@ -288,6 +341,7 @@ struct FleetRequest: Sendable {
     init?(_ body: Data, path: String = "") {
         guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
         self.body = body
+        model = object["model"] as? String
         onlyCounts = path.hasSuffix("/count_tokens")
         let (messages, _) = TextRecorder.messages(in: body)
         if let first = messages.first(where: { $0.role == "user" })?.text {
