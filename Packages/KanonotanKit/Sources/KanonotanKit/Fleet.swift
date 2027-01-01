@@ -46,6 +46,8 @@ public final class Fleet: Sendable {
         var tokens = 0
         /// Of the model that runs there now.
         public var pace: Pace? { measured.flatMap { $0.health == health ? $0.pace : nil } }
+        /// It could be measured, and is not. One that hides its context never is.
+        public var isUnmeasured: Bool { pace == nil && health?.context != nil }
         var measured: Measured?
         public internal(set) var isMeasuring = false
         /// Since it last answered with this model.
@@ -57,7 +59,8 @@ public final class Fleet: Sendable {
         /// Not known yet, or known for long by a computer in use: it may have been busy with something else that day.
         /// One that nobody uses is left alone, or its model would never leave the memory.
         func needsMeasure(at now: ContinuousClock.Instant) -> Bool {
-            if pace == nil { return attempts < 3 }
+            // Out of memory for a time, it may do better later.
+            if pace == nil { return attempts < 3 || measuredAt.map { now - $0 > .seconds(1_800) } ?? true }
             guard let measuredAt, let servedAt else { return false }
             return now - measuredAt > .seconds(1_800) && now - servedAt < .seconds(180)
         }
@@ -187,14 +190,19 @@ public final class Fleet: Sendable {
                 // Too long for all: the size is only a guess, and the longest context tells best.
                 ?? open.max { $0.health.context ?? 0 < $1.health.context ?? 0 }
             guard var chosen = usual else { return nil }
-            if let pace = chosen.report.pace {
+            // Next to others that are measured, the worst is feared of one that is not, even the first of the list.
+            let isKnown = fitting.contains { $0.report.pace != nil }
+            func pace(_ one: (member: Member, health: NodeHealth, report: Report)) -> Pace? {
+                one.report.pace ?? (isKnown && one.report.isUnmeasured ? .feared : nil)
+            }
+            if let now = pace(chosen) {
                 func end(_ one: (member: Member, health: NodeHealth, report: Report), _ pace: Pace) -> Double {
                     request.seconds(pace, one.health, one.report, hasRoom: hasRoom(one), isKnown: one.member.id == home)
                 }
-                var least = end(chosen, pace)
+                var least = end(chosen, now)
                 for one in fitting {
                     // Clearly sooner: these are only guesses, and a conversation should not wander.
-                    if let pace = one.report.pace, case let seconds = end(one, pace), seconds < least * 0.7 { (chosen, least) = (one, seconds) }
+                    if let pace = pace(one), case let seconds = end(one, pace), seconds < least * 0.7 { (chosen, least) = (one, seconds) }
                 }
             }
             let id = chosen.member.id

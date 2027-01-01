@@ -7,6 +7,9 @@ public struct Pace: Hashable, Sendable {
 
     public init(read: Double, write: Double) { (self.read, self.write) = (read, write) }
 
+    /// For a computer that has not been measured, or did not answer in time: about what one that is out of memory does.
+    static let feared = Pace(read: 0.05, write: 0.5)
+
     /// Asks it to read a text it has never seen, then to write a little. Nil where one of the two says nothing.
     static func measure(_ member: Fleet.Member, _ health: NodeHealth) -> Pace? {
         let mark = UUID().uuidString.prefix(8)

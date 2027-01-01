@@ -2519,6 +2519,17 @@
         }
       }
     },
+    "Speed unknown: used after the others" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vitesse inconnue : utilisé après les autres"
+          }
+        }
+      }
+    },
     "Measuring its speed…" : {
       "extractionState" : "manual",
       "localizations" : {

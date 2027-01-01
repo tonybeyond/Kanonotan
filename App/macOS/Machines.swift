@@ -270,6 +270,7 @@ private struct MachineRow: View {
                     if let pace = report.pace {
                         Text("Reads \(Self.speed(pace.read)) tokens/s, writes \(Self.speed(pace.write))").font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     } else if report.isMeasuring { Text("Measuring its speed…").font(.callout).foregroundStyle(.secondary) }
+                    else if report.isUnmeasured { Text("Speed unknown: used after the others").font(.callout).foregroundStyle(.secondary) }
                 }
                 if let report, report.served + report.missed + report.running > 0 {
                     Text("\(report.running) running · \(report.served) answered · \(report.missed) left to another").font(.callout).monospacedDigit().foregroundStyle(.secondary)

@@ -99,6 +99,29 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(try (6..<12).contains { all.take(try request("agent \($0) " + notes))?.member == pc })
     }
 
+    @Test func fearsTheUnmeasured() throws {
+        let slow = member("slow"), mini = member("mini"), other = member("other"), hidden = NodeHealth(model: "m", context: nil)
+        let all = fleet(here: nil, [(slow, small), (mini, large)])
+        let talk = try request("talk " + String(repeating: "word ", count: 500))
+        // It began there, when nobody was measured.
+        #expect(all.take(talk)?.member == slow)
+        all.leave(slow.id, talk, .served)
+        all.learn(mini.id, Pace(read: 0.003, write: 0.02))
+        #expect(all.reports[slow.id]?.isUnmeasured == true && all.take(talk)?.member == mini)
+        // Busy, the other one is still sooner.
+        #expect(all.take(try request("next"))?.member == mini)
+        // It is better than nothing.
+        #expect(all.take(talk, except: [mini.id])?.member == slow)
+        // One that hides its context is never measured: the order of the user tells.
+        let some = fleet(here: nil, [(other, hidden), (mini, large)])
+        some.learn(mini.id, Pace(read: 0.003, write: 0.02))
+        #expect(some.reports[other.id]?.isUnmeasured == false && some.take(talk)?.member == other)
+        // After three failures, another try much later.
+        var failed = Fleet.Report()
+        (failed.health, failed.attempts, failed.measuredAt) = (small, 3, .now)
+        #expect(!failed.needsMeasure(at: .now + .seconds(60)) && failed.needsMeasure(at: .now + .seconds(2_000)))
+    }
+
     @Test func staysWhereItIsReadUnlessFarSooner() throws {
         let one = member("one"), two = member("two"), all = fleet(here: nil, [(one, large), (two, large)])
         for (id, pace) in [(one.id, Pace(read: 0.003, write: 0.01)), (two.id, Pace(read: 0.0025, write: 0.008))] { all.learn(id, pace) }
