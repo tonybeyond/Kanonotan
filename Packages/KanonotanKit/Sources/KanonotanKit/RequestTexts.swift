@@ -15,6 +15,8 @@ public struct RequestText: Identifiable, Equatable, Sendable {
     public let date: Date
     /// The program that asks, as it names itself.
     public let sender: String?
+    /// The address of the computer that asks, when it is another one.
+    public let origin: String?
     public internal(set) var messages: [Message] = []
     /// How many tools the agent offers.
     public internal(set) var tools = 0
@@ -27,6 +29,9 @@ public struct RequestText: Identifiable, Equatable, Sendable {
     public internal(set) var isOver = false
     /// Of the prompt, once the server told; it finds the request in the journal.
     var prompt: Int64?
+
+    /// All but who asked, when, and how much. The calls stay, empty: the reader of the answer knows each by its place.
+    mutating func forget() { (messages, thinking, answer, calls) = ([], "", "", calls.map { _ in Message(role: "", text: "") }) }
 
     var size: Int { messages.reduce(answer.utf8.count + thinking.utf8.count) { $0 + $1.text.utf8.count } }
 }
@@ -45,10 +50,12 @@ public final class TextRecorder: Sendable {
         var works: [Work] = []
     }
 
-    static let limit = 50, sizeLimit = 30_000_000, bodyLimit = 64_000_000
+    static let limit = 50, traceLimit = 200, sizeLimit = 30_000_000, bodyLimit = 64_000_000
     private let state = Mutex(State())
+    private let keepsText: Bool
 
-    public init() {}
+    /// Without the text, only who asked, when, and the size of the prompt stay.
+    public init(keepsText: Bool = true) { self.keepsText = keepsText }
 
     /// The oldest first.
     public var texts: [RequestText] { state.withLock { $0.works.map(\.text) } }
@@ -57,26 +64,27 @@ public final class TextRecorder: Sendable {
     public func clear() { state.withLock { $0.works.removeAll(where: \.text.isOver) } }
 
     /// Nil for a request that asks the model nothing.
-    func begin(_ head: HTTPHead, at date: Date = .now) -> Int? {
+    func begin(_ head: HTTPHead, from origin: String? = nil, at date: Date = .now) -> Int? {
         guard head.method == "POST", ["/chat/completions", "/completions", "/messages", "/responses"].contains(where: head.path.hasSuffix),
               let length = head.values("content-length").first.flatMap({ Int($0) }), length > 0 else { return nil }
         let sender = head.values("user-agent").first.map { String($0.prefix { $0 != "/" && $0 != " " }) }
         return state.withLock { state in
             state.count += 1
-            state.works.append(Work(text: RequestText(id: state.count, date: date, sender: sender), length: length))
-            Self.trim(&state)
+            state.works.append(Work(text: RequestText(id: state.count, date: date, sender: sender, origin: origin), length: length))
+            trim(&state)
             return state.count
         }
     }
 
-    private static func trim(_ state: inout State) {
+    private func trim(_ state: inout State) {
         var size = state.works.reduce(0) { $0 + $1.text.size }
-        while state.works.count > limit || size > sizeLimit, let place = state.works.firstIndex(where: \.text.isOver), place < state.works.count - 1 {
+        while state.works.count > (keepsText ? Self.limit : Self.traceLimit) || size > Self.sizeLimit, let place = state.works.firstIndex(where: \.text.isOver), place < state.works.count - 1 {
             size -= state.works.remove(at: place).text.size
         }
     }
 
     func sent(_ data: Data, _ id: Int) {
+        guard keepsText else { return }
         let whole: Data? = state.withLock { state in
             guard let place = state.works.lastIndex(where: { $0.text.id == id }), state.works[place].length <= Self.bodyLimit, state.works[place].body.count < state.works[place].length else { return nil }
             state.works[place].body += data
@@ -96,6 +104,7 @@ public final class TextRecorder: Sendable {
             guard let place = state.works.lastIndex(where: { $0.text.id == id }) else { return }
             var (reply, text) = (state.works[place].reply, state.works[place].text)
             reply.take(data, into: &text)
+            if !keepsText { text.forget() }
             (state.works[place].reply, state.works[place].text) = (reply, text)
         }
     }
@@ -105,10 +114,11 @@ public final class TextRecorder: Sendable {
             guard let place = state.works.lastIndex(where: { $0.text.id == id }) else { return }
             var (reply, text) = (state.works[place].reply, state.works[place].text)
             reply.end(into: &text)
+            if !keepsText { text.forget() }
             text.isOver = true
             (state.works[place].reply, state.works[place].text) = (ReplyReader(), text)
             state.works[place].body = Data()
-            Self.trim(&state)
+            trim(&state)
         }
     }
 

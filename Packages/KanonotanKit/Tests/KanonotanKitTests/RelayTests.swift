@@ -4,7 +4,7 @@ import Testing
 @testable import KanonotanKit
 
 /// A server that notes what it gets and answers with `reply`, then closes, as Splash does.
-private final class FakeServer: @unchecked Sendable {
+final class FakeServer: @unchecked Sendable {
     let port: Int
     private let listener: Int32
     private let lock = NSLock()
@@ -25,8 +25,8 @@ private final class FakeServer: @unchecked Sendable {
         address.sin_family = sa_family_t(AF_INET)
         address.sin_port = in_port_t(free).bigEndian
         address.sin_addr.s_addr = INADDR_LOOPBACK.bigEndian
-        let bound = withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, 16) } }
-        try #require(bound == 0 && listen(listener, 16) == 0)
+        let isBound = Relay.soon { withUnsafePointer(to: &address) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listener, $0, 16) } } == 0 }
+        try #require(isBound && listen(listener, 16) == 0)
         Thread.detachNewThread { [self] in
             while true {
                 let client = accept(listener, nil, nil)
@@ -200,7 +200,7 @@ private let stream = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConn
         journal.take(line: "2026-12-30 10:05:00 Started · request 3 · input 300 · cached 0")
         let start = journal.entries[0].start
         func text(_ id: Int, _ delay: Double, _ prompt: Int64?) -> RequestText {
-            var text = RequestText(id: id, date: start + delay, sender: nil)
+            var text = RequestText(id: id, date: start + delay, sender: nil, origin: nil)
             text.prompt = prompt
             return text
         }

@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 @testable import KanonotanKit
 
@@ -186,6 +187,21 @@ private struct GGUF {
         let library = LocalLibrary(file: root.appending(path: "memory.json"), usual: { ModelPlace.usual(ollama: $0, home: .temporaryDirectory.appending(path: "none"), environment: [:]) }, ollama: { told })
         await library.refresh()
         #expect(library.places.map(\.kind) == [.ollama])
+    }
+
+    /// Nobody holds the program any more, only its lines.
+    @MainActor @Test(.timeLimit(.minutes(1))) func readsAProgramToItsEnd() async throws {
+        // The queues are busy: the end of the program may be told before the end of its words.
+        let isOver = Mutex(false)
+        defer { isOver.withLock { $0 = true } }
+        for _ in 0..<(2 * ProcessInfo.processInfo.activeProcessorCount) {
+            DispatchQueue.global().async { while !isOver.withLock({ $0 }) { usleep(200); for _ in 0..<20_000 { _ = getpid() } } }
+        }
+        for _ in 0..<200 {
+            var last = ""
+            for await line in try Program(SplashCommand(program: URL(filePath: "/bin/echo"), arguments: ["-n", "last"], environment: [:], directory: root)).lines { last = line }
+            #expect(last == "last")
+        }
     }
 
     @MainActor @Test(.timeLimit(.minutes(1))) func readsAProgramWhileAnotherIsSilent() async throws {

@@ -11,10 +11,16 @@ struct RequestsView: View {
     @AppStorage(AppModel.textsKey) private var keepsTexts = false
     @State private var chosen: RequestJournal.Entry.ID?
     @State private var texts: [RequestText] = []
+    @State private var visits: [RequestText] = []
+    @State private var words = ""
+    /// The texts where `words` are; nil without words.
+    @State private var hits: Set<RequestText.ID>?
     private var isReading: Bool { server.recorder != nil && chosen != nil }
 
     var body: some View {
-        let journal = server.requests
+        let journal = server.requests, found = journal.texts(among: texts)
+        let origins = journal.texts(among: visits).compactMapValues(\.origin).mapValues { app.network.names[$0] ?? $0 }
+        let entries = hits.map { hits in journal.entries.filter { found[$0.id].map { hits.contains($0.id) } ?? false } } ?? journal.entries
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 PaceCard(kind: .reading, paces: journal.paces, totals: journal.totals, isBusy: journal.running.contains { $0.step == .reading })
@@ -22,7 +28,21 @@ struct RequestsView: View {
             }
             .padding(12)
             Divider()
-            if journal.entries.isEmpty {
+            if server.recorder != nil, !texts.isEmpty {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                    TextField("Search the texts", text: $words).textFieldStyle(.plain)
+                    if let hits {
+                        Text("Requests found: \(hits.count)").foregroundStyle(.secondary).monospacedDigit()
+                        Button("Clear the Search", systemImage: "xmark.circle.fill") { words = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                Divider()
+            }
+            if hits != nil, entries.isEmpty {
+                ContentUnavailableView.search(text: words).frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if journal.entries.isEmpty {
                 ContentUnavailableView {
                     Label(server.state == .ready ? "No request yet" : "No model is running", systemImage: "text.line.first.and.arrowtriangle.forward")
                 } description: {
@@ -30,7 +50,7 @@ struct RequestsView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                RequestTable(entries: journal.entries, chosen: chosen) { chosen = $0 }.equatable()
+                RequestTable(entries: entries, origins: origins, chosen: chosen) { chosen = $0 }.equatable()
             }
             Divider()
             HStack {
@@ -51,13 +71,13 @@ struct RequestsView: View {
         }
         .frame(minWidth: 760, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .inspector(isPresented: Binding { isReading } set: { if !$0 { chosen = nil } }) {
-            RequestTextView(text: chosen.flatMap { journal.texts(among: texts)[$0] }).inspectorColumnWidth(min: 320, ideal: 400, max: 700)
+            RequestTextView(text: chosen.flatMap { found[$0] }, origin: chosen.flatMap { origins[$0] }, words: hits == nil ? "" : words).inspectorColumnWidth(min: 320, ideal: 400, max: 700)
         }
         // The window grows for the text, or its two sides would be cut.
-        .frame(minWidth: isReading ? 1170 : 860, minHeight: 440)
+        .frame(minWidth: isReading ? (origins.isEmpty ? 1170 : 1290) : 860, minHeight: 440)
         .task(id: server.recorder.map(ObjectIdentifier.init)) {
             // With each new model; once a second is enough to follow an answer.
-            (texts, chosen) = ([], nil)
+            (texts, chosen, words, hits) = ([], nil, "", nil)
             guard let recorder = server.recorder else { return }
             while !Task.isCancelled {
                 let new = recorder.texts
@@ -65,8 +85,38 @@ struct RequestsView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+        .task(id: app.network.isOn) {
+            while !Task.isCancelled {
+                let new = app.network.visitors.texts
+                if new != visits { visits = new }
+                for origin in Set(new.compactMap(\.origin)) { app.network.name(origin) }
+                guard app.network.isOn else { return }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+        .task(id: words) { await search() }
         .navigationTitle("Requests")
         .navigationSubtitle(server.isRunning ? server.model ?? "" : "")
+    }
+}
+
+extension RequestsView {
+    /// Away from the window: long conversations take a moment. Goes on while answers are written.
+    private func search() async {
+        let words = words.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else { hits = nil; return }
+        // While the user types.
+        try? await Task.sleep(for: .milliseconds(200))
+        var known: [RequestText.ID: Bool] = [:]
+        while !Task.isCancelled {
+            let all = texts, sure = known
+            let new = await Task.detached { all.filter { sure[$0.id] == nil }.map { ($0.id, $0.isOver, $0.contains(words)) } }.value
+            guard !Task.isCancelled else { return }
+            for (id, isOver, isHit) in new where isOver { known[id] = isHit }
+            let found = Set(new.filter(\.2).map(\.0) + all.map(\.id).filter { sure[$0] == true })
+            if found != hits { hits = found }
+            try? await Task.sleep(for: .seconds(1))
+        }
     }
 }
 
@@ -269,14 +319,22 @@ private struct Pointer: View {
 private struct RequestTable: View, Equatable {
     /// The oldest first.
     let entries: [RequestJournal.Entry]
+    /// The computer, for those that came from another one.
+    let origins: [RequestJournal.Entry.ID: String]
     let chosen: RequestJournal.Entry.ID?
     let choose: (RequestJournal.Entry.ID?) -> Void
 
-    static func == (a: RequestTable, b: RequestTable) -> Bool { a.entries == b.entries && a.chosen == b.chosen }
+    static func == (a: RequestTable, b: RequestTable) -> Bool { a.entries == b.entries && a.origins == b.origins && a.chosen == b.chosen }
 
     var body: some View {
         Table(entries.reversed(), selection: Binding { chosen } set: { choose($0) }) {
             TableColumn("Time") { Text($0.start, format: .dateTime.hour().minute().second()).monospacedDigit() }.width(70)
+            if !origins.isEmpty {
+                TableColumn("From") { entry in
+                    if let origin = origins[entry.id] { Text(verbatim: origin).help(Text(verbatim: origin)) } else { Text("This Mac").foregroundStyle(.secondary) }
+                }
+                .width(min: 100, ideal: 110)
+            }
             TableColumn("State") { StepCell(entry: $0) }.width(min: 130, ideal: 170)
             TableColumn("Prompt") { entry in
                 Text(verbatim: entry.prompt.formatted()).monospacedDigit()

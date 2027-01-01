@@ -29,7 +29,9 @@ import Synchronization
         guard let reading = pipe?.fileHandleForReading else { output.finish(); return }
         // `FileHandle.bytes` reads one file at a time: a silent program would hold up all the others.
         let rest = Mutex(Data())
-        reading.readabilityHandler = { file in
+        reading.readabilityHandler = { [pipe] file in
+            // Held until the end, even when nobody holds the program: what it said last would be lost, and its end too.
+            _ = pipe
             let new = file.availableData
             let found = rest.withLock { rest in
                 rest += new

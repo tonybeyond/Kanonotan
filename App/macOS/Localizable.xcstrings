@@ -573,6 +573,17 @@
         }
       }
     },
+    "Call of a tool" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appel d’un outil"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -602,6 +613,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Annulée"
+          }
+        }
+      }
+    },
+    "Certificate" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Certificat"
           }
         }
       }
@@ -771,6 +793,17 @@
         }
       }
     },
+    "Clear the Search" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Effacer la recherche"
+          }
+        }
+      }
+    },
     "Coding agents" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -909,6 +942,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copier la commande"
+          }
+        }
+      }
+    },
+    "Copy a command" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copier une commande"
           }
         }
       }
@@ -1232,6 +1276,17 @@
         }
       }
     },
+    "Encrypt what they exchange" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chiffrer leurs échanges"
+          }
+        }
+      }
+    },
     "Every file is checked before the original is touched. On the same disk, a copy takes no extra space." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1239,6 +1294,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Chaque fichier est vérifié avant de toucher à l'original. Sur le même disque, une copie ne prend pas de place en plus."
+          }
+        }
+      }
+    },
+    "Export…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Exporter…"
           }
         }
       }
@@ -1404,6 +1470,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Libérer la mémoire après (minutes)"
+          }
+        }
+      }
+    },
+    "From" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis"
+          }
+        }
+      }
+    },
+    "From %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis %@"
           }
         }
       }
@@ -2101,6 +2189,17 @@
         }
       }
     },
+    "Network of the other computer" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Réseau de l’autre ordinateur"
+          }
+        }
+      }
+    },
     "Neural Engine" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2442,6 +2541,17 @@
         }
       }
     },
+    "Once a model runs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dès qu’un modèle tourne"
+          }
+        }
+      }
+    },
     "One a line, such as a file name. All must be there; capitals do not matter. Empty: any call to a right tool counts." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2603,6 +2713,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Les parties du modèle lues sur le SSD au besoin, ce qui est plus lent. « Garder tout le modèle en mémoire », sur la page du modèle, l'évite quand ce Mac a la place."
+          }
+        }
+      }
+    },
+    "Paste it in the terminal of the other computer, a Mac or a PC with Linux, where the agent is installed. It holds your key." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Colle-la dans le terminal de l’autre ordinateur, un Mac ou un PC sous Linux, où l’agent est installé. Elle contient ta clé."
           }
         }
       }
@@ -2937,6 +3058,17 @@
         }
       }
     },
+    "Requests found: %lld" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Requêtes trouvées : %lld"
+          }
+        }
+      }
+    },
     "Requests…" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3058,6 +3190,17 @@
         }
       }
     },
+    "Saves the whole conversation as a Markdown file." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistre toute la conversation dans un fichier Markdown."
+          }
+        }
+      }
+    },
     "Search Hugging Face" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3076,6 +3219,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "La recherche a échoué"
+          }
+        }
+      }
+    },
+    "Search the texts" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chercher dans les textes"
           }
         }
       }
@@ -3795,6 +3949,17 @@
         }
       }
     },
+    "The commands below carry the certificate of this Mac. Other apps must be told to trust it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les commandes ci-dessous contiennent le certificat de ce Mac. Aux autres apps, il faut dire de lui faire confiance."
+          }
+        }
+      }
+    },
     "The comparison is over" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -3857,6 +4022,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le téléchargement a échoué"
+          }
+        }
+      }
+    },
+    "The key and the texts are encrypted on the network. The apps of this Mac need no key." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La clé et les textes sont chiffrés sur le réseau. Les apps de ce Mac n’ont pas besoin de clé."
           }
         }
       }
@@ -4033,6 +4209,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Limite de réflexion (tokens)"
+          }
+        }
+      }
+    },
+    "This Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac"
           }
         }
       }

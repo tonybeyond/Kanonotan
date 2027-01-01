@@ -1,10 +1,16 @@
 import KanonotanKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What was asked and answered in one request.
 struct RequestTextView: View {
     /// Nil where nothing was kept.
     let text: RequestText?
+    /// Another computer.
+    let origin: String?
+    /// Those searched for, or none.
+    let words: String
+    @State private var problem: String?
 
     /// The new part: what follows the last words of the model.
     private var newStart: Int {
@@ -18,6 +24,8 @@ struct RequestTextView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     header(text)
                     if let failure = text.failure { Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled) }
+                    if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                    Excerpts(text: text, words: words).id(words)
                     let start = min(newStart, text.messages.count)
                     if start > 0 {
                         DisclosureGroup("Earlier messages: \(start)") {
@@ -55,12 +63,67 @@ struct RequestTextView: View {
     }
 
     private func header(_ text: RequestText) -> some View {
-        HStack(spacing: 10) {
-            Text(verbatim: text.sender ?? "–").font(.headline)
-            Text("Messages: \(text.messages.count)")
-            Text("Tools: \(text.tools)")
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(verbatim: text.sender ?? "–").font(.headline).lineLimit(1)
+                Spacer()
+                Button("Export…") { export(text) }.controlSize(.small).help("Saves the whole conversation as a Markdown file.")
+            }
+            HStack(spacing: 10) {
+                Text("Messages: \(text.messages.count)")
+                Text("Tools: \(text.tools)")
+                if let origin { Text("From \(origin)").truncationMode(.middle) }
+            }
+            .lineLimit(1)
         }
         .foregroundStyle(.secondary)
+    }
+
+    private func export(_ text: RequestText) {
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        panel.nameFieldStringValue = "\(text.sender ?? "Kanonotan") \(text.date.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)).\(minute: .twoDigits)", timeZone: .current, calendar: .current))).md"
+        panel.begin { answer in
+            guard answer == .OK, let file = panel.url else { return }
+            let heading = [text.sender, origin, text.date.formatted(date: .long, time: .shortened)].compactMap(\.self).joined(separator: " · ")
+            do {
+                try Data(text.markdown(heading: heading) { MessageBlock.title($0) }.utf8).write(to: file, options: .atomic)
+                problem = nil
+            } catch { problem = error.localizedDescription }
+        }
+    }
+}
+
+/// Where the words are: they may be deep in a part that is folded.
+private struct Excerpts: View {
+    let text: RequestText
+    let words: String
+    @State private var found: [RequestText.Message] = []
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(found.indices, id: \.self) { index in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: MessageBlock.title(found[index].role)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(marked(found[index].text)).textSelection(.enabled)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(found.isEmpty ? 0 : 10)
+        .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 8))
+        .task(id: text.isOver) {
+            let (text, words) = (text, words.trimmingCharacters(in: .whitespaces))
+            found = await Task.detached { text.excerpts(of: words) }.value
+        }
+    }
+
+    private func marked(_ line: String) -> AttributedString {
+        var all = AttributedString(line)
+        if let place = line.localizedStandardRange(of: words.trimmingCharacters(in: .whitespaces)), let range = Range(place, in: all) {
+            all[range].backgroundColor = .yellow.opacity(0.45)
+        }
+        return all
     }
 }
 
@@ -68,20 +131,22 @@ private struct MessageBlock: View {
     let message: RequestText.Message
     let limit: Int
 
-    private var title: Text {
-        switch message.role {
-        case "system", "developer": Text("Instructions")
-        case "user": Text("Agent or you")
-        case "assistant": Text("Model")
-        case "tool": Text("Result of a tool")
-        default: Text(verbatim: message.role)
+    static func title(_ role: String) -> String {
+        switch role {
+        case "system", "developer": String(localized: "Instructions")
+        case "user": String(localized: "Agent or you")
+        case "assistant": String(localized: "Model")
+        case "tool": String(localized: "Result of a tool")
+        case "thinking": String(localized: "Thinking")
+        case "call": String(localized: "Call of a tool")
+        default: role
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                title.font(.callout.weight(.semibold)).foregroundStyle(message.role == "assistant" ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                Text(verbatim: Self.title(message.role)).font(.callout.weight(.semibold)).foregroundStyle(message.role == "assistant" ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                 Spacer()
                 CopyButton(title: "Copy", text: message.text).controlSize(.small)
             }

@@ -8,7 +8,8 @@ public final class Relay: Sendable {
         /// As the server itself.
         case thisMac
         /// The private networks of this Mac, for who has the key, and nothing but the API.
-        case network(key: String)
+        /// Encrypted where there is an identity to show.
+        case network(key: String, identity: ServerIdentity? = nil)
     }
 
     public struct Failure: Error, LocalizedError {
@@ -20,7 +21,9 @@ public final class Relay: Sendable {
 
     private static let headLimit = 1 << 16, connectionLimit = 128
     private let port: Int
+    /// Below zero where `door` listens instead.
     private let listener: Int32
+    private let door = Mutex<SecureDoor?>(nil)
     private let hasLeft = DispatchSemaphore(value: 0)
     private let reach: Reach
     private let target: Mutex<Int>
@@ -32,12 +35,23 @@ public final class Relay: Sendable {
         (self.reach, self.recorder, self.port) = (reach, recorder, port)
         self.target = Mutex(target)
         let isLocal = if case .thisMac = reach { true } else { false }
+        if case .network(_, let identity?) = reach {
+            listener = -1
+            // The system would wait for the port instead of refusing it.
+            guard Self.soon({ Self.isFree(port, on: INADDR_ANY) }) else { throw Failure(port: port, reason: String(cString: strerror(EADDRINUSE))) }
+            do {
+                let new = try SecureDoor(port: port, identity: identity, enter: { [self] in enter($0) }, serve: { [self] in serveAndRelease($0, from: $1) }, giveUp: { [self] in release($0) })
+                door.withLock { $0 = new }
+            } catch { throw Failure(port: port, reason: error.localizedDescription) }
+            return
+        }
         listener = socket(AF_INET, SOCK_STREAM, 0)
         guard listener >= 0 else { throw Failure(port: port, reason: String(cString: strerror(errno))) }
         // For a port just left; one that another program listens to stays refused.
         Self.set(listener, SOL_SOCKET, SO_REUSEADDR, 1)
         _ = fcntl(listener, F_SETFD, FD_CLOEXEC)
-        guard Self.withAddress(isLocal ? INADDR_LOOPBACK : INADDR_ANY, port, { bind(listener, $0, $1) }) == 0, listen(listener, SOMAXCONN) == 0 else {
+        let own = listener
+        guard Self.soon({ Self.withAddress(isLocal ? INADDR_LOOPBACK : INADDR_ANY, port) { bind(own, $0, $1) } == 0 }), listen(listener, SOMAXCONN) == 0 else {
             let reason = String(cString: strerror(errno))
             close(listener)
             throw Failure(port: port, reason: reason)
@@ -62,6 +76,7 @@ public final class Relay: Sendable {
             return true
         }
         guard isFirst else { return }
+        if let door = door.withLock({ $0.take() }) { return door.stop() }
         // A last connection wakes the thread that waits for them, which closes the listener itself: nobody else then uses its descriptor.
         let last = socket(AF_INET, SOCK_STREAM, 0)
         _ = Self.withAddress(INADDR_LOOPBACK, port) { connect(last, $0, $1) }
@@ -72,12 +87,27 @@ public final class Relay: Sendable {
     /// The first port from `port` on where nothing listens, on this Mac alone.
     static func freePort(from port: Int, except taken: Set<Int> = []) -> Int? {
         (port...min(port + 50, 65_535)).first { candidate in
-            guard !taken.contains(candidate) else { return false }
-            let probe = socket(AF_INET, SOCK_STREAM, 0)
-            defer { close(probe) }
-            set(probe, SOL_SOCKET, SO_REUSEADDR, 1)
-            return withAddress(INADDR_LOOPBACK, candidate) { bind(probe, $0, $1) } == 0
+            !taken.contains(candidate) && isFree(candidate, on: INADDR_LOOPBACK)
         }
+    }
+
+    /// A program being started holds for an instant all that this one has open, a port just left included.
+    static func soon(_ isDone: () -> Bool) -> Bool {
+        for _ in 0..<15 {
+            if isDone() { return true }
+            guard errno == EADDRINUSE else { return false }
+            usleep(20_000)
+        }
+        return isDone()
+    }
+
+    private static func isFree(_ port: Int, on address: UInt32) -> Bool {
+        let probe = socket(AF_INET, SOCK_STREAM, 0)
+        set(probe, SOL_SOCKET, SO_REUSEADDR, 1)
+        let isFree = withAddress(address, port) { bind(probe, $0, $1) } == 0, reason = errno
+        close(probe)
+        errno = reason
+        return isFree
     }
 
     private func accept() {
@@ -91,15 +121,30 @@ public final class Relay: Sendable {
                 continue
             }
             if state.withLock({ $0.isStopped }) { close(client); return }
-            if case .network = reach, !Self.isPrivate(UInt32(bigEndian: peer.sin_addr.s_addr)) { close(client); continue }
+            let address = UInt32(bigEndian: peer.sin_addr.s_addr)
+            if case .network = reach, !Self.isPrivate(address) { close(client); continue }
             guard hold(client) else { close(client); continue }
             Self.prepare(client)
-            Thread.detachNewThread { [self] in
-                serve(client)
-                release(client)
-            }
+            Thread.detachNewThread { [self] in serveAndRelease(client, from: address) }
         }
     }
+
+    /// For one who comes through the encrypted door.
+    private func enter(_ address: UInt32) -> (relay: Int32, door: Int32)? {
+        guard Self.isPrivate(address) else { return nil }
+        var ends: [Int32] = [-1, -1]
+        guard socketpair(AF_UNIX, SOCK_STREAM, 0, &ends) == 0 else { return nil }
+        for end in ends { Self.prepare(end) }
+        guard hold(ends[0]) else { for end in ends { close(end) }; return nil }
+        return (ends[0], ends[1])
+    }
+
+    private func serveAndRelease(_ client: Int32, from address: UInt32) {
+        serve(client, from: address)
+        release(client)
+    }
+
+    private var isNetwork: Bool { if case .network = reach { true } else { false } }
 
     private func hold(_ descriptor: Int32) -> Bool {
         state.withLock { !$0.isStopped && $0.open.count < Self.connectionLimit && $0.open.insert(descriptor).inserted }
@@ -110,7 +155,7 @@ public final class Relay: Sendable {
         state.withLock { $0.open.remove(descriptor); close(descriptor) }
     }
 
-    private func serve(_ client: Int32) {
+    private func serve(_ client: Int32, from address: UInt32) {
         // A client that says nothing does not hold a thread for ever.
         Self.limit(client, seconds: 15)
         var data = Data()
@@ -122,7 +167,7 @@ public final class Relay: Sendable {
             found = data.range(of: HTTPHead.end)
         }
         guard let found, var head = HTTPHead(data[..<found.lowerBound]) else { return Self.refuse(client, 400, "this is not an HTTP request") }
-        if case .network(let key) = reach {
+        if case .network(let key, _) = reach {
             guard head.hasKey(key) else { return Self.refuse(client, 401, "invalid or missing API key") }
             guard head.isAPI else { return Self.refuse(client, 404, "only the API, under /v1/, is open to the network") }
             head.enter()
@@ -136,7 +181,7 @@ public final class Relay: Sendable {
             return Self.refuse(client, 503, "no model is running in Kanonotan")
         }
         Self.limit(client, seconds: 0)
-        let record = recorder?.begin(head)
+        let record = recorder?.begin(head, from: isNetwork ? Self.text(of: address) : nil)
         defer { record.map { recorder?.end($0) } }
         let body = Data(data[found.upperBound...])
         guard Self.write(head.data + HTTPHead.end, to: server), Self.write(body, to: server) else { return }
@@ -181,6 +226,8 @@ public final class Relay: Sendable {
         }
     }
 
+    private static func text(of address: UInt32) -> String { [24, 16, 8, 0].map { String(address >> $0 & 255) }.joined(separator: ".") }
+
     /// The addresses other computers may reach this Mac at, its usual network first.
     public static func addresses() -> [String] {
         var list: UnsafeMutablePointer<ifaddrs>?
@@ -194,7 +241,7 @@ public final class Relay: Sendable {
             let name = String(cString: one.ifa_name)
             // Those of virtual machines lead nowhere else.
             if name.hasPrefix("bridge") || name.hasPrefix("vmenet") { continue }
-            found.append((name, [24, 16, 8, 0].map { String(number >> $0 & 255) }.joined(separator: ".")))
+            found.append((name, text(of: number)))
         }
         return found.sorted { ($0.name.hasPrefix("en") ? 0 : 1, $0.name) < ($1.name.hasPrefix("en") ? 0 : 1, $1.name) }.map(\.address)
     }
@@ -228,7 +275,7 @@ public final class Relay: Sendable {
     }
 
     /// Nil at the end.
-    private static func read(_ descriptor: Int32) -> Data? {
+    static func read(_ descriptor: Int32) -> Data? {
         var buffer = [UInt8](repeating: 0, count: 1 << 16)
         while true {
             let count = recv(descriptor, &buffer, buffer.count, 0)
@@ -237,7 +284,7 @@ public final class Relay: Sendable {
         }
     }
 
-    private static func write(_ data: Data, to descriptor: Int32) -> Bool {
+    static func write(_ data: Data, to descriptor: Int32) -> Bool {
         data.withUnsafeBytes { bytes in
             var done = 0
             while done < bytes.count {
