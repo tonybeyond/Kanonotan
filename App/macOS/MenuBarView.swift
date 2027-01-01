@@ -35,7 +35,7 @@ struct MenuBarView: View {
                     Button { app.change(to: model, port: port) } label: { Text(verbatim: model.title) }.disabled(app.isServing(model))
                 }
             }
-            .disabled(app.runtime == nil || app.comparison.isRunning || app.isChanging || server.state == .stopping)
+            .disabled(app.comparison.isRunning || app.isChanging || server.state == .stopping)
         }
         if server.isRunning, !app.comparison.isRunning, let model = server.model {
             let profiles = app.profiles(for: model)

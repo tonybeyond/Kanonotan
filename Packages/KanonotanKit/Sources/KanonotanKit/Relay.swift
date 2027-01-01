@@ -8,6 +8,8 @@ public final class Relay: Sendable {
     public enum Reach: Sendable {
         /// As the server itself.
         case thisMac
+        /// The same, for a server that would answer any web page open on this Mac.
+        case guarded
         /// The private networks of this Mac, for who has the key, and nothing but the API.
         /// Encrypted where there is an identity to show.
         case network(key: String, identity: ServerIdentity? = nil)
@@ -35,7 +37,7 @@ public final class Relay: Sendable {
     public init(port: Int, reach: Reach, target: Int, recorder: TextRecorder? = nil) throws {
         (self.reach, self.recorder, self.port) = (reach, recorder, port)
         self.target = Mutex(target)
-        let isLocal = if case .thisMac = reach { true } else { false }
+        let isLocal = if case .network = reach { false } else { true }
         if case .network(_, let identity?) = reach {
             listener = -1
             // The system would wait for the port instead of refusing it.
@@ -183,6 +185,10 @@ public final class Relay: Sendable {
             guard head.isAPI else { return Self.refuse(client, 404, "only the API, under /v1/, is open to the network") }
             head.enter()
         }
+        if case .guarded = reach {
+            guard head.isFromThisMac else { return Self.refuse(client, 403, "only the apps of this Mac may use this server") }
+            head.closeAfter()
+        }
         let server = socket(AF_INET, SOCK_STREAM, 0)
         guard server >= 0 else { return Self.refuse(client, 503, "this Mac has too many connections") }
         guard hold(server) else { close(server); return Self.refuse(client, 503, "too many requests at once") }
@@ -308,7 +314,7 @@ public final class Relay: Sendable {
 
     /// In the words of both APIs.
     private static func refuse(_ client: Int32, _ status: Int, _ message: String) {
-        let names = [400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 503: "Service Unavailable"]
+        let names = [400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 503: "Service Unavailable"]
         let body = #"{"type":"error","error":{"type":"kanonotan","message":"\#(message)"}}"#
         let head = "HTTP/1.1 \(status) \(names[status] ?? "Error")\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n"
             + (status == 503 ? "Retry-After: 2\r\n" : "") + "Connection: close\r\n\r\n"
@@ -366,6 +372,19 @@ struct HTTPHead: Sendable {
     }
 
     var isAPI: Bool { path.hasPrefix("/v1/") && !path.contains("..") && !path.contains("%") && !path.contains("//") }
+
+    /// Whether it asks for this Mac by one of its own names, and for no page of another site.
+    var isFromThisMac: Bool {
+        let names: Set<String> = ["127.0.0.1", "localhost", ServeSettings.virtualMachineHost]
+        func isOwn(_ address: String) -> Bool { names.contains(address.replacing(/:\d+$/, with: "").lowercased()) }
+        let hosts = values("host")
+        return hosts.count == 1 && hosts.allSatisfy(isOwn) && values("origin").allSatisfy { origin in
+            origin.firstMatch(of: /^https?:\/\/([^\/]+)$/).map { isOwn(String($0.1)) } ?? false
+        }
+    }
+
+    /// One request per connection: the next one is looked at, too.
+    mutating func closeAfter() { lines = [lines[0], "Connection: close"] + lines.dropFirst().filter { !["connection", "keep-alive"].contains(Self.name(of: $0)) } }
 
     /// The key stays here, and the server knows this Mac by its own name only.
     mutating func enter() {

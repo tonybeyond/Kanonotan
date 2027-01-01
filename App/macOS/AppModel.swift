@@ -17,7 +17,7 @@ import SwiftUI
     }
 
     /// The context assumed where the user leaves it to Splash.
-    static let defaultContext = 65_536
+    static let defaultContext = ServeSettings.usualContext
     private static let folder = URL.applicationSupportDirectory.appending(path: "Kanonotan")
 
     let mac = MacCapacity.current()
@@ -36,6 +36,8 @@ import SwiftUI
     /// The next one to compare models on.
     var question = ""
     private(set) var runtime: SplashRuntime?
+    /// For the models Splash does not run.
+    private(set) var llama = LlamaRuntime.find()
     var selection: Item? = .server
 
     private let store = SettingsStore(file: folder.appending(path: "settings.json"))
@@ -179,7 +181,7 @@ import SwiftUI
 
     /// The last model that was started, if it is still there and can start.
     var lastModel: Startable? {
-        guard runtime != nil, canStart, let lastName else { return nil }
+        guard canStart, let lastName else { return nil }
         return startable.first { $0.key == lastName && !isLeaving($0) }
     }
 
@@ -199,13 +201,14 @@ import SwiftUI
     private func resume() {
         guard let name = toResume else { return }
         guard Date.now < resumesUntil else { toResume = nil; return }
-        guard runtime != nil, canStart, let model = startable.first(where: { $0.key == name }) else { return }
+        guard canStart, let model = startable.first(where: { $0.key == name }) else { return }
         launch(model, port: UserDefaults.standard.object(forKey: "port") as? Int ?? 8000)
     }
 
     /// Splash may have been installed, or models changed, while another app was in front.
     func refresh() async {
         if runtime == nil { runtime = .find(); library.runtime = runtime }
+        llama = .find()
         if library.current == nil { await library.refresh() }
         if local.copy == nil { await local.refresh() }
         splashVersion = runtime?.version
@@ -336,11 +339,13 @@ import SwiftUI
     /// For the end of the app.
     func finishSaving() async { await saving?.value }
 
-    func fit(_ model: String, size: Int64, shape: ModelShape?, settings other: ServeSettings? = nil) -> MemoryFit {
+    func fit(_ model: String, size: Int64, shape: ModelShape?, settings other: ServeSettings? = nil, engine: Engine? = nil) -> MemoryFit {
         let settings = other ?? settings[model] ?? ServeSettings()
         let limit = settings.memoryLimitGB.map { min(mac.gpuLimit, Int64(clamping: $0) << 30) } ?? mac.gpuLimit
-        return .evaluate(weights: size, shape: shape, context: settings.context ?? Self.defaultContext,
-                         precision: settings.cachePrecision.flatMap(CachePrecision.init) ?? .int8, limit: limit)
+        // llama.cpp keeps a conversation in 16 bits unless told otherwise.
+        let usual = (engine ?? (settings.engine == .llama ? .llama : .splash)) == .llama ? CachePrecision.bf16 : .int8
+        return .evaluate(weights: size, shape: shape, context: min(settings.context ?? Self.defaultContext, shape?.maximumContext ?? .max),
+                         precision: settings.cachePrecision.flatMap(CachePrecision.init) ?? usual, limit: limit)
     }
 
     func download(_ model: String) {
@@ -374,6 +379,30 @@ import SwiftUI
         }
     }
 
+    // MARK: What runs a model
+
+    /// Whether llama.cpp may run it: only its first try tells for sure.
+    static func suitsLlama(_ model: LocalModel) -> Bool { !model.isMLX && model.isComplete && model.isSpeedUp != true }
+
+    /// Those that can run it now, the usual one first.
+    func engines(for model: Startable) -> [Engine] {
+        switch model {
+        case .installed(let id): (runtime == nil ? [] : [.splash]) + (llama != nil && cached(id).map(Self.suitsLlama) == true ? [.llama] : [])
+        case .local(let model):
+            // Splash only starts by itself what it lists of the cache.
+            (runtime != nil && model.isSupported != false && model.place.kind != .splash ? [.splash] : []) + (llama != nil && Self.suitsLlama(model) ? [.llama] : [])
+        }
+    }
+
+    /// The one that starts it, with the settings in use or others. Nil where nothing runs it.
+    func engine(for model: Startable, settings other: ServeSettings? = nil) -> Engine? {
+        let all = engines(for: model)
+        return (other ?? settings[model.name])?.engine.flatMap { all.contains($0) ? $0 : nil } ?? all.first
+    }
+
+    func llamaInstaller(_ homebrew: URL) throws -> URL { try LlamaRuntime.writeInstaller(in: Self.folder.appending(path: "agents"), homebrew: homebrew) }
+    func llamaUpdater(_ homebrew: URL) throws -> URL { try LlamaRuntime.writeUpdater(in: Self.folder.appending(path: "agents"), homebrew: homebrew) }
+
     /// Whether the server or a comparison needs the files where they are.
     func isBusy(_ model: Startable) -> Bool { isServing(model) || comparison.isRunning || isLeaving(model) }
 
@@ -385,7 +414,8 @@ import SwiftUI
         var name: String { switch self { case .installed(let id): id; case .local(let model): model.name } }
         /// To find it again at the next opening.
         var key: String { switch self { case .installed(let id): "splash " + id; case .local(let model): "local " + model.id } }
-        var title: String { switch self { case .installed(let id): id; case .local(let model): "\(model.name) (\(model.place.title))" } }
+        /// One of the cache that Splash does not list only runs with llama.cpp.
+        var title: String { switch self { case .installed(let id): id; case .local(let model): "\(model.name) (\(model.place.kind == .splash ? Engine.llama.title : model.place.title))" } }
     }
 
     /// A model with one of its sets of settings, for a comparison.
@@ -425,9 +455,9 @@ import SwiftUI
     var canStart: Bool { !server.isRunning && !comparison.isRunning && !isChanging }
 
     var startable: [Startable] {
-        let all = library.installed.filter(\.isComplete).map { .installed($0.id) }
-            + local.models.filter { $0.place.kind != .splash && $0.isComplete && $0.isSupported != false && !local.isAway($0) }.map(Startable.local)
-        return all.filter { !isLeaving($0) }
+        let all = library.installed.filter(\.isComplete).map { Startable.installed($0.id) }
+            + (local.models.filter { $0.place.kind != .splash } + unlisted).filter { $0.isComplete && !local.isAway($0) }.map(Startable.local)
+        return all.filter { !isLeaving($0) && engine(for: $0) != nil }
     }
 
     private func settings(of contender: Contender) -> ServeSettings {
@@ -472,7 +502,7 @@ import SwiftUI
         let known = startable
         guard request.command == .compare else { return only(.models(known.map(\.title))) }
         let question = request.question.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard runtime != nil else { return only(.refused("Splash is not installed")) }
+        guard runtime != nil || llama != nil else { return only(.refused("Splash is not installed")) }
         guard !question.isEmpty else { return only(.refused("the question is empty")) }
         // Never the user's running model: an agent may be using it, this one included.
         guard !comparison.isRunning else { return only(.refused("a comparison is already running")) }
@@ -529,10 +559,16 @@ import SwiftUI
     /// The models of a comparison are not remembered as the last one.
     /// `other` takes the place of the settings in use.
     private func launch(_ model: Startable, port: Int, remembers: Bool = true, settings other: ServeSettings? = nil) {
-        guard let runtime, !isLeaving(model) else { return }
+        guard !isLeaving(model), let engine = engine(for: model, settings: other) else { return }
         (toResume, offersLast) = (nil, false)
         if remembers { lastName = model.key; UserDefaults.standard.set(model.key, forKey: Self.lastKey) }
         func suited(_ name: String, _ architecture: String?) -> ServeSettings { (other ?? settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
+        if engine == .llama {
+            let (files, local): (LocalModel?, LocalModel?) = switch model { case .installed(let id): (cached(id), nil); case .local(let model): (model, model) }
+            guard let llama, let files else { return }
+            return server.start(model.name, local: local, files: files, port: port, settings: suited(model.name, files.architecture), runtime: llama)
+        }
+        guard let runtime else { return }
         switch model {
         case .installed(let id):
             let files = cached(id), size = library.installed.first { $0.id == id }?.size ?? files?.size ?? 0
@@ -567,8 +603,17 @@ import SwiftUI
         try SplashRuntime.writeInstaller(in: Self.folder.appending(path: "agents"), homebrew: homebrew)
     }
 
+    /// That of the running model.
+    var servedContext: Int { server.status?.contextTokens ?? Self.defaultContext }
+
+    /// What opens an agent on the server from a terminal. Nil for one that only Splash sets up.
+    func command(for agent: Agent, port: Int) -> String? {
+        server.isRunning && server.engine == .llama ? agent.directCommand(port: port, context: servedContext) : agent.command(port: port)
+    }
+
     /// Writes a script that opens the agent, for the user's terminal.
     func script(for agent: Agent, in folder: URL) throws -> URL? {
+        if server.engine == .llama { return try agent.writeDirectScript(in: Self.folder.appending(path: "agents"), port: server.port, context: servedContext, folder: folder) }
         guard let runtime else { return nil }
         return try agent.writeScript(in: Self.folder.appending(path: "agents"), program: runtime.program, port: server.port, folder: folder)
     }

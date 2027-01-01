@@ -48,6 +48,8 @@ struct LocalRow: View {
                 Text(model.size.formatted(.byteCount(style: .file)))
                 if !model.isComplete {
                     Label("Files missing", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                } else if model.obstacle != nil, app.engine(for: .local(model)) == .llama {
+                    Text(verbatim: Engine.llama.title)
                 } else if let obstacle = model.obstacle {
                     Label(obstacle.brief, systemImage: obstacle == .speedUp ? "hare" : "xmark.circle").foregroundStyle(obstacle == .speedUp ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
                 }
@@ -71,7 +73,8 @@ struct LocalDetail: View {
 
     private var served: Bool { app.server.isRunning && app.server.local?.id == model.id }
     private var away: Bool { app.local.isAway(model) }
-    private var usable: Bool { model.isComplete && model.isSupported != false && !away && app.local.copy?.model.id != model.id }
+    private var engine: Engine? { app.engine(for: .local(model)) }
+    private var usable: Bool { model.isComplete && engine != nil && !away && app.local.copy?.model.id != model.id }
 
     var body: some View {
         Form {
@@ -82,19 +85,23 @@ struct LocalDetail: View {
             } else if !model.isComplete {
                 Label("Some files of this model are missing or cannot be read.", systemImage: "exclamationmark.triangle")
             }
-            if let obstacle = model.obstacle { ObstacleSection(obstacle: obstacle) }
+            if let obstacle = model.obstacle {
+                if engine == .llama { LlamaNote(obstacle: obstacle) } else {
+                    ObstacleSection(obstacle: obstacle)
+                    if AppModel.suitsLlama(model), app.llama == nil { Section { LlamaMissing() } }
+                }
+            }
             Section {
                 if model.page != nil { HubLink(id: model.repository) }
                 LabeledContent("Size", value: model.size.formatted(.byteCount(style: .file)))
                 LabeledContent("On this Mac") {
-                    if let obstacle = model.obstacle { ObstacleLabel(obstacle: obstacle) } else { VerdictLabel(fit: app.fit(model.name, size: model.size, shape: model.shape)) }
+                    if let obstacle = model.obstacle, engine == nil { ObstacleLabel(obstacle: obstacle) } else { VerdictLabel(fit: fit) }
                 }
-                if model.obstacle == nil {
-                    let fit = app.fit(model.name, size: model.size, shape: model.shape)
+                if model.obstacle == nil || engine != nil {
                     FitReason(fit: fit)
-                    RoomRow(model: isUnlisted ? .installed(model.name) : .local(model), required: fit.required)
+                    RoomRow(model: isUnlisted && engine == nil ? .installed(model.name) : .local(model), required: fit.required)
                 }
-                if model.isSupported != false { WaitRow(wait: app.wait(model.name, shape: model.shape)) }
+                if model.isSupported != false || engine != nil { WaitRow(wait: app.wait(model.name, shape: model.shape)) }
                 ToolRow(score: app.facts[model.name]?.tools)
                 LabeledContent("Comes from") {
                     if isUnlisted { Text("Hugging Face cache") } else { Text(verbatim: model.place.title) }
@@ -104,17 +111,19 @@ struct LocalDetail: View {
                     LabeledContent("Probably the same model") { Text(verbatim: "\(twin.place.title) · \(twin.name)") }
                 }
             }
-            if isUnlisted { unlisted } else {
-                launch
-                Migration(model: model)
+            if !isUnlisted || engine != nil { launch }
+            if isUnlisted { unlisted }
+            if !isUnlisted { Migration(model: model) }
+            if model.isSpeedUp != true, !isUnlisted || engine != nil {
+                ModelSettings(id: model.name, maximumContext: model.shape?.maximumContext, architecture: model.architecture, engine: engine ?? .splash, engines: app.engines(for: .local(model)))
             }
-            if model.isSpeedUp != true, !isUnlisted { ModelSettings(id: model.name, maximumContext: model.shape?.maximumContext, architecture: model.architecture) }
         }
         .formStyle(.grouped)
         .navigationTitle(model.repository.split(separator: "/").last.map(String.init) ?? model.name)
         .navigationSubtitle(model.variant ?? (model.isMLX ? "MLX" : "GGUF"))
     }
 
+    private var fit: MemoryFit { app.fit(model.name, size: model.size, shape: model.shape, engine: engine) }
     private var isUnlisted: Bool { model.place.kind == .splash }
 
     private var unlisted: some View {
@@ -138,7 +147,7 @@ struct LocalDetail: View {
 
     private var launch: some View {
         Section {
-            if app.runtime == nil {
+            if engine == nil, model.obstacle == nil, app.runtime == nil {
                 SplashMissing()
             } else {
                 HStack {
@@ -150,12 +159,12 @@ struct LocalDetail: View {
                         if app.server.isRunning { Text("Stop the running model first.").foregroundStyle(.secondary) }
                     }
                     Spacer()
-                    if model.place.kind != .ollama { DeleteButton(model: .local(model), size: model.size) }
+                    if model.place.kind != .ollama, !isUnlisted { DeleteButton(model: .local(model), size: model.size) }
                 }
                 if model.place.kind == .ollama { Text("Only Ollama can delete this model: use “ollama rm” in your terminal.").font(.callout).foregroundStyle(.secondary) }
             }
         } footer: {
-            Text("The model runs from where it is. Its first start takes longer: Splash reads all of it once.")
+            if engine == .llama { Text("The model runs from where it is, with llama.cpp.") } else { Text("The model runs from where it is. Its first start takes longer: Splash reads all of it once.") }
         }
     }
 }

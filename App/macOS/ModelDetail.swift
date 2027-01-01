@@ -24,7 +24,7 @@ struct ModelDetail: View {
             Section { HubLink(id: model.id) }
             if needsTerms { terms }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
-            if let obstacle { ObstacleSection(obstacle: obstacle) }
+            if let obstacle { ObstacleSection(obstacle: obstacle, mayRunElsewhere: model.format == .gguf) }
             if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title, isReadable: selected.isReadable, runs: obstacle == nil) }
             Section("Will it run on this Mac?") {
                 if loading { ProgressView().controlSize(.small) }
@@ -108,7 +108,7 @@ struct InstalledDetail: View {
             }
             ModelActions(id: model.id, size: model.size)
             if let local { Migration(model: local) }
-            ModelSettings(id: model.id, maximumContext: known?.maximumContext, architecture: local?.architecture)
+            ModelSettings(id: model.id, maximumContext: known?.maximumContext, architecture: local?.architecture, engine: app.engine(for: .installed(model.id)) ?? .splash, engines: app.engines(for: .installed(model.id)))
         }
         .formStyle(.grouped)
         .navigationTitle(model.repository.split(separator: "/").last.map(String.init) ?? model.id)
@@ -222,6 +222,8 @@ extension EngineSupport.Obstacle {
 struct ObstacleSection: View {
     @Environment(AppModel.self) private var app
     let obstacle: EngineSupport.Obstacle
+    /// Whether llama.cpp could run it, once its file is on this Mac.
+    var mayRunElsewhere = false
 
     var body: some View {
         Section {
@@ -229,6 +231,7 @@ struct ObstacleSection: View {
                 if obstacle == .speedUp { Label("Speed-up model", systemImage: "hare") } else { Label("This model does not run with Splash", systemImage: "xmark.octagon.fill").foregroundStyle(.orange) }
                 Text(obstacle.reason).foregroundStyle(.secondary).textSelection(.enabled)
             }
+            if mayRunElsewhere, obstacle != .speedUp { Text("llama.cpp may run it. Kanonotan does not download models for it yet: put the GGUF file in one of the folders it searches, and start it from there.").font(.callout).foregroundStyle(.secondary) }
             if obstacle != .speedUp { Button("See Models That Run") { (app.query, app.selection) = ("", .suggestions) } }
         }
     }
@@ -357,6 +360,9 @@ struct ModelSettings: View {
     let id: String
     let maximumContext: Int?
     let architecture: String?
+    var engine = Engine.splash
+    /// Those that can run it on this Mac.
+    var engines: [Engine] = []
 
     var body: some View {
         if app.server.isRunning, app.server.model == id {
@@ -364,7 +370,18 @@ struct ModelSettings: View {
         }
         if let problem = app.settingsProblem { Label(problem, systemImage: "exclamationmark.triangle") }
         ProfileSection(id: id)
-        SettingsForm(settings: app.settings(for: id), maximumContext: maximumContext, reasoning: app.reasoning(id, architecture: architecture))
+        if engines.count > 1 {
+            Section {
+                Picker(selection: app.settings(for: id).engine) {
+                    Text("Automatic (\(engines[0].title))").tag(Engine?.none)
+                    ForEach(engines, id: \.self) { Text(verbatim: $0.title).tag(Engine?.some($0)) }
+                } label: {
+                    Text("Engine")
+                    Text("Splash is made for this kind of Mac. llama.cpp knows more models.")
+                }
+            }
+        }
+        SettingsForm(settings: app.settings(for: id), maximumContext: maximumContext, reasoning: app.reasoning(id, architecture: architecture), engine: engine)
     }
 }
 

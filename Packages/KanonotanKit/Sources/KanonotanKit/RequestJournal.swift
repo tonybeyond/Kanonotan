@@ -41,6 +41,9 @@ public struct RequestJournal: Equatable, Sendable {
         public internal(set) var readSpeed: Double?
         fileprivate var samples: [Sample] = []
         fileprivate var absences = 0
+        /// As llama.cpp tells it on its way through a prompt.
+        fileprivate var wholePrompt: Int64 = 0
+        fileprivate var wasCancelled = false
         /// Whether its reading showed as it went.
         fileprivate var wasSeenReading = false
 
@@ -111,7 +114,7 @@ public struct RequestJournal: Equatable, Sendable {
             var entry = entries[index]
             entry.absences = 0
             entry.step = switch live.phase { case .waiting: .waiting; case .reading: .reading; case .writing: .writing }
-            (entry.prompt, entry.read, entry.written) = (live.prompt, live.read, live.written)
+            (entry.prompt, entry.read, entry.written) = (max(live.prompt, entry.wholePrompt), live.read, live.written)
             let count = live.phase == .writing ? live.written : live.read
             // Neither the wait nor the other phase counts in a speed, and the same status seen twice tells nothing.
             entry.samples.removeAll { $0.phase != live.phase }
@@ -180,6 +183,53 @@ public struct RequestJournal: Equatable, Sendable {
             entries[index] = entry
             finish(index, word == "Done" ? .done : word == "Cancelled" ? .cancelled : .failed(parts.dropFirst(2).joined(separator: " · ")))
         } else { entries[index] = entry }
+    }
+
+    /// A line of llama.cpp, such as `0.08.690.200 I slot launch_slot_: id  0 | task 1 | processing task, is_child = 0`.
+    /// It counts its time from `start`.
+    mutating func take(llama line: some StringProtocol, since start: Date) {
+        let line = String(line)
+        if let found = line.firstMatch(of: /cancel task, id_task = (\d+)/), let number = Int64(found.1) {
+            if let index = place(of: number) { entries[index].wasCancelled = true }
+            return
+        }
+        guard let found = line.firstMatch(of: /^(\d+)\.(\d+)\.(\d+)\.\d+ . slot +(\w+): id +\d+ \| task (\d+) \| (.*)$/), let number = Int64(found.5) else { return }
+        let text = found.6
+        if found.4 == "launch_slot_" {
+            if place(of: number) == nil { _ = add(number, at: start + (Double(found.1) ?? 0) * 60 + (Double(found.2) ?? 0) + (Double(found.3) ?? 0) / 1000) }
+            return
+        }
+        guard let index = place(of: number), entries[index].isRunning else { return }
+        if let part = text.firstMatch(of: /prompt processing, n_tokens = +(\d+), progress = ([\d.]+)/), let read = Double(part.1), let share = Double(part.2), share > 0 {
+            // Told in hundredths: the first ones are the least exact.
+            entries[index].wholePrompt = Int64((read / share).rounded())
+        } else if let part = text.firstMatch(of: /prompt eval time = +([\d.]+) ms \/ +(\d+) tokens/), let time = Double(part.1), let fresh = Int64(part.2) {
+            (entries[index].wait, entries[index].read) = (time / 1000, fresh)
+            if fresh >= 256, time > 0 {
+                let speed = Double(fresh) * 1000 / time
+                entries[index].readSpeed = speed
+                if !entries[index].wasSeenReading, let end = paces.last?.date {
+                    paces = paces.map { end.timeIntervalSince($0.date) <= time / 1000 ? Pace(date: $0.date, reading: $0.reading + speed, writing: $0.writing) : $0 }
+                }
+            }
+        } else if let part = text.firstMatch(of: /^ *eval time = +([\d.]+) ms \/ +(\d+) tokens/), let time = Double(part.1), let written = Int64(part.2) {
+            entries[index].written = written
+            entries[index].writingSpeed = time > 0 && written > 1 ? Double(written) * 1000 / time : nil
+        } else if let part = text.firstMatch(of: /stop processing: n_tokens = (\d+)/), let all = Int64(part.1) {
+            var entry = entries[index]
+            (entry.samples, entry.readingSpeed) = ([], nil)
+            // Its figures come only with a whole answer, whose last token is not counted here.
+            if entry.wait != nil, !entry.wasCancelled {
+                entry.prompt = max(all + 1 - entry.written, entry.read)
+                entry.cached = entry.prompt - entry.read
+                entry.read = entry.prompt
+            } else {
+                entry.prompt = max(entry.prompt, entry.wholePrompt)
+                entry.writingSpeed = nil
+            }
+            entries[index] = entry
+            finish(index, entry.wasCancelled ? .cancelled : .done)
+        }
     }
 
     private mutating func finish(_ index: Int, _ step: Entry.Step) {

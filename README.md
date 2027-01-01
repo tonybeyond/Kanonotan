@@ -2,7 +2,7 @@
 
 A Mac app to choose, tune and serve language models that run on your own computer. *Kanonotan* means "mind" or "thoughts" in Pangasinan, a language of the Philippines.
 
-Kanonotan has no chat: it is made for the coding agents you already use, such as Claude Code, OpenCode, Codex, Hermes and Pi. The models run on [Splash](https://github.com/incoai/splash), used as it is.
+Kanonotan has no chat: it is made for the coding agents you already use, such as Claude Code, OpenCode, Codex, Hermes and Pi. The models run on [Splash](https://github.com/incoai/splash), used as it is. GGUF models that Splash does not run can use [llama.cpp](https://github.com/ggml-org/llama.cpp), if it is installed.
 
 **Status: early development.** What works today:
 
@@ -15,6 +15,7 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 - **Reasoning effort that fits the model**: only the levels it knows, with its usual one. You can also impose yours on the agents.
 - **Models that need approval**: your Hugging Face token is kept in the macOS keychain, and the app opens the page where you accept the terms.
 - **Models you already have**: those of Ollama and LM Studio, and of any folder you add, run from where they are. You can also copy or move them, and those of Splash, to a folder of your own.
+- **A second engine, llama.cpp**, for the GGUF models already on this Mac that Splash does not run. Splash stays the usual one; where both can run a model, its page lets you choose. With llama.cpp there is no Neural Engine, no speed-up model and no cache kept on the disk, and Hermes and Pi do not open on it.
 - **Downloads and deletions**, through Splash: one download at a time, with its progress. A cancelled one goes on from where it stopped. Each model has a button that deletes its files, except Ollama's. What else the Hugging Face cache holds, such as speed-up models, is listed too.
 - **The server**: start it, stop it, and see its state, memory, reading and writing speeds, how much the speed-up model helps, how much of the last prompts came from the cache, and whether the Neural Engine takes part. A speed test takes a minute at most on most models.
 - **The requests, live**: a window shows each one as the model works on it, with its progress, its size, what came from the cache, and its reading and writing speeds. Reading and writing each have their own chart of the last minute. The tokens read and written since the model started are added up.
@@ -43,6 +44,7 @@ The interface is in English and French.
 
 - A Mac with Apple silicon, M3 or later, and macOS 27.
 - Splash: `brew install incoai/tap/splash`. The app tells when it is missing, and can run this command in your terminal.
+- llama.cpp, if you want the second engine: `brew install llama.cpp`. The settings can run this command, and its update, in your terminal.
 
 ## The `kanonotan` command
 
@@ -89,6 +91,7 @@ Kanonotan talks to huggingface.co and to the server on your Mac, which only your
 - A comparison asks without reasoning, as the tool test does, and stops an answer at 1,500 tokens. With the tool test, it shows whether a model asks for the right tool, not how it does in long work.
 - Splash does not use the MTP heads of a model, and speeds up writing with a small model of its own. The app marks the `-mtp` variants and does not pick them by default.
 - Splash loads certain sizes of each architecture, from about 27 billion parameters: Qwen3.8-27B, but no Qwen3.5-4B. The app marks the others from what Hugging Face states, and Splash checks each model before it downloads its weights.
+- Kanonotan does not download models for llama.cpp yet: put the GGUF file in a folder the app searches. Only the first start tells whether llama.cpp knows the model. It was tried with llama.cpp 1.2.0.
 - Models live in the Hugging Face cache, `~/.cache/huggingface`. An app opened from the Finder does not see the variables of your shell, such as `HF_HUB_CACHE` or `SPLASH_DATA_DIR`.
 - Kanonotan looks for Ollama's models in the folder that `OLLAMA_MODELS` gives in your terminal, or else in `~/.ollama/models`, and for LM Studio's in the folder of its settings. If yours are elsewhere, on another disk for example, add that folder in the settings.
 - A model from another app needs the small speed-up model of its family, which Splash does not make optional. The app offers to download it, once.

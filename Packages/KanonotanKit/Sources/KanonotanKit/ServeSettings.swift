@@ -23,6 +23,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
     public var thinkingBudget: Int?
     /// A repository or a folder, as `SpeedUpModel` reads it; nil for the one Splash has for the family.
     public var speedUpModel: String?
+    /// Nil: Splash where it runs the model, else llama.cpp.
+    public var engine: Engine?
 
     public init() {
         context = nil
@@ -43,6 +45,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         effortForAll = false
         thinkingBudget = nil
         speedUpModel = nil
+        engine = nil
     }
 
     private enum CodingKeys: String, CodingKey, Sendable {
@@ -64,6 +67,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         case effortForAll
         case thinkingBudget
         case speedUpModel
+        case engine
     }
 
     /// Until 0.6, a yes or nothing.
@@ -91,6 +95,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         effortForAll = try container.decodeIfPresent(Bool.self, forKey: .effortForAll) ?? false
         thinkingBudget = try container.decodeIfPresent(Int.self, forKey: .thinkingBudget)
         speedUpModel = try container.decodeIfPresent(String.self, forKey: .speedUpModel)
+        // One that a later version may know does not spoil the rest.
+        engine = try container.decodeIfPresent(String.self, forKey: .engine).flatMap(Engine.init)
     }
 
     public enum Problem: String, Hashable, Sendable, CaseIterable {

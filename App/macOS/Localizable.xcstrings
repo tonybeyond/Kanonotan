@@ -276,6 +276,17 @@
         }
       }
     },
+    "A second engine, for the GGUF models on this Mac that Splash does not run. Kanonotan was tried with llama.cpp %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un second moteur, pour les modèles GGUF de ce Mac que Splash ne fait pas tourner. Kanonotan a été essayé avec llama.cpp %@."
+          }
+        }
+      }
+    },
     "A small model proposes the next words, and the large one checks them. The more are kept, the faster it writes." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1430,6 +1441,17 @@
         }
       }
     },
+    "Engine" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moteur"
+          }
+        }
+      }
+    },
     "Every file is checked before the original is touched. On the same disk, a copy takes no extra space." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1914,6 +1936,17 @@
         }
       }
     },
+    "It is another engine, which knows more models than Splash. It is free, and installed with this command." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C'est un autre moteur, qui connaît plus de modèles que Splash. Il est gratuit et s'installe avec cette commande."
+          }
+        }
+      }
+    },
     "It is installed with Homebrew, which this Mac does not have either. Install Homebrew first, then run this command." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2174,6 +2207,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Liste un dossier"
+          }
+        }
+      }
+    },
+    "llama.cpp may run it. Kanonotan does not download models for it yet: put the GGUF file in one of the folders it searches, and start it from there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "llama.cpp peut peut-être le faire tourner. Kanonotan ne télécharge pas encore de modèles pour lui : mets le fichier GGUF dans un des dossiers où l'app cherche, puis démarre-le de là."
+          }
+        }
+      }
+    },
+    "llama.cpp may run this model." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "llama.cpp peut peut-être faire tourner ce modèle."
+          }
+        }
+      }
+    },
+    "llama.cpp puts the whole model in memory. Locked, macOS cannot take that memory back for other apps." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "llama.cpp place tout le modèle en mémoire. Verrouillé, macOS ne peut pas reprendre cette mémoire pour d'autres apps."
+          }
+        }
+      }
+    },
+    "Lock the model in memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verrouiller le modèle en mémoire"
           }
         }
       }
@@ -2662,6 +2739,17 @@
         }
       }
     },
+    "Not installed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas installé"
+          }
+        }
+      }
+    },
     "Not Now" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2845,6 +2933,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seuls ce Mac et ses machines virtuelles Lima peuvent joindre le serveur. Il s'arrête quand tu quittes Kanonotan."
+          }
+        }
+      }
+    },
+    "Only with a model Splash runs" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seulement avec un modèle que Splash fait tourner"
           }
         }
       }
@@ -3483,6 +3582,28 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Splash ne lit pas le format « %@ ». Une autre variante du même modèle peut convenir."
+          }
+        }
+      }
+    },
+    "Splash does not run it (%@). With llama.cpp, it has neither the Neural Engine, nor a speed-up model, nor a cache kept on the SSD. Hermes and Pi do not open on it. Only its first start tells whether llama.cpp knows it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash ne le fait pas tourner (%@). Avec llama.cpp, il n'a ni le Neural Engine, ni modèle d'accélération, ni cache gardé sur le SSD. Hermes et Pi ne s'ouvrent pas dessus. Seul son premier démarrage dit si llama.cpp le connaît."
+          }
+        }
+      }
+    },
+    "Splash is made for this kind of Mac. llama.cpp knows more models." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash est conçu pour ce type de Mac. llama.cpp connaît plus de modèles."
           }
         }
       }
@@ -4422,6 +4543,17 @@
         }
       }
     },
+    "The model runs from where it is, with llama.cpp." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le modèle tourne depuis son emplacement, avec llama.cpp."
+          }
+        }
+      }
+    },
     "The model runs from where it is. Its first start takes longer: Splash reads all of it once." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -4682,6 +4814,17 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce modèle a besoin de son modèle d'accélération, à télécharger une seule fois."
+          }
+        }
+      }
+    },
+    "This model runs with llama.cpp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce modèle tourne avec llama.cpp"
           }
         }
       }

@@ -38,6 +38,7 @@ struct AccountView: View {
             NoticeSettings()
             CommandSettings()
             SplashSettings()
+            LlamaSettings()
             if let updater { UpdateSettings(updater: updater) }
         }
         .formStyle(.grouped)

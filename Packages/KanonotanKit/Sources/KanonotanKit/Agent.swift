@@ -19,14 +19,26 @@ public enum Agent: String, CaseIterable, Identifiable, Sendable {
         Shell.quoted(program) + " \(rawValue) --port \(port)"
     }
 
+    /// For a server that is not Splash's. Nil for an agent that only Splash sets up.
+    public func directCommand(port: Int, context: Int) -> String? {
+        RemoteAgent(address: "http://127.0.0.1:\(port)", key: "kanonotan", context: context).command(for: self)
+    }
+
     /// A script for the user's terminal. Their own shell runs it, as a login one, so that it finds the agent.
-    public func script(program: URL, port: Int, folder: URL) -> String {
+    public func script(program: URL, port: Int, folder: URL) -> String { script("exec " + command(program: program.path, port: port), folder: folder) }
+
+    private func script(_ command: String, folder: URL) -> String {
         """
         #!/bin/sh
         cd \(Shell.quoted(folder.path)) || exit 1
-        exec "${SHELL:-/bin/zsh}" -lic \(Shell.quoted("exec " + command(program: program.path, port: port)))
+        exec "${SHELL:-/bin/zsh}" -lic \(Shell.quoted(command))
 
         """
+    }
+
+    /// Nil as for `directCommand`.
+    public func writeDirectScript(in directory: URL, port: Int, context: Int, folder: URL) throws -> URL? {
+        try directCommand(port: port, context: context).map { try Shell.write(script($0, folder: folder), as: "\(title).command", in: directory) }
     }
 
     /// Writes the script where only this user can change it, and returns it.

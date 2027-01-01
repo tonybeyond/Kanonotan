@@ -7,6 +7,8 @@ struct SettingsForm: View {
     let maximumContext: Int?
     /// Nil where nothing is known of the model yet.
     var reasoning: Reasoning?
+    /// What it does not have is not shown.
+    var engine = Engine.splash
 
     private var efforts: [String] { reasoning?.choices ?? ["none"] + Reasoning.all }
 
@@ -35,27 +37,36 @@ struct SettingsForm: View {
                 Text("Automatic").tag(Int?.none)
                 ForEach(contexts, id: \.self) { Text(verbatim: "\($0 / 1024)K").tag(Int?.some($0)) }
             }
-            NumberRow("Memory limit (GB)", $settings.memoryLimitGB, bad: settings.problems.contains(.memoryLimit))
+            if engine == .splash { NumberRow("Memory limit (GB)", $settings.memoryLimitGB, bad: settings.problems.contains(.memoryLimit)) }
             Picker("Conversation precision", selection: $settings.cachePrecision) {
                 Text("Automatic").tag(String?.none)
                 Text(verbatim: "int8").tag(String?.some("int8"))
                 Text(verbatim: "bf16").tag(String?.some("bf16"))
             }
-            Picker(selection: $settings.wholeInMemory) {
-                Text("Automatic").tag(Bool?.none)
-                Text("Always").tag(Bool?.some(true))
-                Text("As Splash decides").tag(Bool?.some(false))
-            } label: {
-                Text("Keep the whole model in memory")
-                Text("Automatic does so where this Mac has the room. Otherwise parts of some models stay on the SSD, and are read when needed.")
+            if engine == .llama {
+                Toggle(isOn: Binding { settings.wholeInMemory == true } set: { settings.wholeInMemory = $0 ? true : nil }) {
+                    Text("Lock the model in memory")
+                    Text("llama.cpp puts the whole model in memory. Locked, macOS cannot take that memory back for other apps.")
+                }
+            } else {
+                Picker(selection: $settings.wholeInMemory) {
+                    Text("Automatic").tag(Bool?.none)
+                    Text("Always").tag(Bool?.some(true))
+                    Text("As Splash decides").tag(Bool?.some(false))
+                } label: {
+                    Text("Keep the whole model in memory")
+                    Text("Automatic does so where this Mac has the room. Otherwise parts of some models stay on the SSD, and are read when needed.")
+                }
             }
             Toggle("Text only", isOn: $settings.textOnly)
-            NumberRow("SSD cache for conversations (GB)", $settings.diskCacheGB, bad: settings.problems.contains(.diskCache))
-            Toggle(isOn: $settings.keepsCache) {
-                Text("Keep this cache after a stop")
-                Text("At the next start, your agents go on without having their instructions and conversations read again. It takes space on the SSD, encrypted by Splash.")
+            if engine == .splash {
+                NumberRow("SSD cache for conversations (GB)", $settings.diskCacheGB, bad: settings.problems.contains(.diskCache))
+                Toggle(isOn: $settings.keepsCache) {
+                    Text("Keep this cache after a stop")
+                    Text("At the next start, your agents go on without having their instructions and conversations read again. It takes space on the SSD, encrypted by Splash.")
+                }
+                .disabled(settings.diskCacheGB == 0)
             }
-            .disabled(settings.diskCacheGB == 0)
             NumberRow("Free the memory after (minutes)", $settings.idleReleaseMinutes, bad: settings.problems.contains(.idleRelease))
         }
         Section("Answers") {
@@ -70,7 +81,7 @@ struct SettingsForm: View {
                     automatic.tag(String?.none)
                     ForEach(efforts, id: \.self) { ($0 == "none" ? Text("Off") : Text(verbatim: $0)).tag(String?.some($0)) }
                 }
-                if effort.wrappedValue != nil {
+                if effort.wrappedValue != nil, engine == .splash {
                     Toggle(isOn: $settings.effortForAll) {
                         Text("Impose it on the agents")
                         Text("Otherwise an agent that asks for its own effort gets it, as Claude Code does.")
@@ -81,8 +92,10 @@ struct SettingsForm: View {
         }
         Section("Speed") {
             NumberRow("Requests at once", $settings.concurrentRequests, bad: settings.problems.contains(.concurrentRequests))
-            Toggle("Use the Neural Engine where it helps", isOn: $settings.neuralEngine)
-            SpeedUpRow(name: $settings.speedUpModel)
+            if engine == .splash {
+                Toggle("Use the Neural Engine where it helps", isOn: $settings.neuralEngine)
+                SpeedUpRow(name: $settings.speedUpModel)
+            }
         }
         if settings != ServeSettings() {
             Button("Restore Defaults") { settings = ServeSettings() }

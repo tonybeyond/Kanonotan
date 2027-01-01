@@ -170,6 +170,14 @@ public struct ServerStatus: Hashable, Sendable {
     /// What stays on the SSD and is read when needed; nil where the server does not tell.
     public let bytesOnDisk: Int64?
 
+    init(contextTokens: Int?, memoryBytes: Int64?, tokensPerSecond: Double?, readingTokensPerSecond: Double?, tokensRead: Int64, tokensWritten: Int64, keptProposals: Double?,
+         promptTokens: Int64, cachedTokens: Int64, requests: [LiveRequest], completedRequests: Int, isReleased: Bool) {
+        (neuralEngine, neuralEngineReason, bytesOnDisk, age) = (nil, nil, nil, 0)
+        (self.contextTokens, self.memoryBytes, self.tokensPerSecond, self.readingTokensPerSecond) = (contextTokens, memoryBytes, tokensPerSecond, readingTokensPerSecond)
+        (self.tokensRead, self.tokensWritten, self.keptProposals, self.promptTokens, self.cachedTokens) = (tokensRead, tokensWritten, keptProposals, promptTokens, cachedTokens)
+        (self.requests, activeRequests, self.completedRequests, self.isReleased) = (requests, requests.count, completedRequests, isReleased)
+    }
+
     /// Its age apart, which changes every time.
     func tellsTheSame(as other: ServerStatus?) -> Bool {
         guard var other else { return false }

@@ -31,6 +31,10 @@ public struct CacheUse: Hashable, Sendable {
     public private(set) var state = State.stopped { didSet { if state != oldValue { changed(oldValue, state) } } }
     /// Called at each change of the state.
     @ObservationIgnored public var changed: (State, State) -> Void = { _, _ in }
+    /// What serves it, or did.
+    public private(set) var engine = Engine.splash
+    /// llama.cpp counts the time in its log from its start.
+    @ObservationIgnored private var startDate = Date.now
     /// The model served, or the last one that was.
     public private(set) var model: String?
     /// That model, when it is another app's or in a folder of the user's.
@@ -127,21 +131,30 @@ public struct CacheUse: Hashable, Sendable {
         start(model.name, local: model, port: port, settings: settings, hasRoom: hasRoom, runtime: runtime)
     }
 
+    /// Serves the files of a model with llama.cpp. `local` is nil for a model of Splash's own list.
+    public func start(_ model: String, local: LocalModel?, files: LocalModel, port: Int, settings: ServeSettings, runtime: LlamaRuntime) {
+        guard program == nil else { return }
+        begin(model, local: local, port: port, settings: settings, engine: .llama)
+        launch { [self] output in
+            // Splash itself refuses the pages of the web and the names it is not told; llama.cpp does not.
+            try relay(.guarded)
+            let target = try links.target(of: files, textOnly: settings.textOnly)
+            let command = runtime.serve(files: target, maximumContext: files.shape?.maximumContext, port: enginePort, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
+            return try Program(command, log: output)
+        }
+    }
+
     private func start(_ model: String, local: LocalModel?, port: Int, settings: ServeSettings, hasRoom: Bool, runtime: SplashRuntime) {
         guard program == nil else { return }
-        retry = nil
+        var again: (() -> Void)?
         var settings = settings
         if settings.wholeInMemory == nil, hasRoom {
             // Other apps may hold that room: then Splash decides what stays on the SSD, as it does by itself.
-            retry = { [self, settings] in start(model, local: local, port: port, settings: settings, hasRoom: false, runtime: runtime) }
+            again = { [self, settings] in start(model, local: local, port: port, settings: settings, hasRoom: false, runtime: runtime) }
             settings.wholeInMemory = true
         }
-        (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
-        (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
-        (lastCacheUse, clientMistake) = (nil, nil)
-        (journal, latest, stoppedIdle) = (RequestJournal(), nil, false)
-        requests = journal
-        (absentSpeedUp, enginePort, recorder) = (nil, port, nil)
+        begin(model, local: local, port: port, settings: settings, engine: .splash)
+        retry = again
         var speedUp: URL?
         if let chosen = settings.speedUpModel.flatMap(SpeedUpModel.init) {
             speedUp = chosen.files
@@ -151,20 +164,38 @@ public struct CacheUse: Hashable, Sendable {
                 return
             }
         }
-        do {
-            if keepsTexts() {
-                guard let free = Relay.freePort(from: port + 1, except: takenPorts()) else { throw Relay.Failure(port: port + 1, reason: "all are in use") }
-                let recorder = TextRecorder()
-                relay = try Relay(port: port, reach: .thisMac, target: free, recorder: recorder)
-                (enginePort, self.recorder) = (free, recorder)
-            }
+        launch { [self] output in
+            if keepsTexts() { try relay(.thisMac) }
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
+            let command = runtime.serve(model, files: files, speedUp: speedUp, port: enginePort, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
+            return try Program(command, log: output)
+        }
+    }
+
+    private func begin(_ model: String, local: LocalModel?, port: Int, settings: ServeSettings, engine: Engine) {
+        (retry, self.engine, startDate) = (nil, engine, .now)
+        (self.model, self.local, self.port, status, state) = (model, local, port, nil, .starting(nil))
+        (self.settings, facts, testFailure, countsTools) = (settings, ModelFacts(), nil, false)
+        (lastCacheUse, clientMistake) = (nil, nil)
+        (journal, latest, stoppedIdle) = (RequestJournal(), nil, false)
+        requests = journal
+        (absentSpeedUp, enginePort, recorder) = (nil, port, nil)
+    }
+
+    private func relay(_ reach: Relay.Reach) throws {
+        guard let free = Relay.freePort(from: port + 1, except: takenPorts()) else { throw Relay.Failure(port: port + 1, reason: "all are in use") }
+        let recorder = keepsTexts() ? TextRecorder() : nil
+        relay = try Relay(port: port, reach: reach, target: free, recorder: recorder)
+        (enginePort, self.recorder) = (free, recorder)
+    }
+
+    private func launch(_ run: (FileHandle) throws -> Program) {
+        do {
             try FileManager.default.createDirectory(at: log.deletingLastPathComponent(), withIntermediateDirectories: true)
             try Data().write(to: log)
             let output = try FileHandle(forWritingTo: log)
             defer { try? output.close() }
-            let command = runtime.serve(model, files: files, speedUp: speedUp, port: enginePort, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
-            let program = try Program(command, log: output)
+            let program = try run(output)
             self.program = program
             let following = Task { await follow(program.pid) }
             Task {
@@ -199,9 +230,9 @@ public struct CacheUse: Hashable, Sendable {
     /// Has the model read and write enough for its speeds to be learned from the status.
     public func testSpeed() {
         run(.speed) { [self] model in
-            let before = await fetch("/status").flatMap(ServerStatus.init)
-            _ = try await answer(to: Self.speedTest(model: model))
-            guard let after = await fetch("/status").flatMap(ServerStatus.init), !Task.isCancelled else { return }
+            let before = await readStatus()
+            _ = try await answer(to: fresh(Self.speedTest(model: model)))
+            guard let after = await readStatus(), !Task.isCancelled else { return }
             latest = after
             publish()
             let reading = Self.speed(from: (before?.tokensRead ?? 0, before?.readingTokensPerSecond), to: (after.tokensRead, after.readingTokensPerSecond))
@@ -261,9 +292,16 @@ public struct CacheUse: Hashable, Sendable {
         guard state == .ready, testing == nil, let model else { throw CancellationError() }
         testing = .comparison
         defer { testing = nil }
-        let data = try await answer(to: ModelAnswer.request(question, model: model))
+        let data = try await answer(to: fresh(ModelAnswer.request(question, model: model)))
         guard let answer = ModelAnswer(data) else { throw TestFailure(message: Self.message(in: data)) }
         return answer
+    }
+
+    /// A prompt llama.cpp must read whole, where Splash goes by the `cache_salt`.
+    private func fresh(_ body: Data) throws -> Data {
+        guard engine == .llama, var object = try JSONSerialization.jsonObject(with: body) as? [String: Any] else { return body }
+        object["cache_prompt"] = false
+        return try JSONSerialization.data(withJSONObject: object)
     }
 
     struct TestFailure: Error { let message: String }
@@ -320,7 +358,7 @@ public struct CacheUse: Hashable, Sendable {
 
     private func ended(_ pid: Int32) {
         // A failure is recorded under the server's own pid; a refusal before that only in the log.
-        let end = state == .stopping ? State.stopped : .failed(record(of: pid)?.failure ?? Self.lastError(in: log))
+        let end = state == .stopping ? State.stopped : .failed(failure(of: pid))
         (program, status, latest) = (nil, nil, nil)
         closeRelay()
         journal.end()
@@ -328,6 +366,13 @@ public struct CacheUse: Hashable, Sendable {
         cancelTest()
         // Before the state tells a failure that the second start may well repair.
         if case .failed(let reason) = end, reason.localizedCaseInsensitiveContains("memory"), let retry { retry() } else { state = end }
+    }
+
+    private func failure(of pid: Int32) -> String {
+        switch engine {
+        case .splash: record(of: pid)?.failure ?? Self.lastError(in: log)
+        case .llama: LlamaRuntime.failure(in: (try? String(contentsOf: log, encoding: .utf8)) ?? "")
+        }
     }
 
     public func forgetClientMistake() { clientMistake = nil }
@@ -339,7 +384,9 @@ public struct CacheUse: Hashable, Sendable {
         var lastUse = clock.now, seen = -1
         while !Task.isCancelled {
             let began = clock.now
-            if let record = record(of: pid), state != .stopping {
+            if engine == .llama {
+                if case .starting = state, await isHealthy(), case .starting = state { state = .ready }
+            } else if let record = record(of: pid), state != .stopping {
                 switch record.phase {
                 case .starting, .loading: state = .starting(nil)
                 case .warming: state = .starting(record.progress)
@@ -353,10 +400,10 @@ public struct CacheUse: Hashable, Sendable {
                 case .failed, nil: break
                 }
             }
-            if state == .ready, let latest = await fetch("/status").flatMap(ServerStatus.init), state == .ready, !Task.isCancelled {
+            if state == .ready, let latest = await readStatus(), state == .ready, !Task.isCancelled {
                 self.latest = latest
                 let new = lines.read()
-                for line in new { journal.take(line: line) }
+                for line in new { if engine == .llama { journal.take(llama: line, since: startDate) } else { journal.take(line: line) } }
                 journal.take(latest)
                 // The menu bar tells whether the model writes, even without a window.
                 if isSeen || status == nil || journal.running.isEmpty != requests.running.isEmpty || .now - published >= .seconds(5) { publish() }
@@ -382,6 +429,25 @@ public struct CacheUse: Hashable, Sendable {
         if requests != journal { requests = journal }
     }
 
+    /// It answers 503 until the model is loaded.
+    private func isHealthy() async -> Bool {
+        guard let url = URL(string: address + "/health") else { return false }
+        return (try? await Self.session.data(for: URLRequest(url: url, timeoutInterval: 3)).1 as? HTTPURLResponse)?.statusCode == 200
+    }
+
+    private func readStatus() async -> ServerStatus? {
+        guard engine == .llama else { return await fetch("/status").flatMap(ServerStatus.init) }
+        guard let program else { return nil }
+        let memory = ServerStatus.memory(of: program.pid)
+        // Asked for its figures, it would never take a pause. Its log tells when a request comes.
+        if settings.idleReleaseMinutes ?? 0 > 0, let latest, latest.requests.isEmpty, journal.running.isEmpty, latest.completedRequests == journal.count,
+           let now = await fetch("/props").flatMap(LlamaProperties.init) {
+            return latest.resting(isAsleep: now.isAsleep, memory: memory)
+        }
+        guard let metrics = await fetch("/metrics") else { return nil }
+        return ServerStatus(metrics: metrics, slots: await fetch("/slots"), completed: journal.count - journal.running.count, memory: memory)
+    }
+
     private func record(of pid: Int32) -> ServeRecord? {
         guard let data = try? Data(contentsOf: records.appending(path: "serve-\(enginePort).json")),
               let record = ServeRecord(data), record.pid == pid else { return nil }
@@ -392,7 +458,9 @@ public struct CacheUse: Hashable, Sendable {
         guard let model else { return }
         var reasoning: Reasoning?
         // With an effort for every request, Splash no longer tells what the model knows.
-        if facts.reasoning == nil, !(settings.effortForAll && settings.reasoningEffort != nil), let data = await fetch("/v1/models") {
+        if engine == .llama {
+            if facts.reasoning == nil { reasoning = await fetch("/props").flatMap(LlamaProperties.init)?.reasoning }
+        } else if facts.reasoning == nil, !(settings.effortForAll && settings.reasoningEffort != nil), let data = await fetch("/v1/models") {
             reasoning = Reasoning(models: data)
             // Then it is the effort of the settings, not the model's.
             if settings.reasoningEffort != nil { reasoning?.usual = nil }

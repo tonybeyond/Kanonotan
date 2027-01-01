@@ -16,13 +16,13 @@ struct ComparisonView: View {
     private var models: [AppModel.Contender] { app.contenders }
     private var chosen: [AppModel.Contender] { [first, second].compactMap { $0 }.filter(models.contains) }
     private var canRun: Bool {
-        app.runtime != nil && chosen.count == 2 && first != second && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        chosen.count == 2 && first != second && !question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
         @Bindable var app = app
         Form {
-            if app.runtime == nil { Section { SplashMissing() } }
+            if app.runtime == nil, app.llama == nil { Section { SplashMissing() } }
             Section {
                 if models.count < 2 {
                     Text("Download two models to compare them, or make a profile of settings for one.").foregroundStyle(.secondary)

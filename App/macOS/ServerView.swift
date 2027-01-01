@@ -71,6 +71,7 @@ struct ServerView: View {
             if server.stoppedIdle, server.state == .stopped { Text("Stopped after a time without requests, as your settings ask.").foregroundStyle(.secondary) }
             if server.isRunning {
                 LabeledContent("Model", value: server.model ?? "")
+                LabeledContent("Engine", value: server.engine.title)
             } else {
                 TextField("Port", value: $port, format: .number.grouping(.never))
                     .onChange(of: port) { port = min(max(port, 1024), 65_535) }
@@ -91,7 +92,7 @@ struct ServerView: View {
                         }
                     }
                     .fixedSize()
-                    .disabled(app.runtime == nil || !app.canStart)
+                    .disabled(!app.canStart)
                 }
                 Spacer()
                 if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }
@@ -116,15 +117,19 @@ struct ServerView: View {
                 Button("Show Requests") { openWindow(id: RequestsView.window) }
             } label: { Text("Now") }
             LabeledContent("Memory used", value: server.status?.memoryBytes?.formatted(.byteCount(style: .memory)) ?? "–")
-            LabeledContent("Left on the SSD", value: onDisk)
-                .help("Parts of the model that are read from the SSD when needed, which is slower. “Keep the whole model in memory”, on the model's page, avoids it where this Mac has the room.")
+            if server.engine == .splash {
+                LabeledContent("Left on the SSD", value: onDisk)
+                    .help("Parts of the model that are read from the SSD when needed, which is slower. “Keep the whole model in memory”, on the model's page, avoids it where this Mac has the room.")
+            }
             LabeledContent("Context", value: server.status?.contextTokens.map { String(localized: "\($0.formatted()) tokens") } ?? "–")
             LabeledContent("Reading speed", value: speed(server.status?.readingTokensPerSecond))
             LabeledContent("Writing speed", value: speed(server.status?.tokensPerSecond))
-            LabeledContent("Speed-up model", value: server.status?.keptProposals.map { String(localized: "\($0.formatted(.percent.precision(.fractionLength(0)))) of its words kept") } ?? "–")
-                .help("A small model proposes the next words, and the large one checks them. The more are kept, the faster it writes.")
-            LabeledContent("Neural Engine", value: neuralEngine)
-                .help(server.status?.neuralEngineReason ?? String(localized: "It helps the GPU read long prompts, with dense models only. The GPU does the rest."))
+            if server.engine == .splash {
+                LabeledContent("Speed-up model", value: server.status?.keptProposals.map { String(localized: "\($0.formatted(.percent.precision(.fractionLength(0)))) of its words kept") } ?? "–")
+                    .help("A small model proposes the next words, and the large one checks them. The more are kept, the faster it writes.")
+                LabeledContent("Neural Engine", value: neuralEngine)
+                    .help(server.status?.neuralEngineReason ?? String(localized: "It helps the GPU read long prompts, with dense models only. The GPU does the rest."))
+            }
             LabeledContent("Read from the cache", value: cacheUse)
                 .help("What the model had already read, such as the agent's instructions, and did not read again. The larger the share, the sooner it answers.")
             LabeledContent("Requests", value: server.status.map { String(localized: "\($0.activeRequests) running, \($0.completedRequests) done") } ?? "–")
@@ -206,8 +211,12 @@ struct ServerView: View {
             }
             ForEach(Agent.allCases) { agent in
                 LabeledContent(agent.title) {
-                    CopyButton(title: "Copy Command", text: agent.command(port: server.isRunning ? server.port : port))
-                    Button("Open") { open(agent) }.disabled(server.state != .ready)
+                    if let command = app.command(for: agent, port: server.isRunning ? server.port : port) {
+                        CopyButton(title: "Copy Command", text: command)
+                        Button("Open") { open(agent) }.disabled(server.state != .ready)
+                    } else {
+                        Text("Only with a model Splash runs").foregroundStyle(.secondary)
+                    }
                 }
             }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
