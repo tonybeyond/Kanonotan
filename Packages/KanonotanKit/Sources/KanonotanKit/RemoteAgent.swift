@@ -34,7 +34,10 @@ public struct RemoteAgent: Sendable {
             set("ANTHROPIC_BASE_URL", address)
             set("ANTHROPIC_AUTH_TOKEN", key)
             for name in ["ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL"] { set(name, model) }
-            for name in ["CLAUDE_CODE_MAX_CONTEXT_TOKENS", "CLAUDE_CODE_AUTO_COMPACT_WINDOW"] { set(name, String(context)) }
+            set("CLAUDE_CODE_MAX_CONTEXT_TOKENS", String(context))
+            // Claude Code takes no window under 100,000. In a smaller context, what it sets aside for an answer
+            // would leave so little that it sums up the conversation after a few steps.
+            if context >= 100_000 { set("CLAUDE_CODE_AUTO_COMPACT_WINDOW", String(context)) } else { set("CLAUDE_CODE_MAX_OUTPUT_TOKENS", String(context / 5)) }
             for name in ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "CLAUDE_CODE_AUTO_MODE_SERVER"] { set(name, "0") }
             lines.append("claude --disallowedTools WebSearch --model \(model) --permission-mode default")
         case .opencode:

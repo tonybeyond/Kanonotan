@@ -14,6 +14,12 @@ public struct CacheUse: Hashable, Sendable {
         (cached, total) = (new.cachedTokens - (old?.cachedTokens ?? 0), new.promptTokens - (old?.promptTokens ?? 0))
         if total <= 0 || cached > total { return nil }
     }
+
+    /// The latest whole answer: llama.cpp does not count what a cancelled request took from the cache.
+    init?(from journal: RequestJournal) {
+        guard let last = journal.entries.last(where: { $0.step == .done && $0.cached != nil && $0.prompt > 0 }) else { return nil }
+        (cached, total) = (min(last.cached ?? 0, last.prompt), last.prompt)
+    }
 }
 
 /// Starts, follows and stops one Splash server.
@@ -67,7 +73,7 @@ public struct CacheUse: Hashable, Sendable {
     public private(set) var requests = RequestJournal()
     @ObservationIgnored private var journal = RequestJournal()
     @ObservationIgnored private var latest: ServerStatus? {
-        didSet { if let latest, let new = CacheUse(from: oldValue, to: latest) { lastCacheUse = new } }
+        didSet { if let latest, let new = engine == .llama ? CacheUse(from: journal) : CacheUse(from: oldValue, to: latest), new != lastCacheUse { lastCacheUse = new } }
     }
     @ObservationIgnored private var published = ContinuousClock.now
     /// Whether a window of the app is on screen. Without one, the figures change rarely: each change has the views computed again, even those of a closed window.
@@ -440,7 +446,7 @@ public struct CacheUse: Hashable, Sendable {
         guard let program else { return nil }
         let memory = ServerStatus.memory(of: program.pid)
         // Asked for its figures, it would never take a pause. Its log tells when a request comes.
-        if settings.idleReleaseMinutes ?? 0 > 0, let latest, latest.requests.isEmpty, journal.running.isEmpty, latest.completedRequests == journal.count,
+        if settings.llamaPauseMinutes != nil, let latest, latest.requests.isEmpty, journal.running.isEmpty, latest.completedRequests == journal.count,
            let now = await fetch("/props").flatMap(LlamaProperties.init) {
             return latest.resting(isAsleep: now.isAsleep, memory: memory)
         }

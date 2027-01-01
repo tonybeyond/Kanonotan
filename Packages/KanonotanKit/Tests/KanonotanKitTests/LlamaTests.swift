@@ -34,6 +34,8 @@ import Testing
         #expect(Int(first.readSpeed ?? 0) == 305 && Int(first.writingSpeed ?? 0) == 20 && first.wait == 43.04974)
         // Only twelve tokens were new: they tell nothing of the speed.
         #expect(second.prompt == 13_146 && second.cached == 13_134 && second.readSpeed == nil)
+        // The cancelled one, which came last, does not count.
+        #expect(CacheUse(from: RequestJournal()) == nil && CacheUse(from: journal)?.total == 13_146 && CacheUse(from: journal)?.cached == 13_134)
         #expect(journal.totals == .init(read: 26_292, cached: 13_134, written: 100))
     }
 
@@ -73,11 +75,11 @@ import Testing
     @Test func givesItsSettings() {
         var settings = ServeSettings()
         func arguments(_ maximum: Int? = nil) -> String { settings.llamaArguments(maximumContext: maximum, port: 8001).joined(separator: " ") }
-        #expect(arguments() == "--alias kanonotan --host 127.0.0.1 --port 8001 --no-ui --offline --metrics --cors-origins localhost --ctx-size 65536")
-        #expect(arguments(40_960).hasSuffix("--ctx-size 40960"))
+        #expect(arguments() == "--alias kanonotan --host 127.0.0.1 --port 8001 --no-ui --offline --metrics --cors-origins localhost --ctx-size 65536 --cache-ram 2048 --sleep-idle-seconds 600")
+        #expect(arguments(40_960).contains("--ctx-size 40960 "))
         (settings.context, settings.concurrentRequests, settings.cachePrecision, settings.idleReleaseMinutes, settings.reasoningEffort) = (16_384, 2, "int8", 5, "none")
         (settings.temperature, settings.topK, settings.minP, settings.thinkingBudget, settings.wholeInMemory, settings.neuralEngine) = (0.6, 20, 3, 500, true, false)
-        #expect(arguments().hasSuffix("--ctx-size 16384 --parallel 2 --kv-unified --cache-type-k q8_0 --cache-type-v q8_0 --load-mode mmap+mlock --sleep-idle-seconds 300 --temp 0.6 --top-k 20 --reasoning off --reasoning-budget 500"))
+        #expect(arguments().hasSuffix("--ctx-size 16384 --cache-ram 2048 --parallel 2 --kv-unified --cache-type-k q8_0 --cache-type-v q8_0 --load-mode mmap+mlock --sleep-idle-seconds 300 --temp 0.6 --top-k 20 --reasoning off --reasoning-budget 500"))
         (settings.reasoningEffort, settings.idleReleaseMinutes) = ("high", 0)
         #expect(arguments().contains("--reasoning-effort high") && !arguments().contains("sleep"))
     }
@@ -107,6 +109,8 @@ import Testing
         #expect(text.contains("http://127.0.0.1:8000") && text.contains("40960") && !text.contains("splash"))
         for agent in [Agent.claude, .opencode, .codex] {
             let command = try #require(agent.directCommand(port: 8000, context: 40_960)), check = Process()
+            #expect(command.contains("AUTO_COMPACT") == false && command.contains("CLAUDE_CODE_MAX_OUTPUT_TOKENS=8192") == (agent == .claude))
+            #expect(agent != .claude || agent.directCommand(port: 8000, context: 262_144)?.contains("AUTO_COMPACT_WINDOW=262144") == true)
             check.executableURL = URL(filePath: "/bin/zsh")
             check.arguments = ["-nc", command]
             try check.run()

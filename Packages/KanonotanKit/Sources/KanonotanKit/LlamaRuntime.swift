@@ -80,6 +80,12 @@ extension ServeSettings {
     /// What the user leaves open: as much as agents need, where the model can.
     public static let usualContext = 65_536
 
+    /// When the memory is freed, without requests. Nil for never; 10 minutes unless told otherwise, as Splash does.
+    var llamaPauseMinutes: Int? {
+        let minutes = problems.contains(.idleRelease) ? 10 : idleReleaseMinutes ?? 10
+        return minutes > 0 ? minutes : nil
+    }
+
     func llamaArguments(maximumContext: Int?, port: Int) -> [String] {
         // No page of its own, no download, and no answer to the pages of the web.
         var args = ["--alias", Self.clientName, "--host", "127.0.0.1", "--port", String(port), "--no-ui", "--offline", "--metrics", "--cors-origins", "localhost"]
@@ -87,13 +93,15 @@ extension ServeSettings {
         func add(_ name: String, _ problem: Problem, _ value: String?) { if let value, !invalid.contains(problem) { args += [name, value] } }
         let context = context.flatMap { invalid.contains(.context) ? nil : $0 } ?? Self.usualContext
         args += ["--ctx-size", String(min(context, maximumContext ?? .max))]
+        // Older conversations, which it keeps even at rest. Left to itself, it takes up to 8 GB; the memory estimate has 2 for the rest.
+        args += ["--cache-ram", "2048"]
         if let concurrentRequests, !invalid.contains(.concurrentRequests) {
             // Else each request would only get its part of the context.
             args += ["--parallel", String(concurrentRequests), "--kv-unified"]
         }
         if cachePrecision == "int8" { args += ["--cache-type-k", "q8_0", "--cache-type-v", "q8_0"] }
         if wholeInMemory == true { args += ["--load-mode", "mmap+mlock"] }
-        if let idleReleaseMinutes, idleReleaseMinutes > 0 { add("--sleep-idle-seconds", .idleRelease, String(idleReleaseMinutes * 60)) }
+        if let pause = llamaPauseMinutes { args += ["--sleep-idle-seconds", String(pause * 60)] }
         add("--temp", .temperature, temperature.map { String($0) })
         add("--top-p", .topP, topP.map { String($0) })
         add("--top-k", .topK, topK.map { String($0) })
