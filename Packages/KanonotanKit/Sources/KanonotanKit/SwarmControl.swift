@@ -1,0 +1,360 @@
+import Foundation
+import Observation
+
+/// What the swarm needs of the app around it.
+@MainActor public protocol SwarmHouse: AnyObject {
+    /// The Macs paired with this one.
+    var peers: [Node] { get }
+    func secret(of peer: UUID) -> String?
+    /// Takes the place of one with the same id, and of the same Mac where its address was typed.
+    func keep(_ peer: Node, secret: String?) throws
+    func forget(_ peer: UUID) throws
+    /// Opens this Mac to those the gate knows, always encrypted. Nil closes it, but for the guests of the user.
+    func open(to gate: SwarmGate?)
+    /// The name, the addresses, the port and the certificate of this Mac; nil while it is not open.
+    func own(_ id: UUID) -> SwarmPeer?
+    /// Applies what the role changes here. `refusal` is for the apps of a secondary.
+    func play(_ role: SwarmControl.Role, refusal: String?)
+    func room(for model: SwarmModel) -> SwarmRoom
+    func download(_ model: SwarmModel)
+    func cancel(_ model: String)
+}
+
+/// The swarm as this Mac sees it: who belongs to it, which one is asked, and what each can download.
+@MainActor @Observable public final class SwarmControl {
+    public enum Role: Hashable, Sendable {
+        case alone
+        /// Each Mac may be asked.
+        case open
+        case primary
+        case secondary(UUID)
+    }
+
+    public enum Trouble: Hashable, Sendable { case unreachable, stranger }
+
+    public enum Failure: Error, Hashable, Sendable {
+        /// The network of this Mac could not be opened.
+        case closed
+        case notACode
+        case notAnAddress
+        case itself
+        case pairing(Pairing.Failure)
+    }
+
+    /// An introduction that one of the two has not got yet.
+    private struct Owed: Codable, Hashable { let one: UUID, other: UUID }
+
+    private struct Kept: Codable {
+        var id = UUID()
+        var order = SwarmOrder()
+        var owed: [Owed]?
+    }
+
+    private var kept: Kept
+    private let file: URL
+    @ObservationIgnored private weak var house: (any SwarmHouse)?
+    @ObservationIgnored public private(set) var gate: SwarmGate!
+    /// The code this Mac shows, until when.
+    public private(set) var shown: (code: String, end: Date)?
+    /// Counted, as observers of the house do not see its peers change through it.
+    public private(set) var peers: [Node] = []
+    public private(set) var role = Role.alone
+    public private(set) var troubles: [UUID: Trouble] = [:]
+    public private(set) var isJoining = false
+    /// By model, then by Mac. Nil for one that did not answer.
+    public private(set) var rooms: [String: [UUID: SwarmRoom?]] = [:]
+    @ObservationIgnored private var host: Pairing.Host?
+    @ObservationIgnored private var hosting: Task<Void, Never>?
+    @ObservationIgnored private var watch: Task<Void, Never>?
+    @ObservationIgnored private let pairingPort: Int
+    /// Where the other Mac finds the code of this one.
+    public var door: Int { pairingPort }
+    @ObservationIgnored private var told: SwarmPeer?
+    @ObservationIgnored private var isSyncing = false
+
+    public init(file: URL, pairingPort: Int = Pairing.port) {
+        (self.file, self.pairingPort) = (file, pairingPort)
+        let data = try? Data(contentsOf: file)
+        kept = data.flatMap { try? JSONDecoder().decode(Kept.self, from: $0) } ?? Kept()
+        gate = SwarmGate { [weak self] in await self?.answer($0, $1) ?? .refused("closing") }
+    }
+
+    public var id: UUID { kept.id }
+    public var order: SwarmOrder { kept.order }
+
+    /// At the opening of the app, before any model starts.
+    public func begin(in house: any SwarmHouse) {
+        self.house = house
+        if peersChanged() { follow() }
+    }
+
+    // MARK: Who belongs to it
+
+    /// Returns whether there is a swarm.
+    @discardableResult private func peersChanged() -> Bool {
+        guard let house else { return false }
+        peers = house.peers
+        troubles = troubles.filter { one in peers.contains { $0.id == one.key } }
+        gate.set(Dictionary(uniqueKeysWithValues: peers.compactMap { peer in house.secret(of: peer.id).map { (peer.id, $0) } }))
+        if let primary = order.primary, primary != id, !peers.contains(where: { $0.id == primary }) { kept.order.primary = nil; write() }
+        if peers.isEmpty, kept.order != SwarmOrder() || kept.owed != nil { (kept.order, kept.owed) = (SwarmOrder(), nil); write() }
+        apply()
+        return !peers.isEmpty
+    }
+
+    private func apply() {
+        guard let house else { return }
+        role = if peers.isEmpty { .alone } else if let primary = order.primary { primary == id ? .primary : .secondary(primary) } else { .open }
+        var refusal: String?
+        if case .secondary(let primary) = role, let peer = peers.first(where: { $0.id == primary }) {
+            refusal = "this Mac is a secondary of a swarm and takes no direct request: ask its primary, \(peer.name), at https://\(peer.host):\(peer.port)/v1"
+            gate.only(primary, refusal: refusal)
+        } else { gate.only(nil, refusal: nil) }
+        house.open(to: peers.isEmpty && !isJoining && host == nil ? nil : gate)
+        house.play(role, refusal: refusal)
+    }
+
+    private func write() {
+        // Lost, the others tell the order again.
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(kept).write(to: file, options: .atomic)
+    }
+
+    /// Shows a code, which lasts ten minutes and serves once.
+    public func show() throws {
+        hide()
+        let new = try Pairing.Host(port: pairingPort) { [weak self] peer, secret, address in await self?.accept(peer, secret, from: address) ?? .failure(.refused("closing")) }
+        host = new
+        apply()
+        guard house?.own(id) != nil else { hide(); throw Failure.closed }
+        shown = (new.code, .now + 600)
+        hosting = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(600))
+            if !Task.isCancelled { self?.hide() }
+        }
+    }
+
+    public func hide() {
+        guard let old = host else { return }
+        (host, shown) = (nil, nil)
+        hosting?.cancel()
+        old.stop()
+        apply()
+    }
+
+    private func accept(_ peer: SwarmPeer, _ secret: String, from address: String) -> Result<SwarmPeer, Pairing.Failure> {
+        guard peer.id != id else { return .failure(.refused("it is the same Mac")) }
+        guard let own = house?.own(id) else { return .failure(.refused("its network access is closed")) }
+        let before = peers
+        do { try add(peer, secret, at: address) } catch { return .failure(.refused("its keychain refused the secret")) }
+        owe(peer.id, before)
+        // Its answer has to leave first.
+        Task { try? await Task.sleep(for: .seconds(2)); hide(); await sync() }
+        return .success(own)
+    }
+
+    /// Joins the Mac that shows `code`, at this address.
+    public func join(_ address: String, code: String) async throws {
+        guard !isJoining else { return }
+        guard let code = Pairing.code(in: code) else { throw Failure.notACode }
+        guard let place = Node.place(in: address) else { throw Failure.notAnAddress }
+        isJoining = true
+        defer { isJoining = false; apply() }
+        apply()
+        guard let own = house?.own(id) else { throw Failure.closed }
+        let before = peers, peer: SwarmPeer, secret: String
+        do { (peer, secret) = try await Pairing.join(place.host, port: place.port ?? pairingPort, code: code, as: own) } catch let failure as Pairing.Failure { throw Failure.pairing(failure) }
+        guard peer.id != id else { throw Failure.itself }
+        try add(peer, secret, at: place.host)
+        owe(peer.id, before)
+        Task { await sync() }
+    }
+
+    private func add(_ peer: SwarmPeer, _ secret: String, at address: String?) throws {
+        var node = peers.first { $0.id == peer.id } ?? Node(name: peer.name, host: address ?? peer.addresses.first ?? "", port: peer.port)
+        if let address { node.host = address }
+        (node.id, node.name, node.port, node.certificate, node.others, node.isPaired) = (peer.id, peer.name, peer.port, peer.certificate, peer.addresses, true)
+        try house?.keep(node, secret: secret)
+        troubles[peer.id] = nil
+        peersChanged()
+        follow()
+    }
+
+    private func owe(_ new: UUID, _ others: [Node]) {
+        let more = others.filter { $0.id != new }.map { Owed(one: $0.id, other: new) }
+        guard !more.isEmpty else { return }
+        kept.owed = Array(Set((kept.owed ?? []) + more))
+        write()
+    }
+
+    /// Takes a Mac out of the swarm, for all of them.
+    public func remove(_ peer: UUID) throws {
+        let all = reachable(peers)
+        try drop(peer)
+        for one in all { Task { _ = try? await Swarm.send(.removed(peer), to: one.0, secret: one.1, seconds: 6) } }
+    }
+
+    /// This Mac takes requests by itself again, whether the others answer or not.
+    public func leave() throws {
+        let all = reachable(peers)
+        try dropAll()
+        for one in all { Task { [id] in _ = try? await Swarm.send(.removed(id), to: one.0, secret: one.1, seconds: 6) } }
+    }
+
+    private func drop(_ peer: UUID) throws {
+        try house?.forget(peer)
+        kept.owed?.removeAll { $0.one == peer || $0.other == peer }
+        if order.primary == peer { kept.order = SwarmOrder(primary: nil, turn: order.turn + 1) }
+        write()
+        peersChanged()
+    }
+
+    private func dropAll() throws {
+        defer { peersChanged() }
+        for peer in peers { try house?.forget(peer.id) }
+    }
+
+    private func reachable(_ all: [Node]) -> [(Node, String)] { all.compactMap { one in house?.secret(of: one.id).map { (one, $0) } } }
+
+    // MARK: Which one is asked
+
+    /// Nil to let each Mac be asked.
+    public func choose(_ primary: UUID?) {
+        guard !peers.isEmpty, primary == nil || primary == id || peers.contains(where: { $0.id == primary }), primary != order.primary else { return }
+        kept.order = SwarmOrder(primary: primary, turn: order.turn + 1)
+        write()
+        apply()
+        Task { await sync() }
+    }
+
+    private func adopt(_ new: SwarmOrder) {
+        // One that this Mac does not know yet would lock it behind a stranger.
+        guard new.isAfter(order), new.primary == nil || new.primary == id || peers.contains(where: { $0.id == new.primary }) else { return }
+        kept.order = new
+        write()
+        apply()
+    }
+
+    private func answer(_ member: UUID, _ message: SwarmMessage) -> SwarmReply {
+        guard let house, peers.contains(where: { $0.id == member }) else { return .refused("unknown") }
+        switch message {
+        case .introduce(let peer, let secret):
+            guard peer.id != id, peer.isSound, secret.count >= 32 else { return .refused("unsound") }
+            // Who it is was settled at the first meeting: only the secret of the two may change.
+            do {
+                if let known = peers.first(where: { $0.id == peer.id }) { try house.keep(known, secret: secret); peersChanged() } else { try add(peer, secret, at: nil) }
+            } catch { return .refused("keychain") }
+            return .done
+        case .moved(let peer):
+            guard peer.id == member, peer.isSound, var node = peers.first(where: { $0.id == member }) else { return .refused("unsound") }
+            (node.name, node.port, node.others) = (peer.name, peer.port, peer.addresses)
+            do { try house.keep(node, secret: nil) } catch { return .refused("disk") }
+            peersChanged()
+            return .done
+        case .follow(let order):
+            adopt(order)
+            return .order(self.order)
+        case .removed(let one):
+            do { if one == id { try dropAll() } else if peers.contains(where: { $0.id == one }) { try drop(one) } } catch { return .refused("keychain") }
+            return .done
+        case .room(let model):
+            guard model.isSound else { return .refused("unsound") }
+            return .room(house.room(for: model))
+        case .download(let model):
+            guard model.isSound else { return .refused("unsound") }
+            if house.room(for: model).canStart { house.download(model) }
+            return .room(house.room(for: model))
+        case .cancel(let model):
+            house.cancel(model)
+            return .done
+        }
+    }
+
+    private func follow() {
+        guard watch == nil else { return }
+        watch = Task { [weak self] in
+            while let self, !Task.isCancelled, !peers.isEmpty {
+                await sync()
+                // Also what could not be applied at once, such as a model that was answering.
+                apply()
+                try? await Task.sleep(for: .seconds(15))
+            }
+            self?.watch = nil
+        }
+    }
+
+    /// Tells the others the order, and learns theirs: the latest one wins.
+    public func sync() async {
+        guard !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
+        let order = order, own = house?.own(id), isMoved = own != nil && own != told
+        var wasTold = true
+        await withTaskGroup(of: (UUID, Result<SwarmReply, Swarm.Failure>, String?).self) { group in
+            for (peer, secret) in reachable(peers) {
+                group.addTask {
+                    do {
+                        let reply = try await Swarm.send(.follow(order), to: peer, secret: secret, seconds: 6)
+                        if isMoved, let own { _ = try await Swarm.send(.moved(own), to: peer, secret: secret, seconds: 6) }
+                        return (peer.id, .success(reply), nil)
+                    } catch Swarm.Failure.stranger { return (peer.id, .failure(.stranger), nil) } catch {
+                        let other = SwarmPeer(id: peer.id, name: peer.name, addresses: (peer.others ?? []).filter { $0 != peer.host }, port: peer.port, certificate: peer.certificate ?? "")
+                        return (peer.id, .failure(.unreachable), await Swarm.reach(other, secret: secret, first: nil))
+                    }
+                }
+            }
+            for await (peer, result, place) in group {
+                // Removed while it was asked.
+                guard var node = peers.first(where: { $0.id == peer }) else { continue }
+                switch result {
+                case .success(let reply):
+                    troubles[peer] = nil
+                    if case .order(let theirs) = reply { adopt(theirs) }
+                case .failure(let why):
+                    wasTold = false
+                    if let place { node.host = place; try? house?.keep(node, secret: nil); peersChanged() }
+                    troubles[peer] = why == .stranger ? .stranger : .unreachable
+                }
+            }
+        }
+        if isMoved, wasTold { told = own }
+        await introduce()
+    }
+
+    /// Each Mac of the swarm learns to know those that were paired with another one.
+    private func introduce() async {
+        for owed in kept.owed ?? [] {
+            guard let one = reachable(peers).first(where: { $0.0.id == owed.one }), let other = reachable(peers).first(where: { $0.0.id == owed.other }), let secret = try? Pairing.newSecret() else { continue }
+            func peer(_ node: Node) -> SwarmPeer { SwarmPeer(id: node.id, name: node.name, addresses: [node.host] + (node.others ?? []).filter { $0 != node.host }, port: node.port, certificate: node.certificate ?? "") }
+            guard (try? await Swarm.send(.introduce(peer(other.0), secret: secret), to: one.0, secret: one.1)) == .done,
+                  (try? await Swarm.send(.introduce(peer(one.0), secret: secret), to: other.0, secret: other.1)) == .done else { continue }
+            kept.owed?.removeAll { $0 == owed }
+            write()
+        }
+    }
+
+    // MARK: A model on all of them
+
+    /// Asks each Mac whether it can take the model, and how far it is.
+    public func look(at model: SwarmModel) async { await tell(.room(model), model.id, to: peers) }
+
+    /// Each Mac that can take it downloads it by itself, with its own token.
+    public func download(_ model: SwarmModel) async {
+        if let house, house.room(for: model).canStart { house.download(model) }
+        await tell(.download(model), model.id, to: peers)
+    }
+
+    public func cancel(_ model: SwarmModel, on peer: UUID) async {
+        await tell(.cancel(model.id), model.id, to: peers.filter { $0.id == peer })
+        await look(at: model)
+    }
+
+    private func tell(_ message: SwarmMessage, _ model: String, to some: [Node]) async {
+        await withTaskGroup(of: (UUID, SwarmReply?).self) { group in
+            for (peer, secret) in reachable(some) { group.addTask { (peer.id, try? await Swarm.send(message, to: peer, secret: secret, seconds: 8)) } }
+            for await (peer, reply) in group {
+                if case .room(let room) = reply { rooms[model, default: [:]][peer] = .some(room) } else if reply == nil { rooms[model, default: [:]][peer] = .some(nil) }
+            }
+        }
+    }
+}

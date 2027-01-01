@@ -33,6 +33,7 @@ import SwiftUI
     let history = MeasureHistory(file: folder.appending(path: "history.json"))
     let network = NetworkAccess()
     let machines = Machines(file: folder.appending(path: "computers.json"))
+    let swarm = SwarmControl(file: folder.appending(path: "swarm.json"))
     static let idleKey = "idleStopMinutes"
     static let textsKey = "keepsTexts"
     /// The next one to compare models on.
@@ -71,7 +72,7 @@ import SwiftUI
         server.found = { [weak self] in self?.record($0, $1) }
         server.changed = { [weak self] in
             guard let self else { return }
-            network.aim(at: server.isRunning ? server.port : 0)
+            aim()
             machines.hereChanged()
             tell($0, $1)
         }
@@ -83,6 +84,7 @@ import SwiftUI
             let slots = server.engine == .llama ? server.model.flatMap { self.settings[$0]?.concurrentRequests } ?? 1 : 1
             return (server.port, NodeHealth(model: ServeSettings.clientName, context: server.status?.contextTokens, slots: slots, sharesContext: slots > 1, title: server.model))
         }
+        machines.moved = { [weak self] in self?.aim() }
         server.idleLimit = {
             let minutes = UserDefaults.standard.integer(forKey: Self.idleKey)
             return minutes > 0 ? .seconds(minutes * 60) : nil
@@ -90,6 +92,12 @@ import SwiftUI
         library.ended = { id, failure in
             Notices.post(failure == nil ? String(localized: "Download complete") : String(localized: "The download failed"), failure.map { id + "\n" + Self.words($0) } ?? id)
         }
+        swarm.begin(in: self)
+    }
+
+    /// The other computers ask the model of this Mac, or all of the swarm where this Mac is its primary.
+    private func aim() {
+        network.aim(at: machines.isPrimary && machines.isOn ? machines.port : server.isRunning ? server.port : 0)
     }
 
     private static let toolsFile = folder.appending(path: "tool-questions.json")

@@ -12,12 +12,19 @@ import SystemConfiguration
     private let store = TokenStore(service: "Kanonotan", account: "network key")
     private let authorityStore = TokenStore(service: "Kanonotan", account: "network certificate")
 
+    /// For the guests of the user, who have the key.
     private(set) var isOn = false
+    /// For them, or for the Macs of the swarm, who have secrets of their own.
+    private(set) var isOpen = false
     private(set) var key: String?
     private(set) var problem: String?
     private(set) var addresses: [String] = []
     private(set) var port = UserDefaults.standard.object(forKey: portKey) as? Int ?? 8010
     private(set) var isSecure = UserDefaults.standard.bool(forKey: secureKey)
+    @ObservationIgnored private var gate: SwarmGate?
+    /// The swarm is always encrypted, and the guests come through the same port.
+    private(set) var hasSwarm = false
+    var encrypts: Bool { isSecure || hasSwarm }
     /// What the other computers must trust, while the access is encrypted.
     private(set) var certificate: String?
     /// Who asked from another computer, without what they asked.
@@ -31,11 +38,31 @@ import SystemConfiguration
     @ObservationIgnored private var target = 0
 
     /// At the opening of the app.
-    func resume() { if UserDefaults.standard.bool(forKey: Self.onKey) { open() } }
+    func resume() { if wantsGuests, !isOpen { open() } }
+
+    private var wantsGuests: Bool { UserDefaults.standard.bool(forKey: Self.onKey) }
+
+    /// Nil when this Mac is of no swarm.
+    func open(to gate: SwarmGate?) {
+        guard gate !== self.gate || gate != nil && !isOpen else { return }
+        (self.gate, hasSwarm) = (gate, gate != nil)
+        again()
+    }
+
+    private func again() {
+        close()
+        if wantsGuests || gate != nil { open() }
+    }
+
+    /// What the other Macs of the swarm must know of this one.
+    func own(_ id: UUID) -> SwarmPeer? {
+        guard isOpen, let certificate, !addresses.isEmpty else { return nil }
+        return SwarmPeer(id: id, name: Machines.ownName, addresses: addresses, port: port, certificate: certificate)
+    }
 
     func set(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Self.onKey)
-        if on { open() } else { close() }
+        again()
     }
 
     func aim(at port: Int) {
@@ -46,7 +73,7 @@ import SystemConfiguration
     func setSecure(_ on: Bool) {
         isSecure = on
         UserDefaults.standard.set(on, forKey: Self.secureKey)
-        if isOn { close(); open() }
+        if isOpen { again() }
     }
 
     func url(_ address: String) -> String { "\(certificate == nil ? "http" : "https")://\(address):\(port)" }
@@ -71,14 +98,14 @@ import SystemConfiguration
         guard new != port else { return }
         port = new
         UserDefaults.standard.set(new, forKey: Self.portKey)
-        if isOn { close(); open() }
+        if isOpen || problem != nil { again() }
     }
 
     /// The old one no longer works.
     func renewKey() {
         do {
             try store.save(Self.newKey())
-            if isOn { close(); open() }
+            if isOpen { again() }
         } catch { problem = String(localized: "The keychain refused the key.") }
     }
 
@@ -88,7 +115,7 @@ import SystemConfiguration
         // The certificate names the addresses: new ones want a new one. What ran on the old ones is cut anyway.
         let isNew = !Set(new).isSubset(of: addresses)
         addresses = new
-        if isOn, certificate != nil, isNew { close(); open() }
+        if isOpen, certificate != nil, isNew { again() }
     }
 
     private func follow() {
@@ -108,10 +135,10 @@ import SystemConfiguration
                 key = try store.token()
             }
             guard let key else { throw TokenStore.Failure(status: errSecItemNotFound) }
-            let authority = isSecure ? try authority() : nil
+            let authority = encrypts ? try authority() : nil
             let identity = try authority?.identity(addresses: addresses + ["127.0.0.1"], names: [Self.localName].compactMap(\.self))
-            relay = try Relay(port: port, reach: .network(key: key, identity: identity), target: target, recorder: visitors)
-            (self.key, certificate, isOn, problem) = (key, authority?.pem, true, nil)
+            relay = try Relay(port: port, reach: .network(key: wantsGuests ? key : "", identity: identity, swarm: gate), target: target, recorder: visitors)
+            (self.key, certificate, isOpen, isOn, problem) = (key, authority?.pem, true, wantsGuests, nil)
             follow()
         } catch is TokenStore.Failure {
             problem = String(localized: "The keychain refused the key.")
@@ -120,7 +147,7 @@ import SystemConfiguration
 
     private func close() {
         relay?.stop()
-        (relay, certificate, isOn, problem) = (nil, nil, false, nil)
+        (relay, certificate, isOpen, isOn, problem) = (nil, nil, false, false, nil)
         watch?.cancel()
         watch = nil
     }
@@ -163,10 +190,12 @@ struct NetworkSection: View {
                 TextField("Port", value: $port, format: .number.grouping(.never)).onSubmit { network.setPort(port); port = network.port }
             }
             if network.isOn || network.problem != nil {
-                Toggle(isOn: Binding { network.isSecure } set: { network.setSecure($0) }) {
+                Toggle(isOn: Binding { network.encrypts } set: { network.setSecure($0) }) {
                     Text("Encrypt what they exchange")
                     Text("The commands below carry the certificate of this Mac. Other apps must be told to trust it.")
                 }
+                .disabled(network.hasSwarm)
+                .help(network.hasSwarm ? "A swarm is always encrypted." : "")
             }
             if network.isOn {
                 RemoteCommands(network: network)
@@ -199,7 +228,7 @@ struct NetworkSection: View {
         } header: {
             Text("Other computers")
         } footer: {
-            if network.isSecure {
+            if network.encrypts {
                 Text("The key and the texts are encrypted on the network. The apps of this Mac need no key.")
             } else {
                 Text("What they exchange with this Mac is not encrypted: use it on a network you trust. The apps of this Mac need no key.")

@@ -29,6 +29,12 @@ import SystemConfiguration
     @ObservationIgnored private var watch: Task<Void, Never>?
     /// The port of the model of this Mac and what it can take; nil while none is ready.
     @ObservationIgnored var here: () -> (port: Int, health: NodeHealth)? = { nil }
+    /// Called when the address opens, closes or moves.
+    @ObservationIgnored var moved: () -> Void = {}
+    /// The primary of a swarm shares, whatever the user chose before.
+    private(set) var isPrimary = false
+    /// What the apps are told on a secondary, which shares nothing.
+    @ObservationIgnored private var refusal: String?
 
     init(file: URL) {
         self.file = file
@@ -52,11 +58,20 @@ import SystemConfiguration
     var address: String { "http://127.0.0.1:\(port)" }
 
     /// At the opening of the app.
-    func resume() { if UserDefaults.standard.bool(forKey: Self.onKey) { open() } }
+    func resume() { if wantsIt { open() } }
+
+    private var wantsIt: Bool { isPrimary || UserDefaults.standard.bool(forKey: Self.onKey) }
+
+    func play(isPrimary: Bool, refusal: String?) {
+        guard isPrimary != self.isPrimary || refusal != self.refusal else { return }
+        (self.isPrimary, self.refusal) = (isPrimary, refusal)
+        relay?.refuse(with: refusal)
+        if wantsIt { open() } else { close() }
+    }
 
     func set(_ on: Bool) {
         UserDefaults.standard.set(on, forKey: Self.onKey)
-        if on { open() } else { close() }
+        if wantsIt { open() } else { close() }
     }
 
     func follow(_ new: Fleet.Rule) {
@@ -82,14 +97,18 @@ import SystemConfiguration
         guard relay == nil else { return }
         do {
             relay = try Relay(port: port, reach: .fleet(fleet), target: 0)
+            relay?.refuse(with: refusal)
             (isOn, problem) = (true, nil)
             gather()
+            moved()
             watch = Task { [weak self] in
                 // Often for what runs, rarely for what asks the network.
                 for count in 0... {
                     guard let self, !Task.isCancelled else { return }
-                    if count % 8 == 0 { await fleet.refresh() }
-                    update()
+                    if refusal == nil {
+                        if count % 8 == 0 { await fleet.refresh() }
+                        update()
+                    }
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
@@ -100,6 +119,7 @@ import SystemConfiguration
         watch?.cancel()
         relay?.stop()
         (relay, watch, isOn, problem, reports, context) = (nil, nil, false, nil, [:], nil)
+        moved()
     }
 
     /// Tells the fleet who belongs to it.
@@ -133,7 +153,7 @@ import SystemConfiguration
 
     /// Asks one again at once, after a change.
     func check() async {
-        guard isOn else { return }
+        guard isOn, refusal == nil else { return }
         await fleet.refresh()
         update()
     }
@@ -144,6 +164,39 @@ import SystemConfiguration
 
     /// Without its key, which stays in the keychain. Nil where the keychain has none.
     func hasKey(_ node: Node) -> Bool { (try? Self.store(node.id).token()) != nil }
+
+    /// The Macs of the swarm, among the others.
+    var paired: [Node] { kept.nodes.filter { $0.isPaired == true } }
+    func secret(of node: UUID) -> String? { try? Self.store(node).token() }
+
+    /// What the user set for it stays. One whose address was typed gives its place to the same one, paired.
+    func keepPaired(_ node: Node, secret: String?) throws {
+        if let secret { try Self.store(node.id).save(secret) }
+        var new = kept, node = node
+        if let place = new.nodes.firstIndex(where: { $0.id == node.id }) {
+            (node.isOn, node.model) = (new.nodes[place].isOn, new.nodes[place].model)
+            guard new.nodes[place] != node || secret != nil else { return }
+            new.nodes[place] = node
+        } else {
+            let places = Set([node.host] + (node.others ?? []))
+            let same = new.nodes.indices.filter { new.nodes[$0].isPaired != true && new.nodes[$0].port == node.port && places.contains(new.nodes[$0].host) }
+            if let first = same.first {
+                node.isOn = new.nodes[first].isOn
+                let olds = same.map { new.nodes[$0].id }
+                new.nodes[first] = node
+                for old in olds.dropFirst() {
+                    guard let place = new.nodes.firstIndex(where: { $0.id == old }) else { continue }
+                    new.nodes.remove(at: place)
+                    if place < new.herePlace { new.herePlace -= 1 }
+                }
+                for old in olds { try? Self.store(old).save(nil) }
+            } else { new.nodes.append(node) }
+        }
+        try keep(new)
+        Task { await check() }
+    }
+
+    func forgetPaired(_ id: UUID) throws { if let node = kept.nodes.first(where: { $0.id == id }) { try remove(node) } }
 
     /// A nil key leaves the one that is kept; an empty one removes it.
     func save(_ node: Node, key: String?) throws {
@@ -208,83 +261,98 @@ struct MachinesView: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle(isOn: Binding { machines.isOn } set: { machines.set($0) }) {
-                    Text("Share the requests between your computers")
-                    Text("Your agents keep one address. Each request goes to the computer that should answer it first.")
-                }
-                if let problem = machines.problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
-                if machines.isOn || machines.problem != nil {
-                    TextField("Port", value: $port, format: .number.grouping(.never)).onSubmit { machines.setPort(port); port = machines.port }
-                }
-                if machines.isOn {
-                    let full = machines.address + "/v1"
-                    LabeledContent {
-                        Text(verbatim: full).monospaced().textSelection(.enabled)
-                        CopyButton(title: "Copy", text: full)
-                    } label: {
-                        Text("Address")
-                        Text("For Claude Code and apps made for Claude, without /v1.")
-                    }
-                    LabeledContent {
-                        Text(verbatim: ServeSettings.clientName).monospaced().textSelection(.enabled)
-                    } label: {
-                        Text("Model name")
-                        Text("Kanonotan then chooses the computer.")
-                    }
-                    LabeledContent {
-                        if let context = machines.context {
-                            ForEach([Agent.claude, .opencode, .codex]) { agent in
-                                if let command = agent.directCommand(port: machines.port, context: context, others: machines.choices) { CopyButton(title: "\(agent.title)", text: command) }
-                            }
-                        } else { Text("Once a computer answers").foregroundStyle(.secondary) }
-                    } label: {
-                        Text("Copy a command")
-                        Text("Paste it in a terminal of this Mac, in the folder of your project.")
-                    }
-                }
-            } footer: {
-                Text("The apps of this Mac need no key. The address of the Server page stays as it is, for this Mac alone.")
-            }
-            if machines.isOn {
-                Section {
-                    Picker("New conversations go to", selection: Binding { machines.rule } set: { machines.follow($0) }) {
-                        Text("The one that should answer first").tag(Fleet.Rule.fastest)
-                        Text("The first of the list that is free").tag(Fleet.Rule.order)
-                        Text("Each computer in turn").tag(Fleet.Rule.turns)
-                    }
-                } header: {
-                    Text("How they are shared")
-                } footer: {
-                    switch machines.rule {
-                    case .fastest: Text("Kanonotan compares the speed of each computer, what waits there and what it has read already. Where two are about as fast, the first of the list is preferred. A conversation may move to another computer.")
-                    case .order: Text("The next one only gets work once the one before is full. A conversation stays on its computer, unless it is full and one higher in the list is free.")
-                    case .turns: Text("Slow computers get as many conversations as quick ones, and the whole is then often slower. A conversation stays on its computer, as with the order of the list.")
-                    }
-                }
-            }
-            Section {
-                List {
-                    ForEach(machines.rows) { row in
-                        MachineRow(row: row, edit: { edited = Edited(node: $0) }, remove: { removed = $0 }, use: { on in attempt { try machines.use(row, on) } })
-                    }
-                    .onMove { from, to in attempt { try machines.move(from, to: to) } }
-                }
-                Button("Add a Computer…", systemImage: "plus") { edited = Edited(node: nil) }
-                if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
-            } header: {
-                Text("Computers")
-            } footer: {
-                Text("An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. Drag the computers to change their order. A model is never split, and they may run different ones: turn off one whose model does not suit you.")
-            }
+            SwarmSection()
+            if !isSecondary { sharing }
+            computers
         }
         .formStyle(.grouped)
         .navigationTitle("Computers")
         .onAppear { port = machines.port }
         .sheet(item: $edited) { MachineEditor(node: $0.node) }
         .confirmationDialog("Remove this computer?", isPresented: Binding { removed != nil } set: { if !$0 { removed = nil } }, presenting: removed) { node in
-            Button("Remove", role: .destructive) { attempt { try machines.remove(node) } }
-        } message: { node in Text("\(node.name) gets no more requests, and its key leaves the keychain.") }
+            Button("Remove", role: .destructive) { attempt { if node.isPaired == true { try app.swarm.remove(node.id) } else { try machines.remove(node) } } }
+        } message: { node in
+            if node.isPaired == true { Text("\(node.name) leaves the swarm, and all its Macs forget it. Its models stay there.") } else { Text("\(node.name) gets no more requests, and its key leaves the keychain.") }
+        }
+    }
+
+    private var isSecondary: Bool { if case .secondary = app.swarm.role { true } else { false } }
+
+    @ViewBuilder private var sharing: some View {
+        Section {
+            Toggle(isOn: Binding { machines.isOn } set: { machines.set($0) }) {
+                Text("Share the requests between your computers")
+                Text("Your agents keep one address. Each request goes to the computer that should answer it first.")
+            }
+            .disabled(machines.isPrimary)
+            .help(machines.isPrimary ? "The primary of a swarm always shares them." : "")
+            if let problem = machines.problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            if machines.isOn || machines.problem != nil {
+                TextField("Port", value: $port, format: .number.grouping(.never)).onSubmit { machines.setPort(port); port = machines.port }
+            }
+            if machines.isOn {
+                let full = machines.address + "/v1"
+                LabeledContent {
+                    Text(verbatim: full).monospaced().textSelection(.enabled)
+                    CopyButton(title: "Copy", text: full)
+                } label: {
+                    Text("Address")
+                    Text("For Claude Code and apps made for Claude, without /v1.")
+                }
+                LabeledContent {
+                    Text(verbatim: ServeSettings.clientName).monospaced().textSelection(.enabled)
+                } label: {
+                    Text("Model name")
+                    Text("Kanonotan then chooses the computer.")
+                }
+                LabeledContent {
+                    if let context = machines.context {
+                        ForEach([Agent.claude, .opencode, .codex]) { agent in
+                            if let command = agent.directCommand(port: machines.port, context: context, others: machines.choices) { CopyButton(title: "\(agent.title)", text: command) }
+                        }
+                    } else { Text("Once a computer answers").foregroundStyle(.secondary) }
+                } label: {
+                    Text("Copy a command")
+                    Text("Paste it in a terminal of this Mac, in the folder of your project.")
+                }
+            }
+        } footer: {
+            Text("The apps of this Mac need no key. The address of the Server page stays as it is, for this Mac alone.")
+        }
+        if machines.isOn {
+            Section {
+                Picker("New conversations go to", selection: Binding { machines.rule } set: { machines.follow($0) }) {
+                    Text("The one that should answer first").tag(Fleet.Rule.fastest)
+                    Text("The first of the list that is free").tag(Fleet.Rule.order)
+                    Text("Each computer in turn").tag(Fleet.Rule.turns)
+                }
+            } header: {
+                Text("How they are shared")
+            } footer: {
+                switch machines.rule {
+                case .fastest: Text("Kanonotan compares the speed of each computer, what waits there and what it has read already. Where two are about as fast, the first of the list is preferred. A conversation may move to another computer.")
+                case .order: Text("The next one only gets work once the one before is full. A conversation stays on its computer, unless it is full and one higher in the list is free.")
+                case .turns: Text("Slow computers get as many conversations as quick ones, and the whole is then often slower. A conversation stays on its computer, as with the order of the list.")
+                }
+            }
+        }
+    }
+
+    private var computers: some View {
+        Section {
+            List {
+                ForEach(machines.rows) { row in
+                    MachineRow(row: row, edit: { edited = Edited(node: $0) }, remove: { removed = $0 }, use: { on in attempt { try machines.use(row, on) } })
+                }
+                .onMove { from, to in attempt { try machines.move(from, to: to) } }
+            }
+            Button("Add a Computer…", systemImage: "plus") { edited = Edited(node: nil) }
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        } header: {
+            Text("Computers")
+        } footer: {
+            Text("An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. Drag the computers to change their order. A model is never split, and they may run different ones: turn off one whose model does not suit you.")
+        }
     }
 
     private func attempt(_ work: () throws -> Void) {
@@ -324,9 +392,10 @@ private struct MachineRow: View {
             }
             Spacer()
             if case .node(let node) = row {
-                Button("Edit…") { edit(node) }
+                if node.isPaired != true { Button("Edit…") { edit(node) } }
                 Button("Remove…") { remove(node) }
             }
+            if case .node(let node) = row, node.isPaired == true { Image(systemName: "link").foregroundStyle(.secondary).help("Paired with this Mac") }
             Toggle("Use it", isOn: Binding { isUsed } set: { use($0) }).labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
         .padding(.vertical, 2)
@@ -341,6 +410,10 @@ private struct MachineRow: View {
     }
 
     private var state: String {
+        if case .node(let node) = row, node.isPaired == true {
+            if app.swarm.troubles[node.id] == .stranger { return String(localized: "It no longer knows this Mac: remove it, then pair again") }
+            if app.swarm.troubles[node.id] == .unreachable { return String(localized: "It does not answer") }
+        }
         guard isUsed else { return String(localized: "Not used") }
         guard app.machines.isOn else { if case .node(let node) = row { return "\(node.host):\(node.port)" } else { return String(localized: "Its running model") } }
         if let health = report?.health {

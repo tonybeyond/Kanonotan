@@ -42,6 +42,14 @@ import Observation
 
     public var waiting: [String] { queue.map(\.id) }
 
+    /// On the disk where the models go; nil where the system does not tell.
+    public var freeSpace: Int64? {
+        // The folder comes with the first model.
+        let folders = sequence(first: cache.folder) { $0.path == "/" ? nil : $0.deletingLastPathComponent() }
+        guard let there = folders.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else { return nil }
+        return (try? there.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+    }
+
     public func refresh() async {
         guard let runtime, let program = try? Program(runtime.list()) else { return }
         refreshes += 1

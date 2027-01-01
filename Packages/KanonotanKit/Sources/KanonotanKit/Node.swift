@@ -12,6 +12,10 @@ public struct Node: Codable, Hashable, Identifiable, Sendable {
     /// Nil for the one that is loaded there.
     public var model: String?
     public var isOn = true
+    /// A Mac that was paired with this one, and not an address that was typed.
+    public var isPaired: Bool?
+    /// The other addresses such a Mac gave.
+    public var others: [String]?
 
     public init(name: String, host: String, port: Int, certificate: String? = nil, model: String? = nil) {
         (self.name, self.host, self.port, self.certificate, self.model) = (name, host, port, certificate, model)

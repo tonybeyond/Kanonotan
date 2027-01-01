@@ -85,12 +85,12 @@ struct RequestsView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
-        .task(id: app.network.isOn) {
+        .task(id: app.network.isOpen) {
             while !Task.isCancelled {
                 let new = app.network.visitors.texts
                 if new != visits { visits = new }
                 for origin in Set(new.compactMap(\.origin)) { app.network.name(origin) }
-                guard app.network.isOn else { return }
+                guard app.network.isOpen else { return }
                 try? await Task.sleep(for: .seconds(1))
             }
         }

@@ -1,0 +1,156 @@
+import Foundation
+import Synchronization
+
+/// Who is the one that the agents ask, and since which change: the latest one counts, whoever was away meanwhile.
+public struct SwarmOrder: Codable, Hashable, Sendable {
+    /// Nil while each Mac may be asked.
+    public var primary: UUID?
+    public var turn: Int
+
+    public init(primary: UUID? = nil, turn: Int = 0) { (self.primary, self.turn) = (primary, turn) }
+
+    /// Two changes made apart get the same turn: the same one of them wins everywhere.
+    public func isAfter(_ other: SwarmOrder) -> Bool {
+        turn != other.turn ? turn > other.turn : (primary?.uuidString ?? "") > (other.primary?.uuidString ?? "")
+    }
+}
+
+/// What the Macs of a swarm ask each other, encrypted and with the secret that two of them share.
+public enum SwarmMessage: Codable, Hashable, Sendable {
+    /// A Mac that this one just paired with, for all of them to know each other.
+    case introduce(SwarmPeer, secret: String)
+    case follow(SwarmOrder)
+    /// This Mac is no longer of the swarm: the one that asks, the one that is asked, or another.
+    case removed(UUID)
+    /// The one that asks has other addresses now.
+    case moved(SwarmPeer)
+    case room(SwarmModel)
+    case download(SwarmModel)
+    case cancel(String)
+}
+
+/// A model of the Hub, as the Mac that proposes it sees it.
+public struct SwarmModel: Codable, Hashable, Sendable {
+    /// As Splash names it: a repository, and its variant.
+    public let id: String
+    public let size: Int64
+    public let shape: ModelShape?
+
+    public init(id: String, size: Int64, shape: ModelShape?) { (self.id, self.size, self.shape) = (id, size, shape) }
+
+    /// Nothing that a command could take for an option or a path.
+    public var isSound: Bool { id.utf8.count <= 300 && !id.contains("..") && id.wholeMatch(of: /[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*(:[A-Za-z0-9][\w.-]*)?/.asciiOnlyWordCharacters()) != nil && size > 0 }
+}
+
+/// Whether a Mac can take a model, and how far its download is.
+public struct SwarmRoom: Codable, Hashable, Sendable {
+    public enum Step: Codable, Hashable, Sendable {
+        case absent, waiting, installed
+        case running(Double?)
+        case failed(String)
+    }
+
+    /// That of `MemoryFit`.
+    public var verdict: String
+    public var hasDisk: Bool
+    public var hasSplash: Bool
+    public var step: Step
+
+    public init(verdict: MemoryFit.Verdict, hasDisk: Bool, hasSplash: Bool, step: Step) {
+        (self.verdict, self.hasDisk, self.hasSplash, self.step) = (verdict.rawValue, hasDisk, hasSplash, step)
+    }
+
+    public var fit: MemoryFit.Verdict { MemoryFit.Verdict(rawValue: verdict) ?? .unknown }
+    /// Whether the download can begin there.
+    public var canStart: Bool {
+        switch step {
+        case .absent, .failed: hasSplash && hasDisk && [.comfortable, .tight].contains(fit)
+        default: false
+        }
+    }
+}
+
+public enum SwarmReply: Codable, Hashable, Sendable {
+    case done
+    case order(SwarmOrder)
+    case room(SwarmRoom)
+    case refused(String)
+}
+
+/// Who may come from the network: the Macs of the swarm, each with its secret, beside the guests with the key of this Mac.
+public final class SwarmGate: Sendable {
+    public typealias Answer = @Sendable (UUID, SwarmMessage) async -> SwarmReply
+
+    private struct State {
+        var secrets: [UUID: String] = [:]
+        /// The one Mac that may ask this one, and what the others are told.
+        var primary: UUID?
+        var refusal: String?
+    }
+
+    static let path = "/kanonotan/swarm", bodyLimit = 1 << 20
+    private let state = Mutex(State())
+    private let answer: Answer
+
+    public init(answer: @escaping Answer) { self.answer = answer }
+
+    public func set(_ secrets: [UUID: String]) { state.withLock { $0.secrets = secrets } }
+
+    /// With a primary, nobody else gets an answer of the model of this Mac.
+    public func only(_ primary: UUID?, refusal: String?) { state.withLock { ($0.primary, $0.refusal) = (primary, refusal) } }
+
+    func member(_ head: HTTPHead) -> UUID? {
+        // All are looked at, whichever is right.
+        state.withLock { state in
+            var found: UUID?
+            for (id, secret) in state.secrets where head.hasKey(secret) { found = id }
+            return found
+        }
+    }
+
+    /// Why a request for the model is refused; nil if it is not.
+    func refusal(of member: UUID?) -> String? { state.withLock { $0.primary == nil || $0.primary == member ? nil : $0.refusal ?? "this Mac only answers another one" } }
+
+    func reply(to body: Data, of member: UUID) -> Data? {
+        guard let message = try? JSONDecoder().decode(SwarmMessage.self, from: body) else { return nil }
+        return try? JSONEncoder().encode(Blocking.run { [answer] in await answer(member, message) })
+    }
+}
+
+public enum Swarm {
+    public enum Failure: Error, Hashable, Sendable {
+        case unreachable
+        /// It no longer knows this Mac.
+        case stranger
+    }
+
+    /// The secret of a pair goes encrypted only.
+    public static func send(_ message: SwarmMessage, to node: Node, secret: String, seconds: Int = 15) async throws -> SwarmReply {
+        guard node.certificate != nil else { throw Failure.unreachable }
+        let body = try JSONEncoder().encode(message), member = Fleet.Member(node, key: secret)
+        let got = await withCheckedContinuation { done in
+            Thread.detachNewThread { done.resume(returning: Wire.ask(SwarmGate.path, body, of: member, seconds: seconds)) }
+        }
+        guard let got else { throw Failure.unreachable }
+        if got.status == 401 { throw Failure.stranger }
+        guard got.status == 200, let reply = try? JSONDecoder().decode(SwarmReply.self, from: got.body) else { throw Failure.unreachable }
+        return reply
+    }
+
+    public static func newSecret() throws -> String { try Pairing.newSecret() }
+
+    /// The address where a Mac answers, among those it gave: two Macs can share one network and not the others.
+    public static func reach(_ peer: SwarmPeer, secret: String, first: String?) async -> String? {
+        var places = first.map { [$0] } ?? []
+        for place in peer.addresses where !places.contains(place) { places.append(place) }
+        return await withTaskGroup(of: (Int, Bool).self) { group in
+            for (rank, place) in places.enumerated() {
+                let member = Fleet.Member(Node(name: peer.name, host: place, port: peer.port, certificate: peer.certificate), key: secret)
+                group.addTask { await withCheckedContinuation { done in Thread.detachNewThread { done.resume(returning: (rank, Wire.get("/v1/models", from: member) != nil)) } } }
+            }
+            var good: [Int] = []
+            for await (rank, isGood) in group where isGood { good.append(rank) }
+            return good.min().map { places[$0] }
+        }
+    }
+}

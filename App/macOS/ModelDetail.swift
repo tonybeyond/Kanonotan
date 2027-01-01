@@ -26,6 +26,7 @@ struct ModelDetail: View {
             if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
             if let obstacle { ObstacleSection(obstacle: obstacle, mayRunElsewhere: model.format == .gguf) }
             if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title, isReadable: selected.isReadable, runs: obstacle == nil) }
+            if let selected, selected.isReadable, obstacle == nil { SwarmDownload(model: SwarmModel(id: selected.id, size: selected.size, shape: shape)) }
             Section("Will it run on this Mac?") {
                 if loading { ProgressView().controlSize(.small) }
                 ForEach(choices) { choice in
@@ -107,6 +108,7 @@ struct InstalledDetail: View {
                 ToolRow(score: app.facts[model.id]?.tools)
             }
             ModelActions(id: model.id, size: model.size)
+            SwarmDownload(model: SwarmModel(id: model.id, size: model.size, shape: known))
             if let local { Migration(model: local) }
             ModelSettings(id: model.id, maximumContext: known?.maximumContext, architecture: local?.architecture, engine: app.engine(for: .installed(model.id)) ?? .splash, engines: app.engines(for: .installed(model.id)))
         }

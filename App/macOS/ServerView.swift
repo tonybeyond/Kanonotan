@@ -40,8 +40,15 @@ struct ServerView: View {
             if app.runtime == nil { Section { SplashMissing() } } else if app.splashUpdate != nil { Section { SplashUpdate() } }
             state
             if server.isRunning { activity }
-            agents
-            ClientSettings(port: server.isRunning ? server.port : port)
+            if case .secondary(let primary) = app.swarm.role {
+                Section {
+                    Label("This Mac takes no direct request, even from its own apps. Ask \(app.swarm.name(of: primary)).", systemImage: "lock.fill")
+                    Button("Show the Swarm") { app.selection = .machines }
+                }
+            } else {
+                agents
+                ClientSettings(port: server.isRunning ? server.port : port)
+            }
             NetworkSection()
         }
         .formStyle(.grouped)

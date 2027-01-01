@@ -2629,6 +2629,523 @@
         }
       }
     },
+    "%@ leaves the swarm, and all its Macs forget it. Its models stay there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ quitte l’essaim, et tous ses Mac l’oublient. Ses modèles y restent."
+          }
+        }
+      }
+    },
+    "It no longer knows this Mac: remove it, then pair again" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne connaît plus ce Mac : retire-le, puis jumelle-les à nouveau"
+          }
+        }
+      }
+    },
+    "This Mac cannot be reached now: it is on no private network, or its port is in use." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac n’est pas joignable : il n’est sur aucun réseau privé, ou son port est occupé."
+          }
+        }
+      }
+    },
+    "This code is not complete. It has 16 letters and digits." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce code n’est pas complet. Il compte 16 lettres et chiffres."
+          }
+        }
+      }
+    },
+    "This is the address of this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est l’adresse de ce Mac."
+          }
+        }
+      }
+    },
+    "No Mac shows a code at this address. Check that the other one still shows it, with Kanonotan 0.17 or later." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aucun Mac n’affiche de code à cette adresse. Vérifie que l’autre l’affiche encore, avec Kanonotan 0.17 ou plus récent."
+          }
+        }
+      }
+    },
+    "The other Mac refuses this code. Check it, or show a new one there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’autre Mac refuse ce code. Vérifie-le, ou affiches-en un nouveau là-bas."
+          }
+        }
+      }
+    },
+    "The other Mac refused: %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’autre Mac a refusé : %@"
+          }
+        }
+      }
+    },
+    "Each Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque Mac"
+          }
+        }
+      }
+    },
+    "This Mac only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac seulement"
+          }
+        }
+      }
+    },
+    "%@ only" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ seulement"
+          }
+        }
+      }
+    },
+    "Your agents ask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes agents s’adressent à"
+          }
+        }
+      }
+    },
+    "The one they ask is the primary. The others then only take the requests it gives them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Celui-ci est le Mac primaire. Les autres ne prennent alors que les requêtes qu’il leur donne."
+          }
+        }
+      }
+    },
+    "Address for the other computers" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse pour les autres ordinateurs"
+          }
+        }
+      }
+    },
+    "Agents on the other computers cannot ask this Mac yet." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les agents des autres ordinateurs ne peuvent pas encore s’adresser à ce Mac."
+          }
+        }
+      }
+    },
+    "Let Them Ask" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les autoriser"
+          }
+        }
+      }
+    },
+    "This Mac takes no direct request, even from its own apps. Ask %@." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac ne prend aucune requête directe, même de ses propres apps. Adresse-toi à %@."
+          }
+        }
+      }
+    },
+    "Its model starts again behind the lock once it has no request left." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son modèle redémarre derrière le verrou dès qu’il n’a plus de requête."
+          }
+        }
+      }
+    },
+    "%@ does not answer. Leave the swarm to use this Mac by itself." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ ne répond pas. Quitte l’essaim pour utiliser ce Mac seul."
+          }
+        }
+      }
+    },
+    "Code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Code"
+          }
+        }
+      }
+    },
+    "Until %@, and for one Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jusqu’à %@, et pour un seul Mac."
+          }
+        }
+      }
+    },
+    "Address of this Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adresse de ce Mac"
+          }
+        }
+      }
+    },
+    "On the other Mac, open this page, choose “Type a Code…” and give both." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur l’autre Mac, ouvre cette page, choisis « Saisir un code… » et donne les deux."
+          }
+        }
+      }
+    },
+    "Show a Code" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher un code"
+          }
+        }
+      }
+    },
+    "Type a Code…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saisir un code…"
+          }
+        }
+      }
+    },
+    "Leave the Swarm…" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter l’essaim…"
+          }
+        }
+      }
+    },
+    "Swarm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Essaim"
+          }
+        }
+      }
+    },
+    "Pair your Macs that have Kanonotan: a code shown on one and typed on the other, and both know each other. What they exchange is encrypted. Add the other computers, such as a PC with LM Studio, by their address below." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelle tes Mac qui ont Kanonotan : un code affiché sur l’un et saisi sur l’autre, et les deux se connaissent. Leurs échanges sont chiffrés. Ajoute les autres ordinateurs, comme un PC avec LM Studio, par leur adresse ci-dessous."
+          }
+        }
+      }
+    },
+    "Leave the swarm?" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter l’essaim ?"
+          }
+        }
+      }
+    },
+    "Leave" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Quitter"
+          }
+        }
+      }
+    },
+    "This Mac takes the requests of its own apps again, and the others forget it. Its models stay." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce Mac reprend les requêtes de ses propres apps, et les autres l’oublient. Ses modèles restent."
+          }
+        }
+      }
+    },
+    "Pair with Another Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumeler avec un autre Mac"
+          }
+        }
+      }
+    },
+    "The other Mac shows both, on its Computers page, after “Show a Code”." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’autre Mac affiche les deux, sur sa page Ordinateurs, après « Afficher un code »."
+          }
+        }
+      }
+    },
+    "Pair" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumeler"
+          }
+        }
+      }
+    },
+    "Download on the Whole Swarm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Télécharger sur tout l’essaim"
+          }
+        }
+      }
+    },
+    "On your swarm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sur ton essaim"
+          }
+        }
+      }
+    },
+    "Each Mac that can take the model downloads it by itself, with its own settings. For a model that asks you to accept its terms, each one needs your Hugging Face token. The token is never sent." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chaque Mac qui peut prendre le modèle le télécharge lui-même, avec ses propres réglages. Pour un modèle dont il faut accepter les conditions, chacun a besoin de ton jeton Hugging Face. Le jeton n’est jamais envoyé."
+          }
+        }
+      }
+    },
+    "Show the Swarm" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher l’essaim"
+          }
+        }
+      }
+    },
+    "Splash is not installed there" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash n’y est pas installé"
+          }
+        }
+      }
+    },
+    "Too large for its memory" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop grand pour sa mémoire"
+          }
+        }
+      }
+    },
+    "It cannot tell whether it fits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne sait pas s’il y tient"
+          }
+        }
+      }
+    },
+    "Not enough free space on its disk" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pas assez de place sur son disque"
+          }
+        }
+      }
+    },
+    "It fits" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y tient"
+          }
+        }
+      }
+    },
+    "It fits, just" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il y tient, tout juste"
+          }
+        }
+      }
+    },
+    "A swarm is always encrypted." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un essaim est toujours chiffré."
+          }
+        }
+      }
+    },
+    "The primary of a swarm always shares them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Mac primaire d’un essaim les partage toujours."
+          }
+        }
+      }
+    },
+    "Paired with this Mac" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jumelé avec ce Mac"
+          }
+        }
+      }
+    },
     "Measuring its speed…" : {
       "extractionState" : "manual",
       "localizations" : {

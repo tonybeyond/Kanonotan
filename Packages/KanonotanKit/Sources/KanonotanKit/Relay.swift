@@ -11,8 +11,10 @@ public final class Relay: Sendable {
         /// The same, for a server that would answer any web page open on this Mac.
         case guarded
         /// The private networks of this Mac, for who has the key, and nothing but the API.
-        /// Encrypted where there is an identity to show.
-        case network(key: String, identity: ServerIdentity? = nil)
+        /// Encrypted where there is an identity to show. An empty key is for nobody; the Macs of the swarm have their own.
+        case network(key: String, identity: ServerIdentity? = nil, swarm: SwarmGate? = nil)
+        /// The private networks, for the Mac where a code is typed.
+        case pairing(Pairing.Host)
         /// The apps of this Mac, for all the computers of the fleet.
         case fleet(Fleet)
     }
@@ -22,7 +24,7 @@ public final class Relay: Sendable {
         public var errorDescription: String? { "error: cannot listen on port \(port): \(reason)" }
     }
 
-    private struct State { var open: Set<Int32> = [], isStopped = false }
+    private struct State { var open: Set<Int32> = [], isStopped = false, refusal: String? }
 
     private static let headLimit = 1 << 16, connectionLimit = 128
     private let port: Int
@@ -40,7 +42,13 @@ public final class Relay: Sendable {
         (self.reach, self.recorder, self.port) = (reach, recorder, port)
         self.target = Mutex(target)
         // Encrypted or not, by the same door: after a plain listener, the system refuses it the port for 30 seconds.
-        if case .network(_, let identity) = reach {
+        let network: (isIt: Bool, identity: ServerIdentity?) = switch reach {
+        case .network(_, let identity, _): (true, identity)
+        case .pairing: (true, nil)
+        default: (false, nil)
+        }
+        if network.isIt {
+            let identity = network.identity
             listener = -1
             // The system would wait for the port instead of refusing it.
             guard Self.soon({ Self.isFree(port, on: INADDR_ANY) }) else { throw Failure(port: port, reason: String(cString: strerror(EADDRINUSE))) }
@@ -77,6 +85,9 @@ public final class Relay: Sendable {
             hasLeft.signal()
         }
     }
+
+    /// The apps of this Mac then get these words, and nothing else. Nil lets them in again.
+    public func refuse(with words: String?) { state.withLock { $0.refusal = words } }
 
     /// The port the requests go on to.
     public func aim(at port: Int) { target.withLock { $0 = port } }
@@ -181,11 +192,23 @@ public final class Relay: Sendable {
             found = data.range(of: HTTPHead.end)
         }
         guard let found, var head = HTTPHead(data[..<found.lowerBound]) else { return Self.refuse(client, 400, "this is not an HTTP request") }
-        if case .network(let key, _) = reach {
-            guard head.hasKey(key) else { return Self.refuse(client, 401, "invalid or missing API key") }
+        if case .pairing(let host) = reach {
+            guard let body = Self.body(head, Data(data[found.upperBound...]), of: client, limit: 1 << 16), head.path == Pairing.path else { return Self.refuse(client, 404, "only the Mac that was given the code may ask") }
+            guard let answer = host.answer(body, from: Self.text(of: address)) else { return Self.refuse(client, 403, "wrong code") }
+            return Self.answer(client, 200, data: answer)
+        }
+        if case .network(let key, _, let swarm) = reach {
+            let member = swarm?.member(head)
+            guard member != nil || head.hasKey(key) else { return Self.refuse(client, 401, "invalid or missing API key") }
+            if let swarm, let member, head.path == SwarmGate.path {
+                guard let body = Self.body(head, Data(data[found.upperBound...]), of: client, limit: SwarmGate.bodyLimit), let reply = swarm.reply(to: body, of: member) else { return Self.refuse(client, 400, "this is not a message of a swarm") }
+                return Self.answer(client, 200, data: reply)
+            }
+            if let refusal = swarm?.refusal(of: member) { return Self.refuse(client, 403, refusal) }
             guard head.isAPI else { return Self.refuse(client, 404, "only the API, under /v1/, is open to the network") }
             head.enter()
         }
+        if !isNetwork, let refusal = state.withLock({ $0.refusal }) { return Self.refuse(client, 403, refusal) }
         if case .guarded = reach {
             guard head.isFromThisMac else { return Self.refuse(client, 403, "only the apps of this Mac may use this server") }
             head.closeAfter()
@@ -340,20 +363,33 @@ public final class Relay: Sendable {
         }
     }
 
+    /// The whole body of a message, never a part of it.
+    private static func body(_ head: HTTPHead, _ start: Data, of client: Int32, limit: Int) -> Data? {
+        guard head.method == "POST", head.values("transfer-encoding").isEmpty, let length = head.values("content-length").first.flatMap({ Int($0) }), (0...limit).contains(length) else { return nil }
+        var body = start
+        let end = ContinuousClock.now + .seconds(20)
+        while body.count < length { guard ContinuousClock.now < end, let more = read(client) else { return nil }; body += more }
+        return body.prefix(length)
+    }
+
     /// In the words of both APIs.
     static func refuse(_ client: Int32, _ status: Int, _ message: String) { answer(client, status, problem(message)) }
 
     static func problem(_ message: String) -> String { #"{"type":"error","error":{"type":"kanonotan","message":"\#(message)"}}"# }
 
-    static func whole(_ status: Int, _ body: String) -> Data {
+    static func whole(_ status: Int, _ body: String) -> Data { whole(status, Data(body.utf8)) }
+
+    private static func whole(_ status: Int, _ body: Data) -> Data {
         let names = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 411: "Length Required", 413: "Content Too Large", 503: "Service Unavailable"]
-        let head = "HTTP/1.1 \(status) \(names[status] ?? "Error")\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\n"
+        let head = "HTTP/1.1 \(status) \(names[status] ?? "Error")\r\nContent-Type: application/json\r\nContent-Length: \(body.count)\r\n"
             + (status == 503 ? "Retry-After: 2\r\n" : "") + "Connection: close\r\n\r\n"
-        return Data((head + body).utf8)
+        return Data(head.utf8) + body
     }
 
-    static func answer(_ client: Int32, _ status: Int, _ body: String) {
-        guard write(whole(status, body), to: client) else { return }
+    static func answer(_ client: Int32, _ status: Int, _ body: String) { answer(client, status, data: Data(body.utf8)) }
+
+    private static func answer(_ client: Int32, _ status: Int, data: Data) {
+        guard write(whole(status, data), to: client) else { return }
         // Closed with bytes unread, the connection would lose the answer.
         shutdown(client, SHUT_WR)
         limit(client, seconds: 1)

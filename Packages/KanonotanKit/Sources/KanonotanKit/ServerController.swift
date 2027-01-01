@@ -55,6 +55,10 @@ public struct CacheUse: Hashable, Sendable {
     @ObservationIgnored public var takenPorts: () -> Set<Int> = { [] }
     public private(set) var recorder: TextRecorder?
     @ObservationIgnored private var relay: Relay?
+    /// What the apps of this Mac are told instead of an answer, while another Mac is the one to ask. Nil lets them in.
+    @ObservationIgnored public var refusal: String? { didSet { relay?.refuse(with: refusal) } }
+    /// Whether the apps still reach Splash itself: a start is needed for a relay to stand between.
+    public var isOpenDespiteRefusal: Bool { refusal != nil && isRunning && relay == nil }
     public private(set) var status: ServerStatus?
     /// For the latest request, or the few that came together.
     public private(set) var lastCacheUse: CacheUse?
@@ -171,7 +175,7 @@ public struct CacheUse: Hashable, Sendable {
             }
         }
         launch { [self] output in
-            if keepsTexts() { try relay(.thisMac) }
+            if keepsTexts() || refusal != nil { try relay(.thisMac) }
             let files = try local.map { try links.target(of: $0, textOnly: settings.textOnly) }
             let command = runtime.serve(model, files: files, speedUp: speedUp, port: enginePort, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
             return try Program(command, log: output)
@@ -192,6 +196,7 @@ public struct CacheUse: Hashable, Sendable {
         guard let free = Relay.freePort(from: port + 1, except: takenPorts()) else { throw Relay.Failure(port: port + 1, reason: "all are in use") }
         let recorder = keepsTexts() ? TextRecorder() : nil
         relay = try Relay(port: port, reach: reach, target: free, recorder: recorder)
+        relay?.refuse(with: refusal)
         (enginePort, self.recorder) = (free, recorder)
     }
 
