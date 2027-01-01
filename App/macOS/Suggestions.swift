@@ -7,8 +7,9 @@ struct Choice: Identifiable, Hashable {
     let title: String
     let size: Int64
     var hasMTP = false
-    /// Splash knows its format.
-    var isReadable = true
+    /// Why Splash does not read its format.
+    var obstacle: EngineSupport.Obstacle?
+    var isReadable: Bool { obstacle == nil }
 }
 
 /// A model to try, with the variant that suits this Mac.
@@ -37,7 +38,7 @@ extension AppModel {
         }
         return variants.map {
             Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size, hasMTP: $0.hasMTP,
-                   isReadable: EngineSupport.reads(variant: $0.name, isRotated: rotated.contains($0.name)))
+                   obstacle: EngineSupport.obstacle(variant: $0.name, isRotated: rotated.contains($0.name)))
         }
     }
 
@@ -97,6 +98,7 @@ private struct SuggestionRow: View {
                 VerdictLabel(fit: app.fit(choice.id, size: choice.size, shape: suggestion.shape))
                 WaitLabel(wait: app.wait(choice.id, shape: suggestion.shape))
             }
+            HubLink(id: suggestion.model.id, isShort: true)
             Button("See") { app.selection = .hub(suggestion.model) }
         } label: {
             Text(verbatim: suggestion.model.name)
@@ -104,7 +106,7 @@ private struct SuggestionRow: View {
                 Text(verbatim: suggestion.model.owner)
                 Text(verbatim: choice.title)
                 Text(choice.size.formatted(.byteCount(style: .file)))
-                if app.library.installed.contains(where: { $0.id == choice.id }) { Text("On this Mac") }
+                PresenceLabel(isHere: app.library.installed.contains { $0.id == choice.id })
             }
         }
     }

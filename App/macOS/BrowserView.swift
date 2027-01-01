@@ -8,6 +8,12 @@ struct BrowserView: View {
 
     private var searching: Bool { !app.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
+    /// The downloaded models that the search names.
+    private var matches: [InstalledModel] {
+        let words = app.query.split(separator: " ")
+        return app.library.installed.filter { model in words.allSatisfy { model.id.localizedCaseInsensitiveContains($0) } }
+    }
+
     var body: some View {
         @Bindable var app = app
         NavigationSplitView {
@@ -17,17 +23,26 @@ struct BrowserView: View {
                 Label("History", systemImage: "clock.arrow.circlepath").tag(AppModel.Item.history)
                 Label("Suggestions", systemImage: "sparkle.magnifyingglass").tag(AppModel.Item.suggestions)
                 if searching {
+                    if !matches.isEmpty {
+                        Section("Downloaded on This Mac") { ForEach(matches) { InstalledRow(model: $0).tag(AppModel.Item.installed($0.id)) } }
+                    }
                     Section("On Hugging Face") {
                         ForEach(app.results) { ModelRow(model: $0).tag(AppModel.Item.hub($0)) }
+                        if !matches.isEmpty, app.results.isEmpty {
+                            if case .failed(let reason) = app.searching { Text(reason).foregroundStyle(.secondary) } else if app.searching == .running { ProgressView().controlSize(.small) } else { Text("No model found here.").foregroundStyle(.secondary) }
+                        }
                     }
                 } else {
-                    Section("On This Mac") {
+                    Section("Downloaded on This Mac") {
                         ForEach(app.library.installed) { InstalledRow(model: $0).tag(AppModel.Item.installed($0.id)) }
                         if app.library.installed.isEmpty {
                             Text("Open Suggestions, or search Hugging Face, to download a first model.").foregroundStyle(.secondary).lineLimit(3)
                         }
                     }
                     ForEach(app.local.places.filter { $0.kind != .splash }) { PlaceSection(place: $0) }
+                    if !app.unlisted.isEmpty {
+                        Section("Also in the Hugging Face Cache") { ForEach(app.unlisted) { LocalRow(model: $0).tag(AppModel.Item.local($0.id)) } }
+                    }
                     Button("Add a Folder of Models…", systemImage: "folder.badge.plus") { addingFolder = true }.buttonStyle(.plain).foregroundStyle(.secondary)
                 }
             }
@@ -35,7 +50,7 @@ struct BrowserView: View {
                 if case .success(let url) = result { Task { await app.local.add(url) } }
             }
             .overlay {
-                if searching {
+                if searching, matches.isEmpty {
                     if case .failed(let reason) = app.searching {
                         ContentUnavailableView("Search failed", systemImage: "wifi.exclamationmark", description: Text(reason))
                     } else if app.results.isEmpty {
@@ -43,7 +58,8 @@ struct BrowserView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) { DownloadBar() }
+            .safeAreaInset(edge: .bottom, spacing: 0) { VStack(spacing: 0) { DownloadBar(); MacGauge() } }
+            .task { await app.watchLoad() }
             .searchable(text: $app.query, placement: .sidebar, prompt: "Search Hugging Face")
             .task(id: app.query) { await app.search() }
             .navigationSplitViewColumnWidth(min: 280, ideal: 340)
@@ -91,11 +107,14 @@ private struct InstalledRow: View {
             HStack(spacing: 8) {
                 Text(verbatim: model.variant ?? "MLX")
                 Text(model.size.formatted(.byteCount(style: .file)))
-                if !model.isComplete { Label("Files missing", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                if model.isComplete { PresenceLabel(isHere: true) } else { Label("Files missing", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+                Spacer(minLength: 0)
+                DeleteButton(model: .installed(model.id), size: model.size, isSmall: true)
             }
             .font(.caption).foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
+        .contextMenu { HubLink(id: model.repository, isShort: true) }
     }
 }
 
@@ -144,9 +163,11 @@ struct DownloadProgress: View {
 }
 
 private struct ModelRow: View {
+    @Environment(AppModel.self) private var app
     let model: HubModel
 
     var body: some View {
+        let places = app.places(of: model.id)
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
                 Text(model.name).lineLimit(1).truncationMode(.middle)
@@ -158,12 +179,15 @@ private struct ModelRow: View {
                 Text(model.owner).lineLimit(1)
                 Text(verbatim: model.format.rawValue.uppercased())
                 Label(model.downloads.formatted(.number.notation(.compactName)), systemImage: "arrow.down")
-                if EngineSupport.loads(model) == false {
-                    Label("Not supported", systemImage: "xmark.circle").foregroundStyle(.orange)
-                }
             }
             .font(.caption).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
+            let obstacle = EngineSupport.obstacle(model)
+            if !places.isEmpty { PresenceLabel(isHere: true).font(.caption).help(Text(verbatim: places.formatted())) } else if obstacle == nil { PresenceLabel(isHere: false).font(.caption) }
+            if let obstacle {
+                Label(obstacle.brief, systemImage: "xmark.circle").font(.caption).foregroundStyle(.orange).lineLimit(1).help(obstacle.reason)
+            }
         }
         .padding(.vertical, 2)
+        .contextMenu { HubLink(id: model.id, isShort: true) }
     }
 }

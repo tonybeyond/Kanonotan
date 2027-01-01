@@ -64,6 +64,8 @@ public struct LocalModel: Codable, Hashable, Sendable, Identifiable {
     public let isComplete: Bool
     /// Whether Splash reads the format of its weights. Nil when the files do not tell.
     public var isReadable: Bool?
+    /// Whether it only speeds another model up. Nil when it does not say so.
+    public var isSpeedUp: Bool?
 
     public var id: String { (folder ?? files.first)?.path ?? name }
     public var isMLX: Bool { folder != nil }
@@ -71,7 +73,16 @@ public struct LocalModel: Codable, Hashable, Sendable, Identifiable {
     public var variant: String? { name.contains(":") ? String(name.drop { $0 != ":" }.dropFirst()) : nil }
 
     /// Nil when the files do not state the architecture.
-    public var isSupported: Bool? { isReadable == false ? false : architecture.map { EngineSupport.loads(architecture: $0, shape: shape) } }
+    public var isSupported: Bool? { obstacle != nil ? false : architecture.map { _ in true } }
+
+    public var obstacle: EngineSupport.Obstacle? {
+        if isSpeedUp == true { return .speedUp }
+        if isReadable == false { return files.first.flatMap { EngineSupport.obstacle(variant: $0.deletingPathExtension().lastPathComponent) } ?? .weights }
+        return architecture.flatMap { EngineSupport.obstacle(architecture: $0, shape: shape) }
+    }
+
+    /// Its page, where its folder is named after its repository.
+    public var page: URL? { [.splash, .lmStudio].contains(place.kind) && !repository.hasPrefix("local/") ? HubClient.page(repository) : nil }
 }
 
 /// Reads folders of models, and changes nothing in them.
@@ -136,7 +147,8 @@ public actor LocalFinder {
         let expected = Set((index ?? [:]).values), present = Set(weights.map { $0.0.lastPathComponent })
         return LocalModel(place: place, name: name, files: files.map(\.0), folder: folder, projector: nil,
                           size: weights.reduce(0) { $0 + $1.1.size }, architecture: values?["model_type"] as? String,
-                          shape: configuration.flatMap { ModelShape(configuration: $0) }, isComplete: expected.isSubset(of: present))
+                          shape: configuration.flatMap { ModelShape(configuration: $0) }, isComplete: expected.isSubset(of: present),
+                          isSpeedUp: (values?["architectures"] as? [String])?.contains { $0.contains("Draft") } == true ? true : nil)
     }
 
     private func ggufs(_ files: [(URL, Stamp)], name: String, place: ModelPlace) -> [LocalModel] {

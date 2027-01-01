@@ -6,15 +6,16 @@ Kanonotan has no chat: it is made for the coding agents you already use, such as
 
 **Status: early development.** What works today:
 
-- **Search Hugging Face** for GGUF and MLX models, with those Splash does not load marked as such.
-- **Will it run on this Mac?** Each variant is rated from its size, the context you choose and the memory Metal gives a program, before you download anything. Variants in a format Splash does not read are marked too.
+- **Search Hugging Face** for GGUF and MLX models, with a link to each model's page. Those already on this Mac are marked, and those Splash does not run say why: an architecture, a size or a format it does not know.
+- **Will it run on this Mac?** Each variant is rated from its size, the context you choose and the memory Metal gives a program, before you download anything. Variants in a format Splash does not read name that format.
+- **What this Mac uses now**: its memory, processor and graphics chip at the foot of the sidebar, with a button that opens Activity Monitor, and on each model's page, whether it finds room in memory at this moment, with what else is open.
 - **Suggestions**: a few models Splash knows well, each in the largest variant that runs well on this Mac, the quickest for agents first.
 - **Fast enough for your agents?** Claude Code sends about 26,500 tokens before your first question. The app estimates how long a model takes to read them, then replaces the estimate with the speed measured on your Mac.
 - **Settings kept for each model**: context, memory, sampling, thinking, Neural Engine and more. A model can have several named sets of them, its profiles.
 - **Reasoning effort that fits the model**: only the levels it knows, with its usual one. You can also impose yours on the agents.
 - **Models that need approval**: your Hugging Face token is kept in the macOS keychain, and the app opens the page where you accept the terms.
 - **Models you already have**: those of Ollama and LM Studio, and of any folder you add, run from where they are. You can also copy or move them, and those of Splash, to a folder of your own.
-- **Downloads and deletions**, through Splash: one download at a time, with its progress. A cancelled one goes on from where it stopped.
+- **Downloads and deletions**, through Splash: one download at a time, with its progress. A cancelled one goes on from where it stopped. Each model has a button that deletes its files, except Ollama's. What else the Hugging Face cache holds, such as speed-up models, is listed too.
 - **The server**: start it, stop it, and see its state, memory, reading and writing speeds, how much the speed-up model helps, how much of the last prompts came from the cache, and whether the Neural Engine takes part. A speed test takes a minute at most on most models.
 - **The requests, live**: a window shows each one as the model works on it, with its progress, its size, what came from the cache, and its reading and writing speeds. Reading and writing each have their own chart of the last minute. The tokens read and written since the model started are added up.
 - **The text of requests**, if you turn it on: choose a request to read what the agent sent and what the model answers, as it writes. The last 50 stay in memory only, never on the disk, and are gone when you quit. Search them for a word, or export a conversation as a Markdown file. Kanonotan then stands between your agents and Splash, which moves to the next free port; your agents keep the same address.

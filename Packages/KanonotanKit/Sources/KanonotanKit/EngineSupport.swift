@@ -11,6 +11,42 @@ public enum EngineSupport {
         "nemochonk": [3072], "mistral_large5": [3072],
     ]
 
+    /// Why Splash does not run a model.
+    public enum Obstacle: Hashable, Sendable {
+        /// Neither GGUF nor MLX.
+        case files
+        case architecture(String)
+        /// It knows the architecture, in other widths.
+        case size(architecture: String, width: Int, known: [Int])
+        /// The format its name tells.
+        case format(String)
+        /// Rotated weights, which it reads as PQ2_0 only.
+        case rotated
+        /// The name tells nothing, the file does.
+        case weights
+        /// A model that only speeds another one up.
+        case speedUp
+    }
+
+    /// Those it loads, by their GGUF names.
+    public static let architectures = widths.keys.filter { !$0.contains("_") }.sorted()
+
+    /// Nil where nothing known stands in the way.
+    public static func obstacle(_ model: HubModel, shape: ModelShape? = nil) -> Obstacle? {
+        model.format == .other ? .files : model.architecture.flatMap { obstacle(architecture: $0, shape: shape) }
+    }
+
+    static func obstacle(architecture: String, shape: ModelShape?) -> Obstacle? {
+        guard let known = widths[architecture.replacing(/_text$/, with: "")] else { return .architecture(architecture) }
+        guard let width = shape?.width, !known.contains(width) else { return nil }
+        return .size(architecture: architecture, width: width, known: known.sorted())
+    }
+
+    public static func obstacle(variant name: String, isRotated: Bool = false) -> Obstacle? {
+        if let unread = unread(in: name) { return .format(unread) }
+        return reads(variant: name, isRotated: isRotated) ? nil : .rotated
+    }
+
     /// Nil when the Hub does not state the architecture.
     public static func loads(_ model: HubModel, shape: ModelShape? = nil) -> Bool? {
         guard model.format != .other else { return false }
@@ -18,8 +54,7 @@ public enum EngineSupport {
     }
 
     static func loads(architecture: String, shape: ModelShape?) -> Bool {
-        guard let widths = widths[architecture.replacing(/_text$/, with: "")] else { return false }
-        return shape?.width.map(widths.contains) ?? true
+        obstacle(architecture: architecture, shape: shape) == nil
     }
 
     // MARK: Formats
@@ -35,7 +70,12 @@ public enum EngineSupport {
     public static func reads(variant name: String, isRotated: Bool = false) -> Bool {
         let words = name.uppercased().split { $0 == "-" || $0 == "." }
         if isRotated, !words.contains("PQ2_0") { return false }
-        return !words.contains { $0.wholeMatch(of: /F32|P?TQ\d.*|I?Q4_(?:0|NL)_\d+_\d+/) != nil }
+        return unread(in: name) == nil
+    }
+
+    /// The format in a name that Splash does not read.
+    private static func unread(in name: String) -> String? {
+        name.uppercased().split { $0 == "-" || $0 == "." }.first { $0.wholeMatch(of: /F32|P?TQ\d.*|I?Q4_(?:0|NL)_\d+_\d+/) != nil }.map(String.init)
     }
 
     /// Whether the name leaves a doubt that the start of the file settles: rotated or not, Q2_0 is called the same.

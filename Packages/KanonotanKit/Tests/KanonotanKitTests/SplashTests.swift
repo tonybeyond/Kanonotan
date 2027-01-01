@@ -243,6 +243,20 @@ import Testing
         #expect(library.failures["a/b"]?.message == "no" && cache.has("models--a--b/snapshots/r/one"))
     }
 
+    /// Splash does not list it, so it does not remove it either.
+    @Test func removesWhatSplashDoesNotList() async throws {
+        let cache = try SharedCache(in: folder.appending(path: "hub"))
+        try cache.add("a/b", "one", hash: "11aa")
+        try cache.add("a/b", "two", hash: "22bb")
+        try cache.add("c/d", "deux", hash: "22bb")
+        let library = ModelLibrary(runtime: try runtime(python: "exit 1"), cache: HubCache(folder: cache.folder))
+        await library.removeUnlisted("a/b")
+        #expect(library.failures.isEmpty && !cache.has("models--a--b") && !cache.has("blobs/11/11aa"))
+        #expect(cache.has("models--c--d/snapshots/r/deux"))
+        await library.removeUnlisted("../c")
+        #expect(library.failures["../c"] != nil && cache.has("models--c--d/snapshots/r/deux"))
+    }
+
     @Test func keepsWhatItIsUnsureOf() throws {
         let cache = try SharedCache(in: folder.appending(path: "hub")), hub = HubCache(folder: cache.folder), files = FileManager.default
         try cache.add("a/b", "kept", hash: "11aa")
@@ -381,7 +395,7 @@ import Testing
     }
 
     @Test func comparesTheToolsToo() async throws {
-        let port = 20_000 + Int.random(in: 0..<20_000)
+        let port = 30_000 + Int.random(in: 0..<10_000)
         let (server, runtime) = try answering(port: port)
         var learned: [String: ToolScore] = [:]
         server.learned = { learned[$0] = $1.tools ?? learned[$0] }
@@ -420,7 +434,7 @@ import Testing
     }
 
     @Test func answersTheCommand() async throws {
-        let port = 20_000 + Int.random(in: 0..<20_000)
+        let port = 30_000 + Int.random(in: 0..<10_000)
         let (server, runtime) = try answering(port: port)
         let comparison = Comparison()
         // Short: the path of a socket holds 103 bytes.

@@ -22,6 +22,9 @@ import SwiftUI
 
     let mac = MacCapacity.current()
     let gpuCores = MacCapacity.gpuCores()
+    /// What the Mac uses now. Fresh while the main window is on screen.
+    private(set) var load: MacLoad
+    @ObservationIgnored private var meter = MacMeter()
     let library: ModelLibrary
     let local = LocalLibrary(file: folder.appending(path: "folders.json"))
     let server = ServerController(log: .libraryDirectory.appending(path: "Logs/Kanonotan/server.log"))
@@ -53,6 +56,7 @@ import SwiftUI
     private var token: String?
 
     init() {
+        load = meter.read()
         let found = SplashRuntime.find()
         (runtime, library, splashVersion) = (found, ModelLibrary(runtime: found), found?.version)
         token = try? tokens.token()
@@ -90,6 +94,14 @@ import SwiftUI
     func sees(_ window: String, _ isSeen: Bool) {
         if isSeen { seen.insert(window) } else { seen.remove(window) }
         if server.isSeen != !seen.isEmpty { server.isSeen.toggle() }
+    }
+
+    /// Until the task of the window ends.
+    func watchLoad() async {
+        while !Task.isCancelled {
+            if seen.contains("main") { load = meter.read() }
+            try? await Task.sleep(for: .seconds(2))
+        }
     }
 
     private func record(_ model: String, _ finding: ServerController.Finding) {
@@ -334,6 +346,36 @@ import SwiftUI
     func download(_ model: String) {
         library.download(model, textOnly: settings[model]?.textOnly ?? false, token: token)
     }
+
+    // MARK: What is on this Mac
+
+    /// What the cache holds and Splash does not list.
+    var unlisted: [LocalModel] {
+        local.models.filter { model in model.place.kind == .splash && !library.installed.contains { $0.repository == model.repository } && !library.isFetching(model.repository) }
+    }
+
+    /// Where a repository of the Hub already is on this Mac, whichever its variants.
+    func places(of repository: String) -> [String] {
+        if library.installed.contains(where: { $0.repository == repository && $0.isComplete }) { return ["Splash"] }
+        return local.models.filter { $0.repository == repository && $0.isComplete && $0.page != nil }.map(\.place.title)
+    }
+
+    func delete(_ installed: String) async {
+        await library.remove(installed)
+        await local.refresh()
+    }
+
+    func delete(_ model: LocalModel) async {
+        if model.place.kind == .splash {
+            await library.removeUnlisted(model.repository)
+            await local.refresh()
+        } else {
+            await local.delete(model)
+        }
+    }
+
+    /// Whether the server or a comparison needs the files where they are.
+    func isBusy(_ model: Startable) -> Bool { isServing(model) || comparison.isRunning || isLeaving(model) }
 
     /// A model that can be started, from Splash's cache or from elsewhere on this Mac.
     enum Startable: Hashable {

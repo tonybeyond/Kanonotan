@@ -102,6 +102,20 @@ import Observation
         removing.remove(id)
     }
 
+    /// Removes a repository of the cache that Splash does not list: a speed-up model, or one of another app.
+    public func removeUnlisted(_ repository: String) async {
+        guard !installed.contains(where: { $0.repository == repository }), removing.insert(repository).inserted else { return }
+        failures[repository] = nil
+        while isFetching(repository) { try? await Task.sleep(for: .milliseconds(200)) }
+        let cache = cache
+        // A download that ended meanwhile may have listed it.
+        if !installed.contains(where: { $0.repository == repository }) {
+            do { try await Task.detached { try cache.remove(repository) }.value } catch { failures[repository] = Self.failure(error) }
+        }
+        await refresh()
+        removing.remove(repository)
+    }
+
     private func work() async {
         // Checked before each await, so that two calls never work at once.
         guard !isWorking else { return }

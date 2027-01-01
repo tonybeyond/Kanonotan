@@ -17,24 +17,27 @@ struct ModelDetail: View {
     @State private var tries = 0
 
     private var selected: Choice? { choices.first { $0.id == chosen } }
+    private var obstacle: EngineSupport.Obstacle? { EngineSupport.obstacle(model, shape: shape) }
 
     var body: some View {
         Form {
+            Section { HubLink(id: model.id) }
             if needsTerms { terms }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
-            if EngineSupport.loads(model, shape: shape) == false {
-                Label("Splash does not load this model: its architecture or its size.", systemImage: "xmark.octagon")
-            }
-            if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title, isReadable: selected.isReadable) }
+            if let obstacle { ObstacleSection(obstacle: obstacle) }
+            if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title, isReadable: selected.isReadable, runs: obstacle == nil) }
             Section("Will it run on this Mac?") {
                 if loading { ProgressView().controlSize(.small) }
                 ForEach(choices) { choice in
-                    ChoiceRow(choice: choice, fit: app.fit(choice.id, size: choice.size, shape: shape), chosen: chosen == choice.id) { chosen = choice.id }
+                    ChoiceRow(choice: choice, fit: app.fit(choice.id, size: choice.size, shape: shape), general: obstacle, chosen: chosen == choice.id) { chosen = choice.id }
                 }
                 if !loading, choices.isEmpty, problem == nil { Text("No model files found.").foregroundStyle(.secondary) }
-                if let selected, !selected.isReadable {
-                    Text("Splash does not read the format of this variant. Choose another one.").font(.callout).foregroundStyle(.secondary)
-                } else if let selected, EngineSupport.loads(model, shape: shape) != false { WaitRow(wait: app.wait(selected.id, shape: shape)) }
+                if let selected, selected.isReadable, obstacle == nil {
+                    let fit = app.fit(selected.id, size: selected.size, shape: shape)
+                    FitReason(fit: fit)
+                    RoomRow(model: .installed(selected.id), required: fit.required)
+                    WaitRow(wait: app.wait(selected.id, shape: shape))
+                }
             }
             if let selected {
                 ModelSettings(id: selected.id, maximumContext: shape?.maximumContext ?? model.contextLength, architecture: model.architecture)
@@ -43,7 +46,6 @@ struct ModelDetail: View {
         .formStyle(.grouped)
         .navigationTitle(model.name)
         .navigationSubtitle(model.owner)
-        .toolbar { HubButton(id: model.id) }
         .task(id: [app.hasToken ? 1 : 0, tries]) { await load() }
     }
 
@@ -95,9 +97,12 @@ struct InstalledDetail: View {
         Form {
             if !model.isComplete { Label("Some files of this model are missing. Download it again.", systemImage: "exclamationmark.triangle") }
             Section {
+                HubLink(id: model.repository)
                 LabeledContent("Size", value: model.size.formatted(.byteCount(style: .file)))
                 // Always there, so that the buttons below never move under the pointer.
-                LabeledContent("On this Mac") { VerdictLabel(fit: app.fit(model.id, size: model.size, shape: known)) }
+                let fit = app.fit(model.id, size: model.size, shape: known)
+                LabeledContent("On this Mac") { VerdictLabel(fit: fit) }
+                RoomRow(model: .installed(model.id), required: fit.required)
                 WaitRow(wait: app.wait(model.id, shape: known))
                 ToolRow(score: app.facts[model.id]?.tools)
             }
@@ -108,7 +113,6 @@ struct InstalledDetail: View {
         .formStyle(.grouped)
         .navigationTitle(model.repository.split(separator: "/").last.map(String.init) ?? model.id)
         .navigationSubtitle(model.variant ?? "MLX")
-        .toolbar { HubButton(id: model.repository) }
         .task {
             guard let found = try? await app.hub.model(model.repository) else { return }
             shape = try? await app.hub.shape(of: found)
@@ -116,12 +120,126 @@ struct InstalledDetail: View {
     }
 }
 
-private struct HubButton: View {
-    @Environment(\.openURL) private var openURL
+/// The page of a model, in the browser.
+struct HubLink: View {
     let id: String
+    /// For a row.
+    var isShort = false
 
     var body: some View {
-        if let page = HubClient.page(id) { Button("Open on Hugging Face", systemImage: "safari") { openURL(page) } }
+        if let page = HubClient.page(id) {
+            let link = Link(destination: page) { Label(isShort ? "Its Page" : "View on Hugging Face", systemImage: "arrow.up.right.square") }.help(Text(verbatim: page.absoluteString))
+            if isShort { link } else { LabeledContent { link } label: { Text(verbatim: id).textSelection(.enabled) } }
+        }
+    }
+}
+
+/// Where a model is: green on this Mac, blue still to download.
+struct PresenceLabel: View {
+    let isHere: Bool
+    var text: LocalizedStringKey?
+
+    var body: some View {
+        // No Label: a sidebar gives its icons the color of the app.
+        HStack(spacing: 4) {
+            Image(systemName: isHere ? "checkmark.circle.fill" : "icloud.and.arrow.down").accessibilityHidden(true)
+            Text(text ?? (isHere ? "Downloaded" : "To download"))
+        }
+        .foregroundStyle(isHere ? .green : .blue)
+    }
+}
+
+/// Deletes the files of a model, once the user confirms.
+struct DeleteButton: View {
+    @Environment(AppModel.self) private var app
+    let model: AppModel.Startable
+    let size: Int64
+    /// For a row: the icon alone.
+    var isSmall = false
+    @State private var deleting = false
+
+    private var isAway: Bool { if case .local(let model) = model { app.local.isAway(model) || app.local.copy?.model.id == model.id } else { app.library.isFetching(model.name) } }
+
+    var body: some View {
+        Group {
+            if isSmall {
+                Button("Delete the Files…", systemImage: "trash") { deleting = true }.labelStyle(.iconOnly).buttonStyle(.borderless)
+            } else {
+                Button("Delete the Files…", systemImage: "trash", role: .destructive) { deleting = true }.foregroundStyle(.red)
+            }
+        }
+        .help(app.isServing(model) ? "Stop this model before you delete it." : "Deletes this model's files from this Mac.")
+        .disabled(app.isBusy(model) || isAway)
+        .confirmationDialog("Delete \(model.name)?", isPresented: $deleting) {
+            Button("Delete \(size.formatted(.byteCount(style: .file)))", role: .destructive) { Task { await delete() } }
+        } message: { message }
+    }
+
+    private func delete() async {
+        switch model {
+        case .installed(let id): await app.delete(id)
+        case .local(let model): await app.delete(model)
+        }
+    }
+
+    private var message: Text {
+        switch model {
+        case .installed: Text("Its files leave the Hugging Face cache, which other apps share. Files another Splash model uses stay. This cannot be undone.")
+        case .local(let model) where model.isSpeedUp == true: Text("It speeds up other models, which download it again when they need it. This cannot be undone.")
+        case .local(let model) where model.place.kind == .splash: Text("Another app may have downloaded it, and would have to do it again. This cannot be undone.")
+        case .local(let model): Text("Its files go to the Trash, and \(model.place.title) no longer finds it.")
+        }
+    }
+}
+
+extension EngineSupport.Obstacle {
+    /// A few words, for a row.
+    var brief: String {
+        switch self {
+        case .files: String(localized: "Neither GGUF nor MLX")
+        case .architecture(let name): String(localized: "Unknown architecture: \(name)")
+        case .size: String(localized: "Size not accepted")
+        case .format, .rotated, .weights: String(localized: "Format not read")
+        case .speedUp: String(localized: "Speed-up model")
+        }
+    }
+
+    var reason: String {
+        switch self {
+        case .files: String(localized: "Its files are neither GGUF nor MLX, the two kinds Splash reads. Look for a GGUF or MLX version of it.")
+        case .architecture(let name): String(localized: "Splash does not know its architecture, “\(name)”. It runs these: \(EngineSupport.architectures.formatted()). No setting changes this: choose another model.")
+        case .size(let name, let width, let known):
+            String(localized: "Splash knows its architecture, “\(name)”, but not in this size: this model has a width of \(String(width)), and Splash takes only \(known.map { String($0) }.formatted(.list(type: .or))). Look for another size of the same family.")
+        case .format(let name): String(localized: "Splash does not read the “\(name)” format. Another variant of the same model may work.")
+        case .rotated: String(localized: "The weights of this variant are rotated, and Splash reads those only in the PQ2_0 format. Choose a PQ2_0 variant.")
+        case .weights: String(localized: "Its file holds weights of a type Splash does not read. Another variant of the same model may work.")
+        case .speedUp: String(localized: "It does not run alone: Splash uses it to make other models write faster.")
+        }
+    }
+}
+
+/// Says why a model does not run, and where to find one that does.
+struct ObstacleSection: View {
+    @Environment(AppModel.self) private var app
+    let obstacle: EngineSupport.Obstacle
+
+    var body: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 4) {
+                if obstacle == .speedUp { Label("Speed-up model", systemImage: "hare") } else { Label("This model does not run with Splash", systemImage: "xmark.octagon.fill").foregroundStyle(.orange) }
+                Text(obstacle.reason).foregroundStyle(.secondary).textSelection(.enabled)
+            }
+            if obstacle != .speedUp { Button("See Models That Run") { (app.query, app.selection) = ("", .suggestions) } }
+        }
+    }
+}
+
+/// The figures, where memory is what stands in the way.
+struct FitReason: View {
+    let fit: MemoryFit
+
+    var body: some View {
+        if fit.verdict == .tooLarge || fit.verdict == .tight { Text(VerdictLabel(fit: fit).help).font(.callout).foregroundStyle(.secondary) }
     }
 }
 
@@ -133,13 +251,19 @@ struct ModelActions: View {
     let size: Int64
     var title: String?
     var isReadable = true
-    @State private var deleting = false
+    /// What Kanonotan knows of Splash may be older than Splash itself: a download stays possible, and Splash checks the model first.
+    var runs = true
 
     private var installed: InstalledModel? { app.library.installed.first { $0.id == id } }
     private var served: Bool { app.server.isRunning && app.server.local == nil && app.server.model == id }
 
     var body: some View {
         Section {
+            if let installed, installed.isComplete {
+                PresenceLabel(isHere: true, text: "Downloaded on this Mac: \(installed.size.formatted(.byteCount(style: .file)))")
+            } else if installed == nil {
+                PresenceLabel(isHere: false, text: "On Hugging Face only, not downloaded")
+            }
             if app.runtime == nil {
                 SplashMissing()
             } else if let download = app.library.current, download.id == id {
@@ -166,12 +290,11 @@ struct ModelActions: View {
                         Button("Download Again", systemImage: "arrow.down.circle") { app.download(id) }
                     }
                     Spacer()
-                    Button("Delete…", role: .destructive) { deleting = true }
-                        .disabled(served || app.comparison.isRunning || app.isLeaving(.installed(id)) || app.library.isFetching(id))
+                    DeleteButton(model: .installed(id), size: installed.size)
                 }
             } else {
-                Button("Download \(size.formatted(.byteCount(style: .file)))", systemImage: "arrow.down.circle") { app.download(id) }
-                    .buttonStyle(.borderedProminent).disabled(!isReadable)
+                let button = Button("Download \(size.formatted(.byteCount(style: .file)))", systemImage: "arrow.down.circle") { app.download(id) }.disabled(!isReadable)
+                if runs { button.buttonStyle(.borderedProminent).tint(.blue) } else { button }
             }
             if let failure = app.library.failures[id], app.library.current?.id != id {
                 Label(AppModel.words(failure), systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
@@ -180,11 +303,6 @@ struct ModelActions: View {
             if let title { Text(verbatim: title) }
         } footer: {
             if app.runtime != nil, installed == nil { Text("Splash adds the files for images and a small speed-up model, often 2 to 5 GB more.") }
-        }
-        .confirmationDialog("Delete \(id)?", isPresented: $deleting) {
-            Button("Delete", role: .destructive) { Task { await app.library.remove(id) } }
-        } message: {
-            Text("Its files leave the Hugging Face cache, which other apps share. Files another Splash model uses stay. This cannot be undone.")
         }
     }
 }
@@ -254,22 +372,28 @@ private struct ChoiceRow: View {
     @Environment(AppModel.self) private var app
     let choice: Choice
     let fit: MemoryFit
+    /// What stands in the way of the whole model, which the page explains above.
+    let general: EngineSupport.Obstacle?
     let chosen: Bool
     let choose: () -> Void
 
     var body: some View {
         Button(action: choose) {
-            HStack {
-                Image(systemName: chosen ? "largecircle.fill.circle" : "circle").foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                Text(verbatim: choice.title).monospaced()
-                if choice.hasMTP { Text("MTP part not used").font(.caption).foregroundStyle(.secondary).help("Splash does not use this part, which only makes the file larger. It speeds up writing with a small model of its own.") }
-                if app.library.installed.contains(where: { $0.id == choice.id }) { Text("On this Mac").font(.caption).foregroundStyle(.secondary) }
-                Spacer()
-                Text(choice.size.formatted(.byteCount(style: .file))).foregroundStyle(.secondary)
-                Group {
-                    if choice.isReadable { VerdictLabel(fit: fit) } else { UnreadableLabel() }
+            VStack(alignment: .leading, spacing: 3) {
+                HStack {
+                    Image(systemName: chosen ? "largecircle.fill.circle" : "circle").foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                    Text(verbatim: choice.title).monospaced()
+                    if choice.hasMTP { Text("MTP part not used").font(.caption).foregroundStyle(.secondary).help("Splash does not use this part, which only makes the file larger. It speeds up writing with a small model of its own.") }
+                    let isHere = app.library.installed.contains { $0.id == choice.id }
+                    if isHere || general == nil && choice.isReadable { PresenceLabel(isHere: isHere).font(.caption) }
+                    Spacer()
+                    Text(choice.size.formatted(.byteCount(style: .file))).foregroundStyle(.secondary)
+                    Group {
+                        if let obstacle = general ?? choice.obstacle { ObstacleLabel(obstacle: obstacle) } else { VerdictLabel(fit: fit) }
+                    }
+                    .frame(width: 130, alignment: .leading)
                 }
-                .frame(width: 130, alignment: .leading)
+                if general == nil, let obstacle = choice.obstacle { Text(obstacle.reason).font(.caption).foregroundStyle(.secondary).padding(.leading, 24) }
             }
             .contentShape(.rect)
         }
@@ -279,9 +403,11 @@ private struct ChoiceRow: View {
 }
 
 /// In place of the verdict: memory does not matter then.
-struct UnreadableLabel: View {
+struct ObstacleLabel: View {
+    let obstacle: EngineSupport.Obstacle
+
     var body: some View {
-        Label("Not supported", systemImage: "nosign").foregroundStyle(.secondary).help("Splash does not read this format.")
+        Label(obstacle.brief, systemImage: "nosign").foregroundStyle(.secondary).help(obstacle.reason)
     }
 }
 
@@ -292,7 +418,7 @@ struct VerdictLabel: View {
         verdict.help(help)
     }
 
-    private var help: String {
+    var help: String {
         let need = fit.required.formatted(.byteCount(style: .memory)), limit = fit.limit.formatted(.byteCount(style: .memory))
         return String(localized: "Needs about \(need) of the \(limit) a model may use.")
     }

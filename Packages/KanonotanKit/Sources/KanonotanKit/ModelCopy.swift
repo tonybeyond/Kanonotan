@@ -31,9 +31,6 @@ public struct ModelCopy: Sendable {
             // The configuration last: without it, a folder half copied is no model.
             pairs = model.files.sorted { ($0.lastPathComponent == "config.json" ? 1 : 0, $0.path) < ($1.lastPathComponent == "config.json" ? 1 : 0, $1.path) }
                 .map { ($0, home.appending(path: $0.lastPathComponent)) }
-            // Something else in the folder stays where it is.
-            let others = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)).subtracting(model.files.map(\.lastPathComponent) + [".DS_Store"])
-            originals = others.isEmpty ? [folder] : model.files
         } else {
             let stem = parts[1] + (model.variant.map { "-" + $0 } ?? "")
             pairs = model.place.kind == .ollama ? model.files.map { ($0, home.appending(path: stem + ".gguf")) }
@@ -41,16 +38,26 @@ public struct ModelCopy: Sendable {
             if let projector = model.projector {
                 pairs.insert((projector, home.appending(path: model.place.kind == .ollama ? "mmproj-" + stem + ".gguf" : projector.lastPathComponent)), at: 0)
             }
-            // The other variants beside it still need the projector.
-            let shared = others.contains { $0.id != model.id && $0.projector == model.projector }
-            originals = model.files + (shared ? [] : [model.projector].compactMap(\.self))
             guard pairs.allSatisfy({ $0.0.resolvingSymlinksInPath() != $0.1.resolvingSymlinksInPath() }) else { throw Failure.sameFolder }
         }
+        originals = try Self.originals(of: model, others: others)
         files = try pairs.map { source, target in
             Item(source: source, target: target, size: Int64(try source.resolvingSymlinksInPath().resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0))
         }
         items = files.count
         bytes = files.reduce(0) { $0 + $1.size }
+    }
+
+    /// The files that are this model's alone.
+    static func originals(of model: LocalModel, others: [LocalModel]) throws -> [URL] {
+        if let folder = model.folder {
+            // Something else in the folder stays where it is.
+            let others = Set(try FileManager.default.contentsOfDirectory(atPath: folder.path)).subtracting(model.files.map(\.lastPathComponent) + [".DS_Store"])
+            return others.isEmpty ? [folder] : model.files
+        }
+        // The other variants beside it still need the projector.
+        let shared = others.contains { $0.id != model.id && $0.projector == model.projector }
+        return model.files + (shared ? [] : [model.projector].compactMap(\.self))
     }
 
     /// Runs off the main thread; a cancelled copy goes on from where it stopped.

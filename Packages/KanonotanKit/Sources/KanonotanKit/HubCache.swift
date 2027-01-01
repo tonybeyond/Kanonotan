@@ -65,6 +65,17 @@ struct HubCache: Sendable {
         if !before.isEmpty, isEmpty { try? files.removeItem(at: home) }
     }
 
+    /// Removes all there is of a repository, and the shared files only it used.
+    func remove(_ repository: String) throws {
+        guard HubClient.isID(repository) else { throw HubError.invalidID }
+        let files = FileManager.default, home = home(repository), before = used(by: repository)
+        guard files.fileExists(atPath: home.path) else { return }
+        let snapshots = home.appending(path: "snapshots")
+        if files.fileExists(atPath: snapshots.path) { try files.removeItem(at: snapshots) }
+        release(before, of: repository)
+        if files.fileExists(atPath: home.path) { try files.removeItem(at: home) }
+    }
+
     /// Does nothing where another program holds the lock for long.
     private static func locked(_ lock: URL, _ work: () -> Void) {
         let file = open(lock.path, O_WRONLY | O_CREAT | O_NOFOLLOW, 0o666)

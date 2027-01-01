@@ -130,6 +130,16 @@ import Observation
         }
     }
 
+    /// To the Trash. Never from Ollama, whose models share files, nor from Splash's cache, which has rules of its own.
+    public func delete(_ model: LocalModel) async {
+        guard model.place.kind != .ollama, model.place.kind != .splash, copy?.model.id != model.id, !isAway(model) else { return }
+        failures[model.id] = nil
+        do {
+            for file in try ModelCopy.originals(of: model, others: models) { try trash(file) }
+        } catch { failures[model.id] = error }
+        await refresh()
+    }
+
     /// What is copied stays, and the next copy goes on from there.
     public func cancel() { copying?.cancel() }
 

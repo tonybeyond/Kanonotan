@@ -323,6 +323,34 @@ private struct GGUF {
         #expect(library.models.map(\.place.kind) == [.folder])
     }
 
+    @MainActor @Test func deletesOnlyTheFilesOfAModel() async throws {
+        for name in ["Big-Q4_K_M.gguf", "Big-Q8_0.gguf", "mmproj-BF16.gguf"] { try write("from/me/Big-GGUF/" + name, GGUF.qwen()) }
+        let library = library()
+        await library.refresh()
+        func left() throws -> [String] { try FileManager.default.contentsOfDirectory(atPath: root.appending(path: "from/me/Big-GGUF").path).sorted() }
+        await library.delete(try #require(library.models.first { $0.variant == "Q4_K_M" }))
+        #expect(try left() == ["Big-Q8_0.gguf", "mmproj-BF16.gguf"] && library.models.count == 1)
+        // The last one takes the projector along.
+        await library.delete(try #require(library.models.first))
+        #expect(try left().isEmpty && library.models.isEmpty && library.failures.isEmpty)
+    }
+
+    @Test func tellsWhyAModelDoesNotRun() async throws {
+        try write("me/Tiny/Tiny-PTQ1_0.gguf", GGUF.qwen(types: [143])); try write("me/Odd/Odd-Q4_K_M.gguf", GGUF.qwen(types: [143]))
+        try write("me/Small/Small-Q4_K_M.gguf", GGUF.qwen(2560, types: [12])); try write("me/Good/Good-Q4_K_M.gguf", GGUF.qwen(types: [12]))
+        for (name, text) in ["Old": #"{"model_type":"llama"}"#, "Fast": #"{"model_type":"qwen3","architectures":["DFlash2DraftModel"]}"#] {
+            try write("me/\(name)/config.json", Data(text.utf8)); try write("me/\(name)/model.safetensors", Data(count: 9))
+        }
+        let models = await LocalFinder().models(in: ModelPlace(kind: .lmStudio, folder: root))
+        func obstacle(_ name: String) -> EngineSupport.Obstacle? { models.first { $0.repository == "me/" + name }?.obstacle }
+        #expect(models.count == 6 && obstacle("Good") == nil)
+        #expect(obstacle("Tiny") == .format("PTQ1_0") && obstacle("Odd") == .weights)
+        #expect(obstacle("Small") == .size(architecture: "qwen35", width: 2560, known: [5120]))
+        #expect(obstacle("Old") == .architecture("llama") && obstacle("Fast") == .speedUp)
+        #expect(EngineSupport.obstacle(variant: "Q2_0", isRotated: true) == .rotated && EngineSupport.obstacle(variant: "Q2_0") == nil)
+        #expect(models.first?.page?.absoluteString.hasPrefix("https://huggingface.co/me/") == true)
+    }
+
     @MainActor private final class Holder { var library: LocalLibrary? }
 
     /// The copy is then the only one left: it must not count as cancelled.

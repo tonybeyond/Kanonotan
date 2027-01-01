@@ -36,7 +36,7 @@ struct PlaceSection: View {
     }
 }
 
-private struct LocalRow: View {
+struct LocalRow: View {
     @Environment(AppModel.self) private var app
     let model: LocalModel
 
@@ -48,8 +48,12 @@ private struct LocalRow: View {
                 Text(model.size.formatted(.byteCount(style: .file)))
                 if !model.isComplete {
                     Label("Files missing", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                } else if model.isSupported == false {
-                    Label("Not supported", systemImage: "xmark.circle").foregroundStyle(.orange)
+                } else if let obstacle = model.obstacle {
+                    Label(obstacle.brief, systemImage: obstacle == .speedUp ? "hare" : "xmark.circle").foregroundStyle(obstacle == .speedUp ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                }
+                if model.place.kind != .ollama {
+                    Spacer(minLength: 0)
+                    DeleteButton(model: .local(model), size: model.size, isSmall: true)
                 }
             }
             .font(.caption).foregroundStyle(.secondary)
@@ -78,33 +82,58 @@ struct LocalDetail: View {
             } else if !model.isComplete {
                 Label("Some files of this model are missing or cannot be read.", systemImage: "exclamationmark.triangle")
             }
-            if model.isReadable == false {
-                Label("Splash does not read the format of this model.", systemImage: "xmark.octagon")
-            } else if model.isSupported == false {
-                Label("Splash does not load this model: its architecture or its size.", systemImage: "xmark.octagon")
-            }
+            if let obstacle = model.obstacle { ObstacleSection(obstacle: obstacle) }
             Section {
+                if model.page != nil { HubLink(id: model.repository) }
                 LabeledContent("Size", value: model.size.formatted(.byteCount(style: .file)))
                 LabeledContent("On this Mac") {
-                    if model.isReadable == false { UnreadableLabel() } else { VerdictLabel(fit: app.fit(model.name, size: model.size, shape: model.shape)) }
+                    if let obstacle = model.obstacle { ObstacleLabel(obstacle: obstacle) } else { VerdictLabel(fit: app.fit(model.name, size: model.size, shape: model.shape)) }
+                }
+                if model.obstacle == nil {
+                    let fit = app.fit(model.name, size: model.size, shape: model.shape)
+                    FitReason(fit: fit)
+                    RoomRow(model: isUnlisted ? .installed(model.name) : .local(model), required: fit.required)
                 }
                 if model.isSupported != false { WaitRow(wait: app.wait(model.name, shape: model.shape)) }
                 ToolRow(score: app.facts[model.name]?.tools)
                 LabeledContent("Comes from") {
-                    Text(verbatim: model.place.title)
+                    if isUnlisted { Text("Hugging Face cache") } else { Text(verbatim: model.place.title) }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: model.id)]) }.disabled(away)
                 }
                 ForEach(app.local.twins(of: model)) { twin in
                     LabeledContent("Probably the same model") { Text(verbatim: "\(twin.place.title) · \(twin.name)") }
                 }
             }
-            launch
-            Migration(model: model)
-            ModelSettings(id: model.name, maximumContext: model.shape?.maximumContext, architecture: model.architecture)
+            if isUnlisted { unlisted } else {
+                launch
+                Migration(model: model)
+            }
+            if model.isSpeedUp != true, !isUnlisted { ModelSettings(id: model.name, maximumContext: model.shape?.maximumContext, architecture: model.architecture) }
         }
         .formStyle(.grouped)
         .navigationTitle(model.repository.split(separator: "/").last.map(String.init) ?? model.name)
         .navigationSubtitle(model.variant ?? (model.isMLX ? "MLX" : "GGUF"))
+    }
+
+    private var isUnlisted: Bool { model.place.kind == .splash }
+
+    private var unlisted: some View {
+        Section {
+            if app.library.removing.contains(model.repository) {
+                HStack { ProgressView().controlSize(.small); Text("Deleting…") }
+            } else {
+                HStack {
+                    if model.obstacle == nil, app.runtime != nil { Button("Add to Splash", systemImage: "plus.circle") { app.download(model.name) }.buttonStyle(.borderedProminent) }
+                    Spacer()
+                    DeleteButton(model: .local(model), size: model.size)
+                }
+            }
+            if let failure = app.library.failures[model.repository] {
+                Label(AppModel.words(failure), systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
+            }
+        } footer: {
+            Text("These files are in the Hugging Face cache, but are not a model Splash lists.")
+        }
     }
 
     private var launch: some View {
@@ -120,7 +149,10 @@ struct LocalDetail: View {
                             .buttonStyle(.borderedProminent).disabled(!usable || !app.canStart)
                         if app.server.isRunning { Text("Stop the running model first.").foregroundStyle(.secondary) }
                     }
+                    Spacer()
+                    if model.place.kind != .ollama { DeleteButton(model: .local(model), size: model.size) }
                 }
+                if model.place.kind == .ollama { Text("Only Ollama can delete this model: use “ollama rm” in your terminal.").font(.callout).foregroundStyle(.secondary) }
             }
         } footer: {
             Text("The model runs from where it is. Its first start takes longer: Splash reads all of it once.")
