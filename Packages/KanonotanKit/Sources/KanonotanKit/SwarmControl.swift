@@ -18,6 +18,8 @@ import Observation
     func room(for model: SwarmModel) -> SwarmRoom
     func download(_ model: SwarmModel)
     func cancel(_ model: String)
+    /// What this Mac uses now, and whether its model works.
+    func currentLoad() -> (load: MacLoad, isWorking: Bool)
 }
 
 /// The swarm as this Mac sees it: who belongs to it, which one is asked, and what each can download.
@@ -291,6 +293,9 @@ import Observation
         case .cancel(let model):
             house.cancel(model)
             return .done
+        case .load:
+            let now = house.currentLoad()
+            return .load(now.load, isWorking: now.isWorking)
         }
     }
 
@@ -367,6 +372,16 @@ import Observation
                   (try? await Swarm.send(.introduce(peer(one.0), secret: secret), to: other.0, secret: other.1)) == .done else { continue }
             kept.owed?.removeAll { $0 == owed }
             write()
+        }
+    }
+
+    /// What the others use now. Those that do not tell are left out.
+    public func loads() async -> [UUID: (load: MacLoad, isWorking: Bool)] {
+        await withTaskGroup(of: (UUID, SwarmReply?).self) { group in
+            for (peer, secret) in reachable(peers) { group.addTask { (peer.id, try? await Swarm.send(.load, to: peer, secret: secret, seconds: 5)) } }
+            var all: [UUID: (load: MacLoad, isWorking: Bool)] = [:]
+            for await (peer, reply) in group { if case .load(let load, let isWorking) = reply { all[peer] = (load, isWorking) } }
+            return all
         }
     }
 

@@ -29,6 +29,9 @@ import SystemConfiguration
     @ObservationIgnored private var watch: Task<Void, Never>?
     /// The port of the model of this Mac and what it can take; nil while none is ready.
     @ObservationIgnored var here: () -> (port: Int, health: NodeHealth)? = { nil }
+    /// What the Macs use now, by their row.
+    @ObservationIgnored var loads: () async -> [String: (load: MacLoad, isWorking: Bool)] = { [:] }
+    @ObservationIgnored private var loadWatch: Task<Void, Never>?
     /// Called when the address opens, closes or moves.
     @ObservationIgnored var moved: () -> Void = {}
     /// The primary of a swarm shares, whatever the user chose before.
@@ -116,11 +119,23 @@ import SystemConfiguration
                     try? await Task.sleep(for: .seconds(2))
                 }
             }
+            loadWatch = Task { [weak self] in
+                while let self, !Task.isCancelled {
+                    if refusal == nil {
+                        let all = await loads()
+                        guard !Task.isCancelled else { return }
+                        for row in rows { fleet.learn(row.id, load: all[row.id]?.load, isWorking: all[row.id]?.isWorking ?? false) }
+                        update()
+                    }
+                    try? await Task.sleep(for: .seconds(6))
+                }
+            }
         } catch { problem = String(localized: "The port \(port) is in use. Choose another one.") }
     }
 
     private func close() {
         watch?.cancel()
+        loadWatch?.cancel()
         relay?.stop()
         (relay, watch, isOn, problem, reports, context) = (nil, nil, false, nil, [:], nil)
         moved()
@@ -377,6 +392,11 @@ private struct MachineRow: View {
 
     private var isUsed: Bool { switch row { case .here: app.machines.usesHere; case .node(let node): node.isOn } }
     private var report: Fleet.Report? { app.machines.reports[row.id] }
+    /// Its name in the swarm. A PC has none: it cannot be the primary.
+    private var member: UUID? {
+        guard app.swarm.role != .alone else { return nil }
+        return switch row { case .here: app.swarm.id; case .node(let node): node.isPaired == true ? node.id : nil }
+    }
 
     var body: some View {
         HStack(spacing: 10) {
@@ -394,11 +414,23 @@ private struct MachineRow: View {
                     } else if report.isMeasuring { Text("Measuring its speed…").font(.callout).foregroundStyle(.secondary) }
                     else if report.isUnmeasured { Text("Speed unknown: used after the others").font(.callout).foregroundStyle(.secondary) }
                 }
+                if isUsed, app.machines.isSharing, let load = report?.load {
+                    Text(Self.words(load)).font(.callout).monospacedDigit().foregroundStyle(load.pressure == .normal ? AnyShapeStyle(.secondary) : AnyShapeStyle(load.pressure.color))
+                    if report?.isStrained == true { Label("Busy with something else: the others are asked first", systemImage: "gauge.with.dots.needle.100percent").font(.callout).foregroundStyle(.orange) }
+                }
                 if let report, report.served + report.missed + report.running > 0 {
                     Text("\(report.running) running · \(report.served) answered · \(report.missed) left to another").font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
             Spacer()
+            if let member {
+                if app.swarm.order.primary == member {
+                    Label("Primary", systemImage: "star.fill").font(.callout).foregroundStyle(.secondary).help("Your agents ask this one. It shares the requests with the others.")
+                } else {
+                    Button("Make Primary") { app.swarm.choose(member) }
+                        .help("Your agents then ask this Mac only. The other Macs of the swarm refuse direct requests, and take those it gives them.")
+                }
+            }
             if case .node(let node) = row {
                 if node.isPaired != true { Button("Edit…") { edit(node) } }
                 Button("Remove…") { remove(node) }
@@ -407,6 +439,12 @@ private struct MachineRow: View {
             Toggle("Use it", isOn: Binding { isUsed } set: { use($0) }).labelsHidden().toggleStyle(.switch).controlSize(.small)
         }
         .padding(.vertical, 2)
+    }
+
+    private static func words(_ load: MacLoad) -> String {
+        func share(_ value: Double) -> String { value.formatted(.percent.precision(.fractionLength(0))) }
+        return [String(localized: "\(load.available.formatted(.byteCount(style: .memory))) free of \(load.memory.formatted(.byteCount(style: .memory)))"),
+                load.processor.map { String(localized: "processor \(share($0))") }, load.graphics.map { String(localized: "graphics \(share($0))") }].compactMap(\.self).joined(separator: " · ")
     }
 
     private static func speed(_ seconds: Double) -> String { (1 / max(seconds, 0.000_01)).formatted(.number.precision(.significantDigits(2))) }

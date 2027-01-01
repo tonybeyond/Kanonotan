@@ -26,6 +26,9 @@ import SwiftUI
     /// What the Mac uses now. Fresh while the main window is on screen.
     private(set) var load: MacLoad
     @ObservationIgnored private var meter = MacMeter()
+    /// For the swarm, also with no window on screen.
+    @ObservationIgnored private var swarmMeter = MacMeter()
+    @ObservationIgnored private var swarmLoad: (load: MacLoad, at: ContinuousClock.Instant)?
     let library: ModelLibrary
     let local = LocalLibrary(file: folder.appending(path: "folders.json"))
     let server = ServerController(log: .libraryDirectory.appending(path: "Logs/Kanonotan/server.log"))
@@ -85,6 +88,12 @@ import SwiftUI
             return (server.port, NodeHealth(model: ServeSettings.clientName, context: server.status?.contextTokens, slots: slots, sharesContext: slots > 1, title: server.model))
         }
         machines.moved = { [weak self] in self?.aim() }
+        machines.loads = { [weak self] in
+            guard let self else { return [:] }
+            var all = Dictionary(uniqueKeysWithValues: await swarm.loads().map { ($0.key.uuidString, $0.value) })
+            all[Fleet.Member.here] = currentLoad()
+            return all
+        }
         server.idleLimit = {
             let minutes = UserDefaults.standard.integer(forKey: Self.idleKey)
             return minutes > 0 ? .seconds(minutes * 60) : nil
@@ -115,6 +124,14 @@ import SwiftUI
     func sees(_ window: String, _ isSeen: Bool) {
         if isSeen { seen.insert(window) } else { seen.remove(window) }
         if server.isSeen != !seen.isEmpty { server.isSeen.toggle() }
+    }
+
+    /// Read again only after a moment: the processor is measured since the time before.
+    func freshLoad() -> MacLoad {
+        if let swarmLoad, .now - swarmLoad.at < .seconds(2) { return swarmLoad.load }
+        let new = swarmMeter.read()
+        swarmLoad = (new, .now)
+        return new
     }
 
     /// Until the task of the window ends.

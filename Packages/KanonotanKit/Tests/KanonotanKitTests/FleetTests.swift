@@ -99,6 +99,47 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(try (6..<12).contains { all.take(try request("agent \($0) " + notes))?.member == pc })
     }
 
+    @Test func sparesALoadedComputer() throws {
+        let one = member("one"), two = member("two"), busy = MacLoad(memory: 36, used: 20, graphics: 0.9), calm = MacLoad(memory: 36, used: 20, graphics: 0.1)
+        for rule in Fleet.Rule.allCases {
+            let all = fleet(here: nil, [(one, large), (two, large)])
+            all.follow(rule)
+            all.learn(one.id, Pace(read: 0.001, write: 0.01)); all.learn(two.id, Pace(read: 0.0015, write: 0.015))
+            func place(_ tag: String) throws -> Fleet.Member? { let asked = try request("\(rule) \(tag)"), got = all.take(asked)?.member; all.leave(got?.id ?? "", asked, .served); return got }
+            // One reading alone may be chance.
+            all.learn(one.id, load: busy)
+            #expect(all.reports[one.id]?.isStrained == false)
+            all.learn(one.id, load: busy)
+            #expect(all.reports[one.id]?.isStrained == true && all.reports[one.id]?.load == busy)
+            #expect(try (0..<3).allSatisfy { try place("a \($0)") == two })
+            // Asked for by its name, it still answers; and so it does where all of them are loaded.
+            #expect(all.take(try request("named"), only: one.id)?.member == one)
+            all.leave(one.id, try request("named"), .served)
+            for _ in 0..<2 { all.learn(two.id, load: busy) }
+            #expect(try place("b") != nil)
+            // At rest again, it counts at once.
+            all.learn(one.id, load: calm)
+            #expect(all.reports[one.id]?.isStrained == false)
+            #expect(try place("c") == one)
+        }
+    }
+
+    @Test func itsOwnWorkIsNotALoad() throws {
+        let pc = member("pc"), all = fleet(here: nil, [(pc, large)]), busy = MacLoad(memory: 36, used: 20, processor: 1, graphics: 1)
+        for _ in 0..<3 { all.learn(pc.id, load: busy, isWorking: true) }
+        #expect(all.reports[pc.id]?.isStrained == false)
+        // Nor what this Mac sent there.
+        _ = all.take(try request("x"))
+        for _ in 0..<3 { all.learn(pc.id, load: busy) }
+        #expect(all.reports[pc.id]?.isStrained == false)
+        // Short of memory, it is slow whatever it does.
+        for _ in 0..<2 { all.learn(pc.id, load: MacLoad(memory: 36, used: 36, pressure: .critical), isWorking: true) }
+        #expect(all.reports[pc.id]?.isStrained == true)
+        // It tells nothing any more.
+        all.learn(pc.id, load: nil)
+        #expect(all.reports[pc.id]?.isStrained == false && all.reports[pc.id]?.load == nil)
+    }
+
     @Test func followsTheRuleOfTheUser() throws {
         let one = member("one"), two = member("two"), all = fleet(here: nil, [(one, large), (two, large)])
         all.learn(one.id, Pace(read: 0.01, write: 0.1)); all.learn(two.id, Pace(read: 0.0003, write: 0.005))

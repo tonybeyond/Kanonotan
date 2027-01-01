@@ -114,6 +114,8 @@ extension Swarm {
     let name: String, port: Int, authority: PrivateAuthority, control: SwarmControl, target: Int
     var peers: [Node] = [], secrets: [UUID: String] = [:], refusal: String?, downloads: [String] = []
     var verdict = MemoryFit.Verdict.comfortable
+    var now = MacLoad(memory: 36, used: 30, pressure: .high, processor: 0.5, graphics: 0.25)
+    func currentLoad() -> (load: MacLoad, isWorking: Bool) { (now, true) }
     private var relay: Relay?
     let file = FileManager.default.temporaryDirectory.appending(path: "kanonotan-swarm-\(UUID().uuidString).json")
 
@@ -240,7 +242,10 @@ extension Swarm {
         await #expect(throws: SwarmControl.Failure.notACode) { try await b.control.join("127.0.0.1", code: "x") }
         try await b.control.join("127.0.0.1:\(a.control.door)", code: try #require(a.control.shown?.code))
         #expect(await soon { a.control.shown == nil })
+        let told = await a.control.loads()
+        #expect(told.count == 1 && told[b.control.id]?.load == b.now && told[b.control.id]?.isWorking == true)
         b.open(to: nil)
+        #expect(await a.control.loads().isEmpty)
         a.control.choose(a.control.id)
         #expect(await soon { a.control.troubles[b.control.id] == .unreachable })
         #expect(b.control.role == .open)

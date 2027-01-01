@@ -4,7 +4,7 @@ import IOKit
 
 /// What this Mac uses at one moment, as Activity Monitor counts it.
 public struct MacLoad: Hashable, Sendable {
-    public enum Pressure: Int, Sendable { case normal = 1, high = 2, critical = 4 }
+    public enum Pressure: Int, Codable, Sendable { case normal = 1, high = 2, critical = 4 }
 
     public let memory: Int64
     public let used: Int64
@@ -21,6 +21,15 @@ public struct MacLoad: Hashable, Sendable {
         (self.memory, self.used, self.pressure, self.processor, self.graphics) = (memory, min(max(used, 0), memory), pressure, processor, graphics)
     }
 
+    /// How many times longer a model takes here than on the same Mac at rest: a guess. While a model works, the processor and the
+    /// graphics chip tell of nothing but that work.
+    func slowdown(isWorking: Bool) -> Double {
+        let memory = switch pressure { case .normal: 1.0; case .high: 2.0; case .critical: 5.0 }
+        guard !isWorking else { return memory }
+        // Both share the chip with what is there already; the processor only prepares the work.
+        return memory * max(1 / (1 - min(graphics ?? 0, 0.8)), 1 / (1.5 - max(min(processor ?? 0, 1), 0.5)))
+    }
+
     /// The room a model finds. `running` is what the model that runs now holds, which its stop gives back.
     public func room(for required: Int64, running: Int64 = 0) -> Room {
         let others = max(used - max(running, 0), 0)
@@ -32,6 +41,27 @@ public struct MacLoad: Hashable, Sendable {
         public let model: Int64
         /// Below zero, what is missing.
         public let left: Int64
+    }
+}
+
+/// As another Mac tells it: nothing in it is taken for granted.
+extension MacLoad: Codable {
+    private enum Key: String, CodingKey { case memory, used, pressure, processor, graphics }
+
+    public init(from decoder: any Decoder) throws {
+        let all = try decoder.container(keyedBy: Key.self)
+        func share(_ key: Key) throws -> Double? { try all.decodeIfPresent(Double.self, forKey: key).map { min(max($0, 0), 1) } }
+        self.init(memory: max(try all.decode(Int64.self, forKey: .memory), 0), used: try all.decode(Int64.self, forKey: .used),
+                  pressure: try all.decode(Pressure.self, forKey: .pressure), processor: try share(.processor), graphics: try share(.graphics))
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var all = encoder.container(keyedBy: Key.self)
+        try all.encode(memory, forKey: .memory)
+        try all.encode(used, forKey: .used)
+        try all.encode(pressure, forKey: .pressure)
+        try all.encodeIfPresent(processor, forKey: .processor)
+        try all.encodeIfPresent(graphics, forKey: .graphics)
     }
 }
 

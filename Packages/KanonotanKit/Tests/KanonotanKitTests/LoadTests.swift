@@ -33,4 +33,12 @@ struct LoadTests {
         #expect(load.room(for: 20, running: 50).others == 0)
         #expect(MacLoad(memory: 36, used: 50).available == 0)
     }
+
+    @Test func travelsAndIsNotTrusted() throws {
+        let load = MacLoad(memory: 36, used: 20, pressure: .high, processor: 0.5, graphics: nil)
+        #expect(try JSONDecoder().decode(MacLoad.self, from: JSONEncoder().encode(load)) == load)
+        let odd = try JSONDecoder().decode(MacLoad.self, from: Data(#"{"memory":10,"used":99,"pressure":1,"processor":-3,"graphics":7}"#.utf8))
+        #expect(odd == MacLoad(memory: 10, used: 10, processor: 0, graphics: 1))
+        #expect(throws: (any Error).self) { try JSONDecoder().decode(MacLoad.self, from: Data(#"{"memory":10,"used":1,"pressure":9}"#.utf8)) }
+    }
 }

@@ -27,6 +27,8 @@ public enum SwarmMessage: Codable, Hashable, Sendable {
     case room(SwarmModel)
     case download(SwarmModel)
     case cancel(String)
+    /// What the one that is asked uses now. Since 0.18: an older one does not answer it.
+    case load
 }
 
 /// A model of the Hub, as the Mac that proposes it sees it.
@@ -74,6 +76,8 @@ public enum SwarmReply: Codable, Hashable, Sendable {
     case done
     case order(SwarmOrder)
     case room(SwarmRoom)
+    /// And whether its model works now.
+    case load(MacLoad, isWorking: Bool)
     case refused(String)
 }
 

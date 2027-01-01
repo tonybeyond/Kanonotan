@@ -55,6 +55,13 @@ public final class Fleet: Sendable {
         /// When it was last asked for its pace, and when it last answered a request.
         var measuredAt: ContinuousClock.Instant?
         var servedAt: ContinuousClock.Instant?
+        /// What the computer uses now, for a Mac that tells it.
+        public internal(set) var load: MacLoad?
+        /// How much slower it is for now because of something else. What lasts one reading only does not count.
+        var slowdown = 1.0
+        var lastSlowdown = 1.0
+        /// So loaded that the others are better asked first.
+        public var isStrained: Bool { slowdown >= 2.5 }
 
         /// Not known yet, or known for long by a computer in use: it may have been busy with something else that day.
         /// One that nobody uses is left alone, or its model would never leave the memory.
@@ -168,6 +175,16 @@ public final class Fleet: Sendable {
         state.withLock { state in if let health = state.reports[id]?.health { state.reports[id]?.measured = Measured(health: health, pace: pace) } }
     }
 
+    /// Nil where it did not tell.
+    public func learn(_ id: String, load: MacLoad?, isWorking: Bool = false) {
+        state.withLock { state in
+            guard var report = state.reports[id] else { return }
+            let now = load?.slowdown(isWorking: isWorking || report.running > 0 || report.isMeasuring) ?? 1
+            (report.load, report.slowdown, report.lastSlowdown) = (load, min(now, report.lastSlowdown), now)
+            state.reports[id] = report
+        }
+    }
+
     /// Measures those that need it and have nothing to do. Alone, a computer has no need of it.
     func measure(at now: ContinuousClock.Instant = .now) {
         let idle = state.withLock { state -> [(Member, NodeHealth, Int)] in
@@ -175,7 +192,9 @@ public final class Fleet: Sendable {
             return state.members.compactMap { member in
                 // A server that does not tell its context may have to load the model first.
                 guard let report = state.reports[member.id], let health = report.health, health.context != nil,
-                      report.needsMeasure(at: now), !report.isMeasuring, report.running == 0 else { return nil }
+                      report.needsMeasure(at: now), !report.isMeasuring, report.running == 0,
+                      // Measured while it is loaded, it would seem slow long after.
+                      report.pace == nil || report.slowdown < 1.5 else { return nil }
                 state.reports[member.id]?.isMeasuring = true
                 state.reports[member.id]?.attempts += 1
                 state.reports[member.id]?.measuredAt = now
@@ -226,14 +245,16 @@ public final class Fleet: Sendable {
             }
             let fitting = open.filter { request.fits($0.health) }
             let home = request.conversations.compactMap { state.homes[$0]?.member }.first
-            func hasRoom(_ one: (member: Member, health: NodeHealth, report: Report)) -> Bool {
+            // One that is loaded with something else counts as full, whatever the rule.
+            func hasRoom(_ one: (member: Member, health: NodeHealth, report: Report)) -> Bool { !one.report.isStrained && isFree(one) }
+            func isFree(_ one: (member: Member, health: NodeHealth, report: Report)) -> Bool {
                 one.report.running < one.health.slots && (!one.health.sharesContext || request.fits(one.health, beside: one.report.tokens))
             }
             // Without a pace, a conversation stays where it has been read, and waits there if it must. It only moves up the list: a faster
             // computer soon reads it again, when a slower one would take longer than the wait.
             let place = fitting.firstIndex { $0.member.id == home }
             let usual = place.map { place in hasRoom(fitting[place]) ? fitting[place] : fitting[..<place].first(where: hasRoom) ?? fitting[place] }
-                ?? fitting.first(where: hasRoom)
+                ?? fitting.first(where: hasRoom) ?? fitting.first(where: isFree)
                 // All are busy: the shortest queue for what they do at once.
                 ?? fitting.min { Double($0.report.running) / Double($0.health.slots) < Double($1.report.running) / Double($1.health.slots) }
                 // Too long for all: the size is only a guess, and the longest context tells best.
@@ -247,7 +268,7 @@ public final class Fleet: Sendable {
             }
             if state.rule == .fastest, let now = pace(chosen) {
                 func end(_ one: (member: Member, health: NodeHealth, report: Report), _ pace: Pace) -> Double {
-                    request.seconds(pace, one.health, one.report, hasRoom: hasRoom(one), isKnown: one.member.id == home)
+                    request.seconds(pace, one.health, one.report, hasRoom: isFree(one), isKnown: one.member.id == home) * one.report.slowdown
                 }
                 var least = end(chosen, now)
                 for one in fitting {

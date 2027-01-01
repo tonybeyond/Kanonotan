@@ -28,6 +28,7 @@ extension AppModel: SwarmHouse {
 
     func download(_ model: SwarmModel) { download(model.id) }
     func cancel(_ model: String) { library.cancel(model) }
+    func currentLoad() -> (load: MacLoad, isWorking: Bool) { (freshLoad(), server.isRunning && !server.isIdle) }
 }
 
 extension SwarmControl {

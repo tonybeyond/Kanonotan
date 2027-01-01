@@ -3168,6 +3168,94 @@
         }
       }
     },
+    "Primary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Primaire"
+          }
+        }
+      }
+    },
+    "Make Primary" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rendre primaire"
+          }
+        }
+      }
+    },
+    "Your agents ask this one. It shares the requests with the others." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes agents s’adressent à celui-ci. Il partage les requêtes avec les autres."
+          }
+        }
+      }
+    },
+    "Your agents then ask this Mac only. The other Macs of the swarm refuse direct requests, and take those it gives them." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tes agents ne s’adressent alors qu’à ce Mac. Les autres Mac de l’essaim refusent les requêtes directes, et prennent celles qu’il leur donne."
+          }
+        }
+      }
+    },
+    "%@ free of %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ libres sur %2$@"
+          }
+        }
+      }
+    },
+    "processor %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "processeur %@"
+          }
+        }
+      }
+    },
+    "graphics %@" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "graphique %@"
+          }
+        }
+      }
+    },
+    "Busy with something else: the others are asked first" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Occupé par autre chose : les autres passent d’abord"
+          }
+        }
+      }
+    },
     "Measuring its speed…" : {
       "extractionState" : "manual",
       "localizations" : {
