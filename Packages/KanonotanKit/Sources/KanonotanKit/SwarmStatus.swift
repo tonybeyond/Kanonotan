@@ -36,14 +36,14 @@ public struct SwarmStatus: Codable, Hashable, Sendable {
             (model, contextTokens, requestsAtOnce) = (health.map { $0.title ?? $0.model }, health?.context, health?.slots)
             (readsTokensPerSecond, writesTokensPerSecond) = (pace.flatMap { Self.rate($0.read) }, pace.flatMap { Self.rate($0.write) })
             (memoryGb, memoryFreeGb) = (load.map { Self.memory($0.memory) }, load.map { Self.memory($0.available) })
-            (processorPercent, graphicsPercent) = (load?.processor.map(Self.percent), load?.graphics.map(Self.percent))
+            (processorPercent, graphicsPercent) = (load?.processor.flatMap(Self.percent), load?.graphics.flatMap(Self.percent))
             otherModels = shelf.map { shelf in shelf.models.filter { !(shelf.isRunning && $0.key == shelf.key) }.map(Model.init) }
         }
 
         /// Counted as the makers of computers do, and as the app shows it: 36 for a Mac of 36 GB.
         private static func memory(_ bytes: Int64) -> Double { (Double(bytes) / 1_073_741_824 * 10).rounded() / 10 }
-        private static func rate(_ seconds: Double) -> Int? { seconds > 0 && seconds.isFinite ? Int((1 / seconds).rounded()) : nil }
-        private static func percent(_ share: Double) -> Int { Int((min(max(share, 0), 1) * 100).rounded()) }
+        private static func rate(_ seconds: Double) -> Int? { seconds > 0 ? Int(exactly: (1 / seconds).rounded()) : nil }
+        private static func percent(_ share: Double) -> Int? { share.isFinite ? Int((min(max(share, 0), 1) * 100).rounded()) : nil }
     }
 
     /// Whether `kanonotan` chooses among them. Else it is this Mac.

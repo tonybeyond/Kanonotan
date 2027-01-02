@@ -106,7 +106,8 @@ public struct CacheUse: Hashable, Sendable {
     @ObservationIgnored private var test: Task<Void, Never>?
     private var program: Program?
     @ObservationIgnored private var retry: (() -> Void)?
-    private var settings = ServeSettings()
+    /// Those that the model started with.
+    public private(set) var settings = ServeSettings()
     private var facts = ModelFacts()
     /// The short questions of the tool test say little of the speed an agent gets, and the status counts them too.
     private var countsTools = false

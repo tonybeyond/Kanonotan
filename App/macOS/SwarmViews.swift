@@ -35,7 +35,8 @@ extension AppModel: SwarmHouse {
         let step: SwarmShelf.Step = switch server.state {
         case .stopped: isChanging ? .stopping : .stopped
         case .starting(let share): .starting(share)
-        case .ready, .recovering: .ready
+        // It is about to stop, for another or for itself with other settings.
+        case .ready, .recovering: isChanging ? .stopping : .ready
         case .stopping: .stopping
         case .failed(let why): .failed(String(why.prefix(400)))
         }
@@ -46,7 +47,7 @@ extension AppModel: SwarmHouse {
                                     wait: wait(model.name, shape: shape(of: model)), isReliable: facts[model.name]?.tools?.isReliable)
         }
         return SwarmShelf(models: models, step: step, title: served?.title ?? (server.isRunning ? server.model : nil), key: served?.key,
-                          engine: server.isRunning ? server.engine : nil, context: served.flatMap { context(of: $0, with: server.engine) }, update: ownVersion)
+                          engine: server.isRunning ? server.engine : nil, context: served.flatMap { context(of: $0, with: server.engine, settings: server.settings) }, update: ownVersion)
     }
 
     /// The user of each Mac decides for it.
@@ -77,7 +78,11 @@ extension AppModel: SwarmHouse {
         guard let model = startable.first(where: { $0.key == key }) else { return .gone }
         if let asked, !engines(for: model).contains(asked) { return .gone }
         let serves = isServing(model)
-        let isOther = context.map { $0 != self.context(of: model, with: asked ?? engine(for: model)) } ?? false
+        let context = context.map { min($0, shape(of: model)?.maximumContext ?? .max) }
+        guard !isChanging, !serves || server.state != .stopping else { return .busy }
+        // The user may have changed the settings since it started.
+        let kept = self.context(of: model, with: asked ?? engine(for: model)), now = serves ? self.context(of: model, with: server.engine, settings: server.settings) : kept
+        let isOther = context.map { $0 != now } ?? false
         guard !serves || asked != nil && asked != server.engine || isOther else { return nil }
         if let context, !(SwarmPlan.least...1 << 24).contains(context) { return .gone }
         // The app is about to quit.
@@ -87,7 +92,7 @@ extension AppModel: SwarmHouse {
         let port = UserDefaults.standard.object(forKey: "port") as? Int ?? 8000
         // Kept as if it were chosen on the page of the model here: it then starts again with the same one.
         if let asked, asked != engine(for: model) { settings(for: model.name).wrappedValue.engine = asked }
-        if let context, isOther { settings(for: model.name).wrappedValue.context = context }
+        if let context, context != kept { settings(for: model.name).wrappedValue.context = context }
         if server.isRunning { change(to: model, port: port, again: serves) } else { launch(model, port: port) }
         return nil
     }
@@ -114,16 +119,13 @@ extension AppModel: SwarmHouse {
     private func shape(of model: Startable) -> ModelShape? { switch model { case .installed(let id): cached(id)?.shape; case .local(let model): model.shape } }
 
     /// The one it starts with. Nil where nothing is set and the engine chooses, as Splash does.
-    private func context(of model: Startable, with engine: Engine?) -> Int? {
-        (settings[model.name]?.context ?? (engine == .llama ? Self.defaultContext : nil)).map { min($0, shape(of: model)?.maximumContext ?? .max) }
+    private func context(of model: Startable, with engine: Engine?, settings other: ServeSettings? = nil) -> Int? {
+        SwarmPlan.start(chosen: (other ?? settings[model.name])?.context, usual: Self.defaultContext, maximum: shape(of: model)?.maximumContext, isOpen: engine != .llama)
     }
 
     private func way(of model: Startable, with engine: Engine) -> SwarmShelf.Way {
-        let now = context(of: model, with: engine), tried = now ?? Self.defaultContext
-        let advised = SwarmPlan.context(now: tried, maximum: shape(of: model)?.maximumContext) { fit(model, with: engine, context: $0).verdict == .comfortable }
-        // Left to Splash, it stays so where the usual one is comfortable.
-        let isOpen = now == nil && advised == tried
-        return .init(engine, verdict: fit(model, with: engine).verdict, context: isOpen ? nil : advised, suitsAgents: advised != nil)
+        let advice = SwarmPlan.advice(chosen: context(of: model, with: engine), usual: Self.defaultContext, maximum: shape(of: model)?.maximumContext) { fit(model, with: engine, context: $0).verdict == .comfortable }
+        return .init(engine, verdict: fit(model, with: engine).verdict, context: advice.context, suitsAgents: advice.suitsAgents)
     }
 
     private func fit(_ model: Startable, with engine: Engine? = nil, context: Int? = nil) -> MemoryFit {
@@ -186,7 +188,7 @@ struct ShelfControls: View {
     private func choices(on shelf: SwarmShelf) -> some View {
         ForEach(shelf.models, id: \.key) { model in
             if model.engines.count > 1 { engines(of: model, on: shelf) } else {
-                Button { act(.start(model, nil)) } label: {
+                Button { act(.start(model, model.engines.first?.engine)) } label: {
                     Text(verbatim: model.title)
                     if model.fit == .tooLarge { Text("Too large for its memory") } else { Text(verbatim: size(of: model)) }
                 }

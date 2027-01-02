@@ -30,17 +30,24 @@ public struct RequestDigest: Codable, Hashable, Sendable {
         let shift = here.timeIntervalSince(now)
         var new = self
         new.model = model.map { String($0.prefix(200)) }
-        new.entries = entries.suffix(Self.limit).map { entry in
+        func sound(_ count: Int64) -> Int64 { min(max(count, 0), 1 << 50) }
+        func sound(_ figure: Double?) -> Double? { figure.map { min(max($0, 0), 1e6) } }
+        var ids: Set<Int> = []
+        new.entries = entries.suffix(Self.limit).filter { ids.insert($0.id).inserted }.map { entry in
             var entry = entry
             entry.start += shift
+            if case .failed = entry.step { entry.step = .failed("") }
+            (entry.prompt, entry.read, entry.written) = (sound(entry.prompt), sound(entry.read), sound(entry.written))
+            entry.cached = entry.cached.map { min(sound($0), entry.prompt) }
+            (entry.wait, entry.writingSpeed, entry.readingSpeed, entry.readSpeed) = (sound(entry.wait), sound(entry.writingSpeed), sound(entry.readingSpeed), sound(entry.readSpeed))
             return entry
         }
-        new.paces = paces.compactMap { pace in
+        // One a second: more than a minute of them is no measure.
+        new.paces = paces.suffix(Self.limit * 2).sorted { $0.date < $1.date }.compactMap { pace in
             let date = pace.date + shift, age = here.timeIntervalSince(date)
             return age > -2 && age <= 62 ? RequestJournal.Pace(date: date, reading: min(max(pace.reading, 0), 1e6), writing: min(max(pace.writing, 0), 1e6)) : nil
         }
-        func sound(_ count: Int64) -> Int64 { min(max(count, 0), 1 << 50) }
-        new.totals = RequestJournal.Totals(read: sound(totals.read), cached: sound(totals.cached), written: sound(totals.written))
+        new.totals = RequestJournal.Totals(read: sound(totals.read), cached: min(sound(totals.cached), sound(totals.read)), written: sound(totals.written))
         return new
     }
 }

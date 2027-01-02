@@ -8,7 +8,7 @@ import Testing
     private final class Bench: Sendable {
         let lines = Mutex<[Data]>([]), sent = Mutex<[URLRequest]>([])
 
-        func server(app: @escaping @Sendable (ControlRequest) async throws -> ControlReply = { _ in .port(8020) },
+        func server(app: @escaping @Sendable (ControlRequest) async throws -> ControlReply = { _ in .port(8020, isShared: true) },
                     post: @escaping @Sendable (URLRequest) async throws -> (Data, Int) = { _ in (Data(#"{"choices":[{"message":{"content":"391"},"finish_reason":"stop"}]}"#.utf8), 200) }) -> AgentServer {
             AgentServer(version: "1", app: app, post: { request in self.sent.withLock { $0.append(request) }; return try await post(request) }, write: { line in self.lines.withLock { $0.append(line) } })
         }
@@ -116,5 +116,163 @@ import Testing
         #expect(all[0]["model"] as? String == "a/b" && all[0]["reads_tokens_per_second"] as? Int == 100 && all[0]["writes_tokens_per_second"] as? Int == 20)
         #expect(all[0]["memory_gb"] as? Double == 36 && all[0]["memory_free_gb"] as? Double == 10 && all[0]["processor_percent"] as? Int == 26 && all[0]["graphics_percent"] == nil)
         #expect((all[0]["other_models"] as? [[String: Any]])?.map { $0["model"] as? String } == ["c/d"])
+    }
+
+    /// Each answer finds its question, and what is no question gets an error.
+    @Test func keepsToTheProtocol() async throws {
+        let bench = Bench(), server = bench.server()
+        func answers(_ line: String) throws -> [(id: Any?, code: Int?)] {
+            let before = bench.lines.withLock { $0.count }
+            server.take(Data(line.utf8))
+            return try bench.lines.withLock { Array($0.dropFirst(before)) }.map { line in
+                let one = try #require(try JSONSerialization.jsonObject(with: line) as? [String: Any])
+                return (one["id"], (one["error"] as? [String: Any])?["code"] as? Int)
+            }
+        }
+        for (line, code) in [("nonsense", -32700), ("{", -32700), ("[]", -32600), ("42", -32600), (#"{"method":"ping","id":null}"#, -32600), (#"{"method":"ping","id":{}}"#, -32600), (#"{"method":"ping","id":1.5}"#, -32600), ("{}", -32600)] {
+            let all = try answers(line)
+            #expect(all.count == 1 && all.first?.code == code && all.first?.id is NSNull, "\(line)")
+        }
+        for (line, code) in [(#"{"id":7}"#, -32600), (#"{"id":7,"method":"ping","params":[]}"#, -32602), (#"{"id":7,"method":"tools/call","params":{"name":"ask","arguments":"x"}}"#, -32602), (#"{"id":7,"method":"tools/call"}"#, -32602)] {
+            let all = try answers(line)
+            #expect(all.count == 1 && all.first?.code == code && all.first?.id as? Int == 7, "\(line)")
+        }
+        // Notifications, blank lines and answers to nobody get none.
+        for line in ["", " \t\r\n", #"{"method":"notifications/initialized"}"#, #"{"method":"unknown"}"#, #"{"method":"notifications/cancelled","params":{"requestId":99}}"#, #"{"id":1,"result":{}}"#] { #expect(try answers(line).isEmpty, "\(line)") }
+        let text = try answers(#"{"id":"a","method":"ping"}"#)
+        #expect(text.count == 1 && text.first?.id as? String == "a" && text.first?.code == nil)
+    }
+
+    @Test func refusesWhatItCannotRead() async throws {
+        let bench = Bench(), server = bench.server()
+        let wrong = [#"{"prompt":5}"#, #"{"prompt":"Hi","computer":5}"#, #"{"prompt":"Hi","system":[]}"#, #"{"prompt":"Hi","max_tokens":"9"}"#, #"{"prompt":"Hi","max_tokens":1.5}"#, #"{"prompt":"Hi","max_tokens":-1}"#]
+        for (id, arguments) in wrong.enumerated() {
+            server.take(call(id, "ask", arguments))
+            #expect(try await bench.told(id).isError, "\(arguments)")
+        }
+        #expect(bench.sent.withLock { $0.isEmpty })
+        server.take(call(20, "ask", #"{"prompt":"Hi","computer":" Kanonotan/PC\n","system":null,"max_tokens":null}"#))
+        #expect(try await bench.told(20).isError == false)
+        let body = try bench.body()
+        #expect(body["model"] as? String == "kanonotan/pc" && body["max_tokens"] == nil)
+    }
+
+    /// Without the shared address one model answers to every name: the wrong one would.
+    @Test func asksNoOtherComputerWhenNoneIsShared() async throws {
+        let bench = Bench(), server = bench.server(app: { _ in .port(8000, isShared: false) })
+        server.take(call(1, "ask", #"{"prompt":"Hi","computer":"pc"}"#))
+        #expect(try await bench.told(1).isError && bench.sent.withLock { $0.isEmpty })
+        server.take(call(2, "ask", #"{"prompt":"Hi","computer":"kanonotan"}"#))
+        #expect(try await bench.told(2) == ("391", false))
+    }
+
+    @Test func tellsWhyAnAnswerCannotBeRead() async throws {
+        for (body, status, words) in [("<html>", 200, "could not be read"), ("<html>", 502, "error 502"), (#"{"error":"busy"}"#, 503, "busy"), (#"{"error":{"code":1},"message":"why"}"#, 500, "why"), (#"{"error":""}"#, 500, "error 500"), (#"{"choices":[{"message":{"content":""}}]}"#, 200, "empty")] {
+            let bench = Bench()
+            bench.server(post: { _ in (Data(body.utf8), status) }).take(call(1, "ask", #"{"prompt":"Hi"}"#))
+            let told = try await bench.told(1)
+            #expect(told.isError && told.text.contains(words), "\(body): \(told.text)")
+        }
+        let bench = Bench()
+        bench.server(post: { _ in throw URLError(.cannotConnectToHost) }).take(call(1, "ask", #"{"prompt":"Hi"}"#))
+        #expect(try await bench.told(1) == ("no model runs in Kanonotan now", true))
+    }
+
+    /// A second request with the id of one under way would take its place, and its cancellation.
+    @Test(.timeLimit(.minutes(1))) func keepsOneRequestForEachID() async throws {
+        let bench = Bench(), dropped = Mutex(0)
+        let server = bench.server(post: { _ in
+            do { try await Task.sleep(for: .seconds(50)) } catch { dropped.withLock { $0 += 1 }; throw error }
+            return (Data(), 200)
+        })
+        server.take(call(1, "ask", #"{"prompt":"Hi"}"#))
+        while bench.sent.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(10)) }
+        server.take(call(1, "ask", #"{"prompt":"again"}"#))
+        let line = try #require(bench.lines.withLock { $0.first }), refused = try #require(try JSONSerialization.jsonObject(with: line) as? [String: Any])
+        #expect(refused["id"] is NSNull && (refused["error"] as? [String: Any])?["code"] as? Int == -32600)
+        server.take(call(2, "ask", #"{"prompt":"Hi"}"#))
+        while bench.sent.withLock({ $0.count }) < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        // The agent closes the input: all is dropped.
+        server.stop()
+        while dropped.withLock({ $0 }) < 2 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(bench.sent.withLock { $0.count } == 2 && bench.lines.withLock { $0.count } == 1)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func sendsNothingOnceCancelled() async throws {
+        let bench = Bench(), isAsked = Mutex(false), mayGo = Mutex(false)
+        let server = bench.server(app: { _ in
+            isAsked.withLock { $0 = true }
+            // As the socket of the app: it does not hear of the cancellation.
+            while !mayGo.withLock({ $0 }) { try? await Task.sleep(for: .milliseconds(5)) }
+            return .port(8020, isShared: true)
+        })
+        server.take(call(1, "ask", #"{"prompt":"Hi"}"#))
+        while !isAsked.withLock({ $0 }) { try await Task.sleep(for: .milliseconds(5)) }
+        server.take(Data(#"{"method":"notifications/cancelled","params":{"requestId":1}}"#.utf8))
+        mayGo.withLock { $0 = true }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(bench.sent.withLock { $0.isEmpty } && bench.lines.withLock { $0.isEmpty })
+    }
+
+    /// Progress while it waits, none after the answer.
+    @Test(.timeLimit(.minutes(1))) func tellsThatItWaits() async throws {
+        let bench = Bench()
+        let server = AgentServer(version: "1", beat: 1, app: { _ in .port(1, isShared: true) }, post: { _ in
+            try await Task.sleep(for: .milliseconds(1_500))
+            return (Data(#"{"choices":[{"message":{"content":"ok"}}]}"#.utf8), 200)
+        }, write: { line in bench.lines.withLock { $0.append(line) } })
+        server.take(Data(#"{"id":1,"method":"tools/call","params":{"name":"ask","arguments":{"prompt":"Hi"},"_meta":{"progressToken":"t"}}}"#.utf8))
+        #expect(try await bench.told(1).text == "ok")
+        try await Task.sleep(for: .milliseconds(1_200))
+        let all = try bench.lines.withLock { $0 }.map { try #require(try JSONSerialization.jsonObject(with: $0) as? [String: Any]) }
+        #expect(all.count == 2 && all[0]["method"] as? String == "notifications/progress" && (all[0]["params"] as? [String: Any])?["progressToken"] as? String == "t" && all[1]["id"] as? Int == 1)
+    }
+
+    @Test func tellsNoFigureThatIsNone() {
+        func computer(_ read: Double, _ share: Double) -> SwarmStatus.Computer {
+            .init(name: "x", isThisMac: false, state: .ready, health: nil, pace: Pace(read: read, write: 0.05), load: MacLoad(memory: 1, used: 0, processor: share, graphics: 2))
+        }
+        #expect(computer(.leastNonzeroMagnitude, .nan).readsTokensPerSecond == nil && computer(0, 0).readsTokensPerSecond == nil && computer(.nan, 0).readsTokensPerSecond == nil)
+        #expect(computer(1, .nan).processorPercent == nil && computer(1, -3).processorPercent == 0 && computer(1, 0).graphicsPercent == 100)
+    }
+
+    /// All but the window: the agent, the socket of the app, the shared address and two computers.
+    @Test(.timeLimit(.minutes(1))) func goesFromTheAgentToTheComputers() async throws {
+        func server(_ word: String, from port: Int) throws -> FakeServer {
+            let body = #"{"choices":[{"message":{"content":"\#(word)"},"finish_reason":"stop"}],"usage":{"prompt_tokens":9,"completion_tokens":1}}"#
+            return try FakeServer(from: port, reply: ["HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"])
+        }
+        let (first, second) = (try server("first", from: 27_100), try server("second", from: 27_150)), fleet = Fleet()
+        let members = [first, second].enumerated().map { Fleet.Member(Node(name: $0.offset == 0 ? "First" : "Second PC", host: "127.0.0.1", port: $0.element.port), key: nil) }
+        fleet.set(members)
+        fleet.name([(members[0].id, "First"), (members[1].id, "Second PC")])
+        for member in members { fleet.learn(member.id, NodeHealth(model: "m", context: 65_536), nil) }
+        let port = try #require(Relay.freePort(from: 27_200)), relay = try Relay(port: port, reach: .fleet(fleet), target: 0)
+        defer { relay.stop() }
+        // Short: the path of a socket holds 103 bytes.
+        let socket = URL(filePath: "/tmp/kn-\(UUID().uuidString.prefix(8))/s")
+        defer { try? FileManager.default.removeItem(at: socket.deletingLastPathComponent()) }
+        let status = SwarmStatus(isShared: true, computers: [.init(name: "kanonotan/first", isThisMac: false, state: .ready, health: nil)])
+        try ControlSocket.listen(at: socket) { request in
+            AsyncStream { $0.yield(request.command == .status ? .status(status) : .port(port, isShared: true)); $0.finish() }
+        }
+        let bench = Bench(), agent = AgentServer(version: "1", socket: socket) { line in bench.lines.withLock { $0.append(line) } }
+        agent.take(call(1, "swarm_status"))
+        #expect(try await bench.told(1).text.contains("kanonotan/first"))
+        agent.take(call(2, "ask", #"{"prompt":"Hi","computer":"kanonotan/second-pc"}"#))
+        #expect(try await bench.told(2) == ("second", false))
+        #expect(first.requests.isEmpty && second.requests.count == 1 && second.requests.first?.contains(#""model":"m""#) == true)
+        // Another conversation: the first of the list.
+        agent.take(call(3, "ask", #"{"prompt":"Hello"}"#))
+        #expect(try await bench.told(3) == ("first", false))
+        agent.take(call(4, "ask", #"{"prompt":"Hi","computer":"nobody"}"#))
+        let unknown = try await bench.told(4)
+        #expect(unknown.isError && unknown.text.contains("no computer has the name"))
+        // The figures of each, for the window of the requests.
+        for _ in 0..<100 where fleet.log.totals(of: members[1].id).read == 0 { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(fleet.log.totals(of: members[1].id) == .init(read: 9, cached: 0, written: 1))
+        let closed = Bench()
+        AgentServer(version: "1", socket: socket.appendingPathExtension("none")) { line in closed.lines.withLock { $0.append(line) } }.take(call(5, "ask", #"{"prompt":"Hi"}"#))
+        #expect(try await closed.told(5).text.contains("not open"))
     }
 }

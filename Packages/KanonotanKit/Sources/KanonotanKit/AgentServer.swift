@@ -25,20 +25,28 @@ final class AgentServer: Sendable {
     private let post: @Sendable (URLRequest) async throws -> (Data, Int)
     private let write: @Sendable (Data) -> Void
     private let version: String
+    /// Between two words of progress.
+    private let beat: Int
     private let work = Mutex<[ID: Task<Void, Never>]>([:])
 
-    init(version: String, app: @escaping @Sendable (ControlRequest) async throws -> ControlReply, post: @escaping @Sendable (URLRequest) async throws -> (Data, Int), write: @escaping @Sendable (Data) -> Void) {
-        (self.version, self.app, self.post, self.write) = (version, app, post, write)
+    init(version: String, beat: Int = 10, app: @escaping @Sendable (ControlRequest) async throws -> ControlReply, post: @escaping @Sendable (URLRequest) async throws -> (Data, Int), write: @escaping @Sendable (Data) -> Void) {
+        (self.version, self.beat, self.app, self.post, self.write) = (version, beat, app, post, write)
+    }
+
+    /// With the app that listens at this socket, and the address that it tells.
+    convenience init(version: String, socket: URL, write: @escaping @Sendable (Data) -> Void) {
+        let session = Self.session()
+        self.init(version: version, app: { try await Self.first(of: $0, at: socket) }, post: { request in
+            let (data, answer) = try await session.data(for: request)
+            return (data, (answer as? HTTPURLResponse)?.statusCode ?? 0)
+        }, write: write)
     }
 
     /// Until the agent closes the input. What it asked is then dropped.
     static func run(version: String, socket: URL) {
         signal(SIGPIPE, SIG_IGN)
-        let output = Mutex(FileHandle.standardOutput), session = session()
-        let server = AgentServer(version: version, app: { try await first(of: $0, at: socket) }, post: { request in
-            let (data, answer) = try await session.data(for: request)
-            return (data, (answer as? HTTPURLResponse)?.statusCode ?? 0)
-        }, write: { line in output.withLock { try? $0.write(contentsOf: line + Data("\n".utf8)) } })
+        let output = Mutex(FileHandle.standardOutput)
+        let server = AgentServer(version: version, socket: socket) { line in output.withLock { try? $0.write(contentsOf: line + Data("\n".utf8)) } }
         while let line = readLine() { server.take(Data(line.utf8)) }
         server.stop()
     }
@@ -69,18 +77,22 @@ final class AgentServer: Sendable {
     // MARK: Messages
 
     func take(_ line: Data) {
-        guard !line.allSatisfy({ $0 == 0x20 || $0 == 0x0D || $0 == 0x09 }) else { return }
-        guard let message = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return send(["id": NSNull(), "error": ["code": -32700, "message": "this is not a JSON object"]]) }
+        guard !line.allSatisfy({ [0x20, 0x0D, 0x09, 0x0A].contains($0) }) else { return }
+        guard let whole = try? JSONSerialization.jsonObject(with: line, options: .fragmentsAllowed) else { return fail(nil, -32700, "this is not JSON") }
+        guard let message = whole as? [String: Any] else { return fail(nil, -32600, "one JSON object for each line") }
         guard let method = message["method"] as? String else {
             // The answer to a question, and none is ever asked.
-            if message["result"] == nil, message["error"] == nil { send(["id": NSNull(), "error": ["code": -32600, "message": "no method"]]) }
+            if message["result"] == nil, message["error"] == nil { fail(ID(message["id"]), -32600, "no method") }
             return
         }
         let parameters = message["params"] as? [String: Any] ?? [:]
         guard let id = ID(message["id"]) else {
+            // With an id that is none, it waits for an answer all the same.
+            if message["id"] != nil { return fail(nil, -32600, "an id is a text or a whole number") }
             if method == "notifications/cancelled", let id = ID(parameters["requestId"]) { work.withLock { $0[id] }?.cancel() }
             return
         }
+        guard message["params"] == nil || message["params"] is [String: Any] else { return fail(id, -32602, "params is an object") }
         switch method {
         case "initialize":
             let asked = parameters["protocolVersion"] as? String
@@ -89,11 +101,13 @@ final class AgentServer: Sendable {
         case "ping": reply(id, [:])
         case "tools/list": reply(id, ["tools": Self.tools])
         case "tools/call": call(id, parameters)
-        default: send(["id": id.value, "error": ["code": -32601, "message": "unknown method"]])
+        default: fail(id, -32601, "unknown method")
         }
     }
 
     private func reply(_ id: ID, _ result: [String: Any]) { send(["id": id.value, "result": result]) }
+
+    private func fail(_ id: ID?, _ code: Int, _ words: String) { send(["id": id?.value ?? NSNull(), "error": ["code": code, "message": words]]) }
 
     private func send(_ message: [String: Any]) {
         guard let line = try? JSONSerialization.data(withJSONObject: message.merging(["jsonrpc": "2.0"]) { old, _ in old }, options: [.sortedKeys, .withoutEscapingSlashes]) else { return }
@@ -111,13 +125,18 @@ final class AgentServer: Sendable {
         let limit: Int?
 
         init(_ arguments: [String: Any]) throws {
-            guard let prompt = arguments["prompt"] as? String, !prompt.allSatisfy(\.isWhitespace) else { throw Problem("ask needs a prompt") }
-            (self.prompt, system) = (prompt, arguments["system"] as? String)
-            let name = (arguments["computer"] as? String ?? "").trimmingCharacters(in: .whitespaces).lowercased(), all = ServeSettings.clientName
+            func text(_ name: String) throws -> String? {
+                guard let value = arguments[name], !(value is NSNull) else { return nil }
+                guard let text = value as? String else { throw Problem("\(name) is a text") }
+                return text
+            }
+            guard let prompt = try text("prompt"), !prompt.allSatisfy(\.isWhitespace) else { throw Problem("ask needs a prompt") }
+            (self.prompt, system) = (prompt, try text("system"))
+            let name = (try text("computer") ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), all = ServeSettings.clientName
             // Another name would go to any of them, as with one computer.
             computer = name.isEmpty || name == all ? all : name.hasPrefix(all + "/") ? name : all + "/" + name
             limit = arguments["max_tokens"] as? Int
-            if let limit, limit < 1 { throw Problem("max_tokens is at least 1") }
+            if let asked = arguments["max_tokens"], !(asked is NSNull), (limit ?? 0) < 1 { throw Problem("max_tokens is a whole number, at least 1") }
         }
 
         func request(to port: Int) throws -> URLRequest {
@@ -134,21 +153,25 @@ final class AgentServer: Sendable {
     }
 
     private func call(_ id: ID, _ parameters: [String: Any]) {
+        guard parameters["arguments"] == nil || parameters["arguments"] is [String: Any] else { return fail(id, -32602, "arguments is an object") }
         let arguments = parameters["arguments"] as? [String: Any] ?? [:], call: Call
         do {
             switch parameters["name"] as? String {
             case "swarm_status": call = .status
             case "ask": call = .ask(try Question(arguments))
-            default: return send(["id": id.value, "error": ["code": -32602, "message": "unknown tool"]])
+            default: return fail(id, -32602, "unknown tool")
             }
         } catch { return tell(id, Self.words(error), isError: true) }
         let token = ID((parameters["_meta"] as? [String: Any])?["progressToken"])
         // Under the lock: the task would else end before it is known.
-        work.withLock { work in
+        let isNew = work.withLock { work in
+            guard work[id] == nil else { return false }
             work[id] = Task { [self] in
                 let telling = token.map { token in Task { await progress(token) } }
                 let result = await Result { try await answer(call) }
                 telling?.cancel()
+                // Nothing more is said of it once it has its answer.
+                await telling?.value
                 self.work.withLock { $0[id] = nil }
                 // Nobody waits for it any more.
                 guard !Task.isCancelled else { return }
@@ -157,15 +180,18 @@ final class AgentServer: Sendable {
                 case .failure(let error): tell(id, Self.words(error), isError: true)
                 }
             }
+            return true
         }
+        // Without the id, which would end the first one.
+        if !isNew { fail(nil, -32600, "a request under way has this id") }
     }
 
     /// Some agents give up on a tool that says nothing.
     private func progress(_ token: ID) async {
         for count in 1... {
-            try? await Task.sleep(for: .seconds(10))
+            try? await Task.sleep(for: .seconds(beat))
             guard !Task.isCancelled else { return }
-            send(["method": "notifications/progress", "params": ["progressToken": token.value, "progress": count * 10, "message": "waiting for the answer, \(count * 10) s"]])
+            send(["method": "notifications/progress", "params": ["progressToken": token.value, "progress": count * beat, "message": "waiting for the answer, \(count * beat) s"]])
         }
     }
 
@@ -182,12 +208,16 @@ final class AgentServer: Sendable {
         case .ask(let question):
             let port: Int
             switch try await app(ControlRequest(.port)) {
-            case .port(let one): port = one
+            case .port(let one, let isShared):
+                // The only model would answer, whatever the name.
+                guard isShared || question.computer == ServeSettings.clientName else { throw Problem("this Mac does not share the work now, and only its own model answers: leave computer out") }
+                port = one
             case .refused(let why): throw Problem(why)
             default: throw Problem("this version of Kanonotan does not know this request")
             }
+            try Task.checkCancellation()
             let (data, status) = try await post(question.request(to: port))
-            guard status == 200, let answer = ModelAnswer(data) else { throw Problem(Self.refusal(in: data) ?? "the computer answered with the error \(status)") }
+            guard status == 200, let answer = ModelAnswer(data) else { throw Problem(Self.refusal(in: data) ?? (status == 200 ? "the answer of the computer could not be read" : "the computer answered with the error \(status)")) }
             guard !answer.text.isEmpty else { throw Problem(answer.isCut ? "the model used all of max_tokens before its answer: ask for more" : "the model gave an empty answer") }
             return answer.isCut ? answer.text + "\n\n[Cut: the model reached the limit of its answer.]" : answer.text
         }
@@ -196,7 +226,7 @@ final class AgentServer: Sendable {
     /// The reason that a server gives, in one of the usual shapes.
     private static func refusal(in data: Data) -> String? {
         let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        return ((object?["error"] as? [String: Any])?["message"] ?? object?["error"] ?? object?["message"]) as? String
+        return [(object?["error"] as? [String: Any])?["message"], object?["error"], object?["message"]].lazy.compactMap { $0 as? String }.first { !$0.isEmpty }
     }
 
     private static func words(_ error: any Error) -> String {

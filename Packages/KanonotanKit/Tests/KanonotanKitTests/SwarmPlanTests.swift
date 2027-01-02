@@ -67,4 +67,60 @@ import Testing
         #expect(SwarmPlan.context(now: 131_072, maximum: 40_960) { _ in true } == 40_960)
         #expect(SwarmPlan.context(now: 131_072, maximum: 16_384) { _ in true } == nil && SwarmPlan.context(now: 131_072, maximum: nil) { _ in false } == nil)
     }
+
+    private func model(_ name: String, _ gigabytes: Double, ways: [SwarmShelf.Way]) -> SwarmShelf.Model { .init(key: name, title: name, size: Int64(gigabytes * 1e9), verdict: .comfortable, ways: ways) }
+
+    @Test func takesTheEngineThatLeavesRoom() {
+        let both = model("both", 30, ways: [.init(.splash, verdict: .comfortable, context: 32_768, suitsAgents: true), .init(.llama, verdict: .comfortable, context: 65_536, suitsAgents: true)])
+        let pick = SwarmPlan([large: shelf([both, model("small", 5, 900)])]).picks[large]
+        #expect(pick?.model.key == "both" && pick?.way.engine == .llama)
+        // The usual one where it has the room too.
+        let usual = model("usual", 30, ways: [.init(.splash, verdict: .comfortable, suitsAgents: true), .init(.llama, verdict: .comfortable, context: 131_072, suitsAgents: true)])
+        #expect(SwarmPlan([large: shelf([usual])]).picks[large]?.way.engine == .splash)
+    }
+
+    @Test func wantsWorkingToolsBeforeRoom() {
+        let bad = model("bad", 40, 500, reliable: false), short = model("short", 20, 500, reliable: true, context: 32_768)
+        #expect(SwarmPlan([large: shelf([bad, short])]).picks[large]?.model.key == "short")
+    }
+
+    /// What one Mac has nothing better than is no reason to make it the large one of all.
+    @Test func comparesTheLargeOnesOfAllTheMacs() {
+        for worst in [model("huge", 70, 500, reliable: false), model("huge", 70, 500, context: 32_768)] {
+            let plan = SwarmPlan([large: shelf([worst]), small: shelf([model("good", 30, 500)])])
+            #expect(plan.picks[small]?.part == .big && plan.picks[small]?.model.key == "good" && plan.picks[large]?.part == .quick)
+        }
+    }
+
+    @Test func choosesWithoutKnowingTheSpeed() {
+        for models in [[model("a", 91, nil), model("b", 100, nil)], [model("b", 100, nil), model("a", 91, nil)]] {
+            #expect(SwarmPlan([large: shelf(models)]).picks[large]?.model.key == "b")
+            let plan = SwarmPlan([large: shelf([model("big", 200, nil)]), small: shelf(models)])
+            #expect(plan.picks[small]?.model.key == "a" && plan.picks[small]?.part == .quickest)
+        }
+    }
+
+    /// A model that goes no further than 40,960 has all it can: nothing to change there, yet little room for an agent.
+    @Test func knowsTheContextOfAShortModel() throws {
+        func start(_ chosen: Int?, _ maximum: Int?, isOpen: Bool = true) -> Int? { SwarmPlan.start(chosen: chosen, usual: 65_536, maximum: maximum, isOpen: isOpen) }
+        #expect(start(nil, nil) == nil && start(nil, 200_000) == nil && start(nil, 40_960) == 40_960 && start(nil, 65_536) == 65_536)
+        #expect(start(100_000, 40_960) == 40_960 && start(8_192, nil) == 8_192 && start(nil, nil, isOpen: false) == 65_536 && start(nil, 40_960, isOpen: false) == 40_960)
+        let now = start(nil, 40_960), advice = SwarmPlan.advice(chosen: now, usual: 65_536, maximum: 40_960) { _ in true }
+        #expect(advice == (40_960, true))
+        let short = model("short", 30, 500, context: advice.context), pick = try #require(SwarmPlan([large: shelf([short])]).picks[large])
+        #expect(pick.isDone(on: shelf([], step: .ready, key: "short", engine: .splash, context: now)))
+        #expect(SwarmPlan([large: shelf([short, model("ample", 9, 500)])]).picks[large]?.model.key == "ample")
+    }
+
+    @Test func isNotDoneWhileItStops() throws {
+        let pick = try #require(SwarmPlan([large: shelf([model("a", 9, 500)])]).picks[large])
+        #expect(!pick.isDone(on: shelf([], step: .stopping, key: "a", engine: .splash, context: 131_072)) && pick.isDone(on: shelf([], step: .starting(nil), key: "a", engine: .splash, context: 131_072)))
+    }
+
+    @Test func leavesTheContextToTheEngineWhereItSuits() {
+        func advice(_ chosen: Int?, _ maximum: Int?, upTo most: Int = .max) -> (context: Int?, suitsAgents: Bool) { SwarmPlan.advice(chosen: chosen, usual: 65_536, maximum: maximum) { $0 <= most } }
+        #expect(advice(nil, nil) == (nil, true) && advice(nil, nil, upTo: 40_000) == (32_768, true) && advice(nil, nil, upTo: 9) == (nil, false))
+        #expect(advice(nil, 16_384) == (nil, false))
+        #expect(advice(100_000, nil) == (100_000, true) && advice(8_192, nil) == (131_072, true))
+    }
 }

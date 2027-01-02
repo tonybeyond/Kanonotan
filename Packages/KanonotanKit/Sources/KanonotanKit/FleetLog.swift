@@ -69,7 +69,7 @@ public final class FleetLog: Sendable {
             work.reply.end(into: &work.text)
             work.text.forget()
             work.entry.prompt = work.text.prompt ?? 0
-            work.entry.cached = work.text.cached
+            work.entry.cached = work.text.cached.map { min($0, work.entry.prompt) }
             if let written = work.text.written { work.entry.written = written }
             // From the first piece to the last one.
             if let wait = work.entry.wait, let last = work.last, case let seconds = last.timeIntervalSince(work.entry.start) - wait, seconds > 0.1, work.entry.written > 1 {
@@ -80,6 +80,8 @@ public final class FleetLog: Sendable {
             case .cancelled where work.reply.isWhole: work.entry.step = .done
             case .cancelled: work.entry.step = .cancelled
             case .failed(let status): work.entry.step = .failed("HTTP \(status)")
+            // It broke off, or told an error in place of the answer. Its words could repeat some of the request.
+            case .done where work.reply.isCut || work.text.failure != nil: work.entry.step = .failed("")
             default: work.entry.step = .done
             }
             if work.entry.step == .done { work.entry.read = work.entry.prompt }

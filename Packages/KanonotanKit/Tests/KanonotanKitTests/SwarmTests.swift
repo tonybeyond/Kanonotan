@@ -330,4 +330,32 @@ extension Swarm {
         let later: SwarmShelf.Model = try read(#"{"key":"k","title":"t","size":1,"verdict":"tight","ways":[{"name":"other","verdict":"tight"},{"name":"llama","verdict":"new"}]}"#)
         #expect(later.engines.map(\.engine) == [.llama] && later.engines[0].fit == .unknown && later.wait == nil && later.engines[0].context == nil && !later.engines[0].suitsAgents)
     }
+
+    /// From what each Mac holds to the model that runs there, as the sheet of the suggested setup does.
+    @Test(.timeLimit(.minutes(1))) func setsUpASwarm() async throws {
+        let server = try FakeServer(from: 27_300, reply: ["HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok"])
+        let a = try FakeMac("A", port: try #require(Relay.freePort(from: 27_350)), pairing: try #require(Relay.freePort(from: 27_370)), target: server.port)
+        let b = try FakeMac("B", port: try #require(Relay.freePort(from: 27_390)), pairing: try #require(Relay.freePort(from: 27_410)), target: server.port)
+        defer { a.end(); b.end() }
+        func model(_ name: String, _ size: Int64, _ speed: Double, _ engine: Engine, _ context: Int?) -> SwarmShelf.Model {
+            .init(key: name, title: name, size: size, verdict: .comfortable, ways: [.init(engine, verdict: .comfortable, context: context, suitsAgents: true)], wait: AgentWait(measured: speed))
+        }
+        a.models = [model("quick", 10, 2_000, .splash, nil)]
+        b.models = [model("large", 40, 300, .llama, 65_536), model("quick", 10, 3_000, .splash, nil)]
+        try a.control.show()
+        try await b.control.join("127.0.0.1:\(a.control.door)", code: try #require(a.control.shown?.code))
+        await a.control.lookAtShelf(of: b.control.id)
+        let told = try #require(a.control.shelves[b.control.id] ?? nil)
+        let plan = SwarmPlan([a.control.id: a.shelf(), b.control.id: told]), pick = try #require(plan.picks[b.control.id])
+        #expect(pick.part == .big && pick.model.key == "large" && plan.picks[a.control.id]?.part == .quick && !pick.isDone(on: told))
+        // It answers somebody: left alone.
+        b.isWorking = true
+        #expect(await a.control.start(pick.model, with: pick.way.engine, context: pick.way.context, on: b.control.id) == .hindered(.working) && b.served == nil)
+        b.isWorking = false
+        #expect(await a.control.start(pick.model, with: pick.way.engine, context: pick.way.context, on: b.control.id) == .done)
+        #expect(b.served == "large" && b.engine == .llama && b.context == 65_536)
+        // The same answer tells that it is done, and the proposal stays the same.
+        let after = try #require(a.control.shelves[b.control.id] ?? nil)
+        #expect(pick.isDone(on: after) && SwarmPlan([a.control.id: a.shelf(), b.control.id: after]).picks == plan.picks)
+    }
 }

@@ -529,6 +529,64 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(await look("k", nil)?.problem == .unreachable)
         #expect(engine.requests.count == 1)
     }
+
+    /// What a server tells is kept to what can be added up: these figures once stopped the app.
+    @Test func bearsFiguresThatNoServerCouldTell() {
+        let most = Int64.max
+        for usage in [#"{"input_tokens":\#(most),"cache_read_input_tokens":\#(most),"cache_creation_input_tokens":1,"output_tokens":\#(most)}"#,
+                      #"{"prompt_tokens":\#(most),"completion_tokens":\#(most),"prompt_tokens_details":{"cached_tokens":\#(most)}}"#,
+                      #"{"prompt_tokens":-5,"completion_tokens":-5,"prompt_tokens_details":{"cached_tokens":-5}}"#, #"{"prompt_tokens":1,"completion_tokens":1e300,"prompt_tokens_details":{"cached_tokens":900}}"#] {
+            let log = FleetLog()
+            for _ in 0..<3 {
+                let id = log.begin("pc")
+                log.received(Data("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"usage\":\(usage)}".utf8), id)
+                log.end(id, .done)
+            }
+            for entry in log.entries(of: "pc") { #expect(entry.step == .done && entry.prompt >= 0 && entry.written >= 0 && (0...entry.prompt).contains(entry.cached ?? 0)) }
+            let totals = log.totals(of: "pc")
+            #expect(totals.read >= 0 && totals.written >= 0 && (0...totals.read).contains(totals.cached))
+        }
+    }
+
+    /// Done is what reached its end.
+    @Test func tellsAnswersThatBrokeOff() {
+        let stream = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n", whole = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
+        let word = "data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n"
+        for (data, step) in [(stream + word, RequestJournal.Entry.Step.failed("")), (stream + word + "data: [DONE]\n\n", .done), (stream + "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n", .done),
+                             (stream + word + "data:[DONE]\n\n", .done), ("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n2e\r\n" + word + "\r\ne\r\ndata: [DONE]\n\n\r\n0\r\n\r\n", .done),
+                             (stream + "data: {\"type\":\"message_stop\"}\n\n", .done), (stream + "data: {\"type\":\"response.incomplete\"}\n\n", .done),
+                             (stream + word + "data: {\"error\":{\"message\":\"secret\"}}\n\ndata: [DONE]\n\n", .failed("")), (whole + "{\"error\":{\"message\":\"secret\"}}", .failed("")), (whole + "{}", .done)] {
+            let log = FleetLog(), id = log.begin("pc")
+            log.received(Data(data.utf8), id)
+            log.end(id, .done)
+            #expect(log.entries(of: "pc").first?.step == step, "\(data)")
+        }
+    }
+
+    @Test func stopsReadingWhatNeverEnds() {
+        let log = FleetLog(), id = log.begin("pc"), part = Data(repeating: 0x61, count: 1 << 20)
+        log.received(Data("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".utf8), id)
+        for _ in 0...(ReplyReader.limit >> 20) { log.received(part, id) }
+        log.received(Data("\ndata: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n".utf8), id)
+        log.end(id, .done)
+        #expect(log.entries(of: "pc").first?.step == .done && log.entries(of: "pc").first?.written == 0)
+    }
+
+    @Test func takesNothingForGrantedInADigest() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000), most = Int64.max
+        func entry(_ id: Int, _ change: (inout RequestJournal.Entry) -> Void = { _ in }) -> RequestJournal.Entry { var entry = RequestJournal.Entry(id: id, start: now); change(&entry); return entry }
+        let entries = [entry(1) { ($0.prompt, $0.cached, $0.read, $0.written, $0.wait, $0.writingSpeed) = (1, most, most, .min, -4, 1e300) }, entry(1), entry(2) { $0.step = .failed("words of the prompt") }]
+        // Backwards, and far more than a minute holds.
+        let paces = (0..<4_000).map { RequestJournal.Pace(date: now - Double($0) / 100, reading: -1, writing: 1e9) }
+        func json(_ value: some Encodable) throws -> Any { try JSONSerialization.jsonObject(with: JSONEncoder().encode(value), options: .fragmentsAllowed) }
+        let message: [String: Any] = ["entries": try json(entries), "paces": try json(paces), "totals": ["read": 5, "cached": most, "written": Int64.min], "load": try json(MacLoad(memory: 9, used: 3)), "now": try json(now)]
+        let got = try JSONDecoder().decode(RequestDigest.self, from: JSONSerialization.data(withJSONObject: message)).received(at: now + 100)
+        #expect(got.entries.map(\.id) == [1, 2] && got.entries[1].step == .failed("") && got.entries[1].start == now + 100)
+        let first = got.entries[0]
+        #expect(first.cached == 1 && first.read == 1 << 50 && first.written == 0 && first.wait == 0 && first.writingSpeed == 1e6)
+        #expect(got.totals == .init(read: 5, cached: 5, written: 0))
+        #expect(got.paces.count <= 100 && got.paces.map(\.date) == got.paces.map(\.date).sorted() && got.paces.allSatisfy { $0.reading == 0 && $0.writing == 1e6 })
+    }
 }
 
 private func ask(_ port: Int, body first: String) async throws -> Int { try await ask(port, "/v1/chat/completions", body(first)).1 }

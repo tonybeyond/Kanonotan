@@ -20,8 +20,8 @@ public enum ControlReply: Codable, Hashable, Sendable {
     case models([String])
     case comparison(ComparisonReport)
     case status(SwarmStatus)
-    /// Where the questions of this Mac go.
-    case port(Int)
+    /// Where the questions of this Mac go, and whether its other computers answer there too.
+    case port(Int, isShared: Bool)
     case refused(String)
 }
 
@@ -170,7 +170,7 @@ public enum ControlCommand {
                     code = 0
                 case .comparison(let report): try show(json(report)); code = report.isDone ? 0 : 1
                 case .status(let status): try show(status.json()); code = 0
-                case .port(let port): try show(String(port)); code = 0
+                case .port(let port, _): try show(String(port)); code = 0
                 case .refused(let reason): tell("error: " + reason); code = 1
                 }
             }

@@ -9,6 +9,11 @@ struct SetupSheet: View {
     @State private var picks: [UUID: SwarmPlan.Pick?]?
     @State private var outcomes: [UUID: SwarmControl.Outcome] = [:]
     @State private var isApplying = false
+    /// The Mac with the large one, whichever model the user gives it.
+    @State private var big: UUID?
+    /// Those that the proposal knows, and whether the user changed it.
+    @State private var known: Set<UUID> = []
+    @State private var isTouched = false
 
     private var swarm: SwarmControl { app.swarm }
     private var members: [UUID] { [swarm.id] + swarm.peers.map(\.id) }
@@ -34,7 +39,7 @@ struct SetupSheet: View {
             } footer: {
                 Text("One Mac gets the largest model that it holds with ease, for what is hard. The others get the largest one that reads the start of a Claude Code session within 75 seconds. The size stands for the quality, which Kanonotan does not know: pick another model where you know better.")
             }
-            if let big = picks?.first(where: { $0.value?.part == .big })?.key, let called = app.machines.names[big == swarm.id ? Fleet.Member.here : big.uuidString] {
+            if let big, picks?[big] ?? nil != nil, let called = app.machines.names[big == swarm.id ? Fleet.Member.here : big.uuidString] {
                 Section {
                     LabeledContent("For what is hard") { Text(verbatim: called).monospaced().textSelection(.enabled) }
                     LabeledContent("For the rest") { Text(verbatim: ServeSettings.clientName).monospaced().textSelection(.enabled) }
@@ -48,19 +53,25 @@ struct SetupSheet: View {
         .formStyle(.grouped)
         .frame(width: 620, height: 520)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(outcomes.isEmpty ? "Cancel" : "Close") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) { Button(outcomes.isEmpty && !isApplying ? "Cancel" : "Close") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) { Button("Apply") { Task { await apply() } }.disabled(changes.isEmpty || isApplying) }
         }
         .task {
             while !Task.isCancelled {
                 await withTaskGroup { group in for peer in swarm.peers { group.addTask { await swarm.lookAtShelf(of: peer.id) } } }
-                if picks == nil {
-                    let plan = SwarmPlan(Dictionary(uniqueKeysWithValues: members.compactMap { id in shelf(id).map { (id, $0) } }))
-                    picks = Dictionary(uniqueKeysWithValues: members.map { ($0, plan.picks[$0]) })
-                }
+                propose()
                 try? await Task.sleep(for: .seconds(2))
             }
         }
+    }
+
+    /// Once all were asked, and again when one that slept answers, as long as the user has changed nothing.
+    private func propose() {
+        let shelves = Dictionary(uniqueKeysWithValues: members.compactMap { id in shelf(id).map { (id, $0) } })
+        guard picks == nil || !isTouched && !isApplying && outcomes.isEmpty && !known.isSuperset(of: shelves.keys) else { return }
+        let plan = SwarmPlan(shelves)
+        picks = Dictionary(uniqueKeysWithValues: members.map { ($0, plan.picks[$0]) })
+        (known, big) = (Set(shelves.keys), plan.picks.first { $0.value.part == .big }?.key)
     }
 
     @ViewBuilder private func row(_ id: UUID) -> some View {
@@ -93,21 +104,22 @@ struct SetupSheet: View {
                     Text(shelf.models.isEmpty || shelf.models.contains { !$0.engines.isEmpty } ? "It holds no model that fits with ease: download one from the page of a model." : "Kanonotan 0.21 or later is needed there.").font(.callout).foregroundStyle(.orange)
                 }
                 state(id, shelf, pick)
-            } else { Text("It does not answer").font(.callout).foregroundStyle(.orange) }
+            } else if swarm.shelves[id] != nil { Text("Kanonotan 0.21 or later is needed there.").font(.callout).foregroundStyle(.orange) } else { Text("It does not answer").font(.callout).foregroundStyle(.orange) }
         }
     }
 
     @ViewBuilder private func state(_ id: UUID, _ shelf: SwarmShelf, _ pick: SwarmPlan.Pick?) -> some View {
-        switch outcomes[id] {
-        case .hindered(.working): Label("It is answering somebody, and was left alone. Apply again later.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
-        case .hindered(.busy): Label("A test, a comparison or another change is under way there. Try again later.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
-        case .hindered: Label("This model can no longer start there.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
-        case .unreachable: Label("It did not answer: check there whether it was done.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
-        case .done, nil:
-            if let pick, pick.isDone(on: shelf), shelf.step == .ready { Label("Runs already", systemImage: "checkmark.circle").font(.callout).foregroundStyle(.green) }
-            else if outcomes[id] != nil {
+        if let pick, pick.isDone(on: shelf), shelf.step == .ready { Label("Runs already", systemImage: "checkmark.circle").font(.callout).foregroundStyle(.green) } else {
+            switch outcomes[id] {
+            case .hindered(.working): Label("It is answering somebody, and was left alone. Apply again later.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
+            case .hindered(.busy): Label("A test, a comparison or another change is under way there. Try again later.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
+            case .hindered: Label("This model can no longer start there.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
+            case .unreachable: Label("It did not answer: check there whether it was done.", systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange)
+            case nil: EmptyView()
+            case .done:
                 switch shelf.step {
-                case .starting, .stopping, .stopped: HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Starting…").font(.callout).foregroundStyle(.secondary) }
+                case .stopped: Text("No model runs there").font(.callout).foregroundStyle(.orange)
+                case .starting, .stopping: HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Starting…").font(.callout).foregroundStyle(.secondary) }
                 case .failed(let why): Text("Its model failed: \(why)").font(.callout).foregroundStyle(.red).lineLimit(3)
                 case .ready: EmptyView()
                 }
@@ -133,11 +145,9 @@ struct SetupSheet: View {
     private struct Key: Hashable { let model: String, engine: Engine? }
 
     private func choose(_ key: Key?, on id: UUID, _ shelf: SwarmShelf) {
-        outcomes[id] = nil
+        (outcomes[id], isTouched) = (nil, true)
         guard let key, let model = shelf.models.first(where: { $0.key == key.model }), let way = model.engines.first(where: { $0.engine == key.engine }) else { picks?[id] = .some(nil); return }
-        // The part is that of the Mac, whichever model the user gives it.
-        let isBig = (picks?[id] ?? nil)?.part == .big
-        picks?[id] = SwarmPlan.Pick(model, way, isBig ? .big : model.wait?.level == .fast ? .quick : .quickest)
+        picks?[id] = SwarmPlan.Pick(model, way, id == big ? .big : model.wait?.level == .fast ? .quick : .quickest)
     }
 
     private static func words(_ pick: SwarmPlan.Pick) -> String {

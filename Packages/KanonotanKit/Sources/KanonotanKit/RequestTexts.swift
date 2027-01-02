@@ -193,9 +193,16 @@ struct ReplyReader: Sendable {
     private(set) var pieces = 0
     /// The server told the end: a client may leave as soon as it has it.
     private(set) var isWhole = false
+    /// Past this, no answer of a model: it is no longer read.
+    static let limit = 1 << 23
+    private var isLost = false
+    /// It came word by word and stopped before its end.
+    var isCut: Bool { isStream && !isWhole && !isLost }
 
     mutating func take(_ data: Data, into text: inout RequestText) {
+        guard !isLost else { return }
         rest += data
+        defer { if rest.count > Self.limit { (rest, isLost) = (Data(), true) } }
         if !hasHead {
             guard let end = rest.range(of: HTTPHead.end) else { return }
             let head = String(decoding: rest[..<end.lowerBound], as: UTF8.self).lowercased()
@@ -207,7 +214,7 @@ struct ReplyReader: Sendable {
         while let end = rest[start...].firstIndex(of: 10) {
             let line = rest[start..<end]
             start = end + 1
-            if line.starts(with: Data("data: [DONE]".utf8)) { isWhole = true }
+            if line.starts(with: Data("data: [DONE]".utf8)) || line.starts(with: Data("data:[DONE]".utf8)) { isWhole = true }
             guard line.starts(with: Data("data:".utf8)), let object = try? JSONSerialization.jsonObject(with: line.dropFirst(5)) as? [String: Any] else { continue }
             let before = Self.words(text)
             event(object, &text)
@@ -249,8 +256,11 @@ struct ReplyReader: Sendable {
     private mutating func event(_ object: [String: Any], _ text: inout RequestText) {
         if let error = Self.failure(object) { text.failure = error; return }
         count(object["usage"] ?? (object["message"] as? [String: Any])?["usage"] ?? (object["response"] as? [String: Any])?["usage"], &text)
-        if let choice = (object["choices"] as? [[String: Any]])?.first { delta(choice["delta"] as? [String: Any] ?? choice, &text); return }
-        if ["message_stop", "response.completed"].contains(object["type"] as? String) { isWhole = true }
+        if let choice = (object["choices"] as? [[String: Any]])?.first {
+            if choice["finish_reason"] is String { isWhole = true }
+            return delta(choice["delta"] as? [String: Any] ?? choice, &text)
+        }
+        if ["message_stop", "response.completed", "response.incomplete"].contains(object["type"] as? String) { isWhole = true }
         let index = (object["index"] as? NSNumber ?? object["output_index"] as? NSNumber).map { "b\($0)" } ?? ""
         switch object["type"] as? String {
         case "content_block_start":
@@ -292,7 +302,9 @@ struct ReplyReader: Sendable {
     /// Anthropic counts what came from the cache apart.
     private func count(_ usage: Any?, _ text: inout RequestText) {
         guard let usage = usage as? [String: Any] else { return }
-        func number(_ name: String) -> Int64? { (usage[name] as? NSNumber)?.int64Value }
+        // Told by another computer: kept to what can be added up.
+        func sound(_ value: Any?) -> Int64? { (value as? NSNumber).map { min(max($0.int64Value, 0), 1 << 50) } }
+        func number(_ name: String) -> Int64? { sound(usage[name]) }
         if let all = number("prompt_tokens") { text.prompt = all } else if let input = number("input_tokens") {
             let new = input + (number("cache_read_input_tokens") ?? 0) + (number("cache_creation_input_tokens") ?? 0)
             text.prompt = max(new, text.prompt ?? 0)
@@ -300,7 +312,7 @@ struct ReplyReader: Sendable {
         // Claude's API tells a first figure at the start of the answer.
         if let written = number("completion_tokens") ?? number("output_tokens") { text.written = max(written, text.written ?? 0) }
         let details = (usage["prompt_tokens_details"] ?? usage["input_tokens_details"]) as? [String: Any]
-        text.cached = number("cache_read_input_tokens") ?? (details?["cached_tokens"] as? NSNumber)?.int64Value ?? text.cached
+        text.cached = number("cache_read_input_tokens") ?? sound(details?["cached_tokens"]) ?? text.cached
     }
 
     private static func failure(_ object: [String: Any]) -> String? {

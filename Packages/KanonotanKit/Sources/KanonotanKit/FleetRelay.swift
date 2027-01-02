@@ -28,6 +28,9 @@ extension Relay {
         /// Below zero for none. False when the client is gone.
         @discardableResult func follow(_ server: Int32) -> Bool { state.withLock { $0.server = server; return !$0.isGone } }
 
+        /// It takes nothing more.
+        func leave() { state.withLock { $0.isGone = true } }
+
         /// The client reads the end of its answer first.
         func end() {
             shutdown(client, SHUT_WR)
@@ -112,8 +115,8 @@ extension Relay {
             }
         }
         // From here on the client has part of the answer, and nobody else can take over.
-        guard Self.write(first, to: client) else { return (.served, nil) }
-        while let more = Self.read(server) { told(more); guard Self.write(more, to: client) else { break } }
+        guard Self.write(first, to: client) else { watch.leave(); return (.served, nil) }
+        while let more = Self.read(server) { told(more); guard Self.write(more, to: client) else { watch.leave(); break } }
         return (.served, nil)
     }
 
