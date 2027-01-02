@@ -29,6 +29,146 @@ extension AppModel: SwarmHouse {
     func download(_ model: SwarmModel) { download(model.id) }
     func cancel(_ model: String) { library.cancel(model) }
     func currentLoad() -> (load: MacLoad, isWorking: Bool) { (freshLoad(), server.isRunning && !server.isIdle) }
+
+    func shelf() -> SwarmShelf {
+        let all = startable
+        let step: SwarmShelf.Step = switch server.state {
+        case .stopped: isChanging ? .stopping : .stopped
+        case .starting(let share): .starting(share)
+        case .ready, .recovering: .ready
+        case .stopping: .stopping
+        case .failed(let why): .failed(String(why.prefix(400)))
+        }
+        let served = all.first(where: isServing)
+        return SwarmShelf(models: all.map { SwarmShelf.Model(key: $0.key, title: $0.title, size: size(of: $0), verdict: fit($0).verdict) },
+                          step: step, title: served?.title ?? (server.isRunning ? server.model : nil), key: served?.key)
+    }
+
+    func start(shelved key: String, evenIfWorking: Bool) -> SwarmObstacle? {
+        // Only what this Mac itself would propose.
+        guard let model = startable.first(where: { $0.key == key }) else { return .gone }
+        guard !isServing(model) else { return nil }
+        if let obstacle = obstacle(evenIfWorking) { return obstacle }
+        guard fit(model).verdict != .tooLarge else { return .tooLarge }
+        let port = UserDefaults.standard.object(forKey: "port") as? Int ?? 8000
+        if server.isRunning { change(to: model, port: port) } else { launch(model, port: port) }
+        return nil
+    }
+
+    func stop(evenIfWorking: Bool) -> SwarmObstacle? {
+        guard server.isRunning else { return nil }
+        if let obstacle = obstacle(evenIfWorking) { return obstacle }
+        if server.state != .stopping { Task { await server.stop() } }
+        return nil
+    }
+
+    private func obstacle(_ evenIfWorking: Bool) -> SwarmObstacle? {
+        if comparison.isRunning || isChanging || server.testing != nil { return .busy }
+        return server.isRunning && !server.isIdle && !evenIfWorking ? .working : nil
+    }
+
+    private func size(of model: Startable) -> Int64 {
+        switch model {
+        case .installed(let id): library.installed.first { $0.id == id }?.size ?? cached(id)?.size ?? 0
+        case .local(let model): model.size
+        }
+    }
+
+    private func fit(_ model: Startable) -> MemoryFit {
+        let shape: ModelShape? = switch model { case .installed(let id): cached(id)?.shape; case .local(let model): model.shape }
+        return fit(model.name, size: size(of: model), shape: shape, engine: engine(for: model))
+    }
+}
+
+/// In the row of a paired Mac: the model that it runs, and those it can start.
+struct ShelfControls: View {
+    @Environment(AppModel.self) private var app
+    let peer: Node
+    /// Whether the row tells the model already.
+    let isTold: Bool
+    @State private var asked: Asked?
+    @State private var isAsking = false
+    @State private var problem: LocalizedStringKey?
+
+    /// What waits for the word of the user, as the model answers somebody.
+    private enum Asked: Hashable { case start(SwarmShelf.Model), stop }
+
+    private var shelf: SwarmShelf? { app.swarm.shelves[peer.id] ?? nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let shelf {
+                told(shelf)
+                HStack {
+                    Menu(shelf.isRunning ? "Change the Model" : "Start a Model") {
+                        ForEach(shelf.models, id: \.key) { model in
+                            Button { act(.start(model)) } label: {
+                                Text(verbatim: model.title)
+                                if model.fit == .tooLarge { Text("Too large for its memory") } else { Text(model.size.formatted(.byteCount(style: .file))) }
+                            }
+                            .disabled(model.fit == .tooLarge || shelf.isRunning && model.key == shelf.key)
+                        }
+                    }
+                    .fixedSize()
+                    .disabled(shelf.models.isEmpty || shelf.step == .stopping || isAsking)
+                    if shelf.isRunning { Button("Stop", systemImage: "stop.fill") { act(.stop) }.disabled(shelf.step == .stopping || isAsking) }
+                }
+                .controlSize(.small)
+                if shelf.models.isEmpty { Text("It has no model to start").font(.callout).foregroundStyle(.secondary) }
+            } else if app.swarm.shelves[peer.id] != nil, app.swarm.troubles[peer.id] == nil {
+                Text("It does not tell its models: Kanonotan 0.19 or later is needed there").font(.callout).foregroundStyle(.secondary)
+            }
+            if let problem { Label(problem, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
+        }
+        .task(id: peer.id) {
+            while !Task.isCancelled {
+                if app.server.isSeen { await app.swarm.lookAtShelf(of: peer.id) }
+                try? await Task.sleep(for: .seconds(shelf?.isMoving == true ? 2 : 5))
+            }
+        }
+        // The requests go there as soon as its model is ready.
+        .onChange(of: shelf?.step) { old, new in if old != nil, old == .ready || new == .ready { Task { await app.machines.refresh() } } }
+        .confirmationDialog("\(peer.name) is answering somebody", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, presenting: asked) { asked in
+            Button(asked == .stop ? "Stop Anyway" : "Change Anyway", role: .destructive) { act(asked, evenIfWorking: true) }
+        } message: { _ in
+            Text("Its model stops now, and the answers under way are lost.")
+        }
+    }
+
+    @ViewBuilder private func told(_ shelf: SwarmShelf) -> some View {
+        let title = shelf.title ?? ""
+        switch shelf.step {
+        case .starting(let share):
+            HStack(spacing: 6) {
+                if let share { ProgressView(value: min(max(share, 0), 1)).frame(width: 90) } else { ProgressView().controlSize(.small) }
+                Text("Starting \(title)…").lineLimit(1).truncationMode(.middle)
+            }
+            .font(.callout).foregroundStyle(.secondary)
+        case .stopping: Text("Stopping its model…").font(.callout).foregroundStyle(.secondary)
+        case .ready: if !isTold { Text("It runs \(title)").font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle) }
+        case .failed(let why): Text("Its model failed: \(why)").font(.callout).foregroundStyle(.red).lineLimit(3).textSelection(.enabled)
+        case .stopped: EmptyView()
+        }
+    }
+
+    private func act(_ what: Asked, evenIfWorking: Bool = false) {
+        (problem, isAsking) = (nil, true)
+        Task {
+            defer { isAsking = false }
+            let outcome = switch what {
+            case .start(let model): await app.swarm.start(model, on: peer.id, evenIfWorking: evenIfWorking)
+            case .stop: await app.swarm.stop(on: peer.id, evenIfWorking: evenIfWorking)
+            }
+            switch outcome {
+            case .done: break
+            case .hindered(.working): asked = what
+            case .hindered(.busy): problem = "A test, a comparison or another change is under way there. Try again later."
+            case .hindered(.gone): problem = "This model can no longer start there."
+            case .hindered(.tooLarge): problem = "This model is too large for its memory."
+            case .unreachable: problem = "It did not answer: check there whether it was done."
+            }
+        }
+    }
 }
 
 extension SwarmControl {

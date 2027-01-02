@@ -142,6 +142,19 @@ extension Swarm {
     func own(_ id: UUID) -> SwarmPeer? { SwarmPeer(id: id, name: name, addresses: ["127.0.0.1"], port: port, certificate: authority.pem) }
     func play(_ role: SwarmControl.Role, refusal: String?) { self.refusal = refusal }
     func room(for model: SwarmModel) -> SwarmRoom { SwarmRoom(verdict: verdict, hasDisk: true, hasSplash: true, step: downloads.contains(model.id) ? .running(0.5) : .absent) }
+    var models = [SwarmShelf.Model(key: "splash a/b", title: "a/b", size: 8, verdict: .comfortable)], served: String?, isWorking = false
+    func shelf() -> SwarmShelf { SwarmShelf(models: models, step: served == nil ? .stopped : .ready, title: served, key: served) }
+    func start(shelved key: String, evenIfWorking: Bool) -> SwarmObstacle? {
+        guard models.contains(where: { $0.key == key }) else { return .gone }
+        if isWorking, !evenIfWorking { return .working }
+        served = key
+        return nil
+    }
+    func stop(evenIfWorking: Bool) -> SwarmObstacle? {
+        if isWorking, !evenIfWorking { return .working }
+        served = nil
+        return nil
+    }
     func download(_ model: SwarmModel) { downloads.append(model.id) }
     func cancel(_ model: String) { downloads.removeAll { $0 == model } }
     func end() { relay?.stop(); relay = nil; control.hide(); try? FileManager.default.removeItem(at: file) }
@@ -244,8 +257,21 @@ extension Swarm {
         #expect(await soon { a.control.shown == nil })
         let told = await a.control.loads()
         #expect(told.count == 1 && told[b.control.id]?.load == b.now && told[b.control.id]?.isWorking == true)
+        // A starts and stops the model of B, and never the one that answers somebody without a word of the user.
+        await a.control.lookAtShelf(of: b.control.id)
+        #expect(a.control.shelves[b.control.id] == .some(b.shelf()))
+        let model = try #require(b.models.first), other = SwarmShelf.Model(key: "local /etc/passwd", title: "x", size: 1, verdict: .comfortable)
+        #expect(await a.control.start(other, on: b.control.id) == .hindered(.gone) && b.served == nil)
+        #expect(await a.control.start(model, on: b.control.id) == .done && b.served == model.key)
+        #expect(a.control.shelves[b.control.id]??.step == .ready && a.served == nil)
+        b.isWorking = true
+        #expect(await a.control.stop(on: b.control.id) == .hindered(.working) && b.served == model.key)
+        #expect(await a.control.stop(on: b.control.id, evenIfWorking: true) == .done && b.served == nil)
+        #expect(a.control.shelves[b.control.id]??.step == .stopped)
+        #expect(await a.control.start(model, on: UUID()) == .unreachable)
         b.open(to: nil)
         #expect(await a.control.loads().isEmpty)
+        #expect(await a.control.start(model, on: b.control.id) == .unreachable && a.control.shelves[b.control.id] == .some(nil))
         a.control.choose(a.control.id)
         #expect(await soon { a.control.troubles[b.control.id] == .unreachable })
         #expect(b.control.role == .open)

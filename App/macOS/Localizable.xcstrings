@@ -298,6 +298,16 @@
         }
       }
     },
+    "%@ is answering somebody" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ répond à quelqu’un"
+          }
+        }
+      }
+    },
     "A profile is another set of settings for this model, for example one for agents and one for long documents." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -349,6 +359,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Une tâche comme celles que tu donnes à tes agents"
+          }
+        }
+      }
+    },
+    "A test, a comparison or another change is under way there. Try again later." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un test, une comparaison ou un autre changement est en cours là-bas. Réessaie plus tard."
           }
         }
       }
@@ -745,6 +765,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Moyenne %@"
+          }
+        }
+      }
+    },
+    "Change Anyway" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer quand même"
+          }
+        }
+      }
+    },
+    "Change the Model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer de modèle"
           }
         }
       }
@@ -2109,6 +2149,16 @@
         }
       }
     },
+    "It did not answer: check there whether it was done." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’a pas répondu : vérifie là-bas si c’est fait."
+          }
+        }
+      }
+    },
     "It does not answer" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2127,6 +2177,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il ne tourne pas seul : Splash s'en sert pour que d'autres modèles écrivent plus vite."
+          }
+        }
+      }
+    },
+    "It does not tell its models: Kanonotan 0.19 or later is needed there" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne dit pas ses modèles : il lui faut Kanonotan 0.19 ou plus récent"
+          }
+        }
+      }
+    },
+    "It has no model to start" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’a aucun modèle à démarrer"
           }
         }
       }
@@ -2171,6 +2241,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il refuse la clé"
+          }
+        }
+      }
+    },
+    "It runs %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il fait tourner %@"
           }
         }
       }
@@ -2258,6 +2338,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Charge inconnue : kanonotan-load ne répond pas"
+          }
+        }
+      }
+    },
+    "Its model failed: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son modèle a échoué : %@"
+          }
+        }
+      }
+    },
+    "Its model stops now, and the answers under way are lost." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son modèle s’arrête maintenant, et les réponses en cours sont perdues."
           }
         }
       }
@@ -2580,6 +2680,36 @@
         }
       }
     },
+    "Starting %@…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrage de %@…"
+          }
+        }
+      }
+    },
+    "Stop Anyway" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêter quand même"
+          }
+        }
+      }
+    },
+    "Stopping its model…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Arrêt de son modèle…"
+          }
+        }
+      }
+    },
     "The one that should answer first" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2796,6 +2926,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ seulement"
+          }
+        }
+      }
+    },
+    "This model can no longer start there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce modèle ne peut plus démarrer là-bas."
+          }
+        }
+      }
+    },
+    "This model is too large for its memory." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce modèle est trop gros pour sa mémoire."
           }
         }
       }

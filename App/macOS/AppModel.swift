@@ -595,7 +595,7 @@ import SwiftUI
 
     /// The models of a comparison are not remembered as the last one.
     /// `other` takes the place of the settings in use.
-    private func launch(_ model: Startable, port: Int, remembers: Bool = true, settings other: ServeSettings? = nil) {
+    func launch(_ model: Startable, port: Int, remembers: Bool = true, settings other: ServeSettings? = nil) {
         guard !isLeaving(model), let engine = engine(for: model, settings: other) else { return }
         (toResume, offersLast) = (nil, false)
         if remembers { lastName = model.key; UserDefaults.standard.set(model.key, forKey: Self.lastKey) }

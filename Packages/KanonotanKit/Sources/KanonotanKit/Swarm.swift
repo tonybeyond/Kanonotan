@@ -29,6 +29,11 @@ public enum SwarmMessage: Codable, Hashable, Sendable {
     case cancel(String)
     /// What the one that is asked uses now. Since 0.18: an older one does not answer it.
     case load
+    /// The models of the one that is asked, and what its server does. Since 0.19, as the next two.
+    case shelf
+    /// By the key its shelf gave. Without the last one, a model that answers somebody is left alone.
+    case start(String, evenIfWorking: Bool)
+    case stop(evenIfWorking: Bool)
 }
 
 /// A model of the Hub, as the Mac that proposes it sees it.
@@ -72,12 +77,58 @@ public struct SwarmRoom: Codable, Hashable, Sendable {
     }
 }
 
+/// The models that a Mac can start, and what its server does.
+public struct SwarmShelf: Codable, Hashable, Sendable {
+    public struct Model: Codable, Hashable, Sendable {
+        /// What that Mac finds it by. It says nothing here.
+        public let key: String
+        public let title: String
+        public let size: Int64
+        /// That of `MemoryFit`.
+        public let verdict: String
+
+        public init(key: String, title: String, size: Int64, verdict: MemoryFit.Verdict) { (self.key, self.title, self.size, self.verdict) = (key, title, size, verdict.rawValue) }
+
+        public var fit: MemoryFit.Verdict { MemoryFit.Verdict(rawValue: verdict) ?? .unknown }
+    }
+
+    public enum Step: Codable, Hashable, Sendable {
+        case stopped, ready, stopping
+        case starting(Double?)
+        case failed(String)
+    }
+
+    public var models: [Model]
+    public var step: Step
+    /// The model that is served, as the user reads it.
+    public var title: String?
+    public var key: String?
+
+    public init(models: [Model], step: Step, title: String? = nil, key: String? = nil) { (self.models, self.step, self.title, self.key) = (models, step, title, key) }
+
+    public var isRunning: Bool { switch step { case .ready, .stopping, .starting: true; case .stopped, .failed: false } }
+    public var isMoving: Bool { switch step { case .stopping, .starting: true; default: false } }
+}
+
+/// Why a Mac does not start or stop a model that another one asked for.
+public enum SwarmObstacle: String, Codable, Hashable, Sendable {
+    /// Its model answers somebody.
+    case working
+    /// A test, a comparison or another change is under way.
+    case busy
+    /// It no longer has the model, or nothing to run it.
+    case gone
+    case tooLarge
+}
+
 public enum SwarmReply: Codable, Hashable, Sendable {
     case done
     case order(SwarmOrder)
     case room(SwarmRoom)
     /// And whether its model works now.
     case load(MacLoad, isWorking: Bool)
+    case shelf(SwarmShelf)
+    case hindered(SwarmObstacle)
     case refused(String)
 }
 

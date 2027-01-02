@@ -20,6 +20,10 @@ import Observation
     func cancel(_ model: String)
     /// What this Mac uses now, and whether its model works.
     func currentLoad() -> (load: MacLoad, isWorking: Bool)
+    func shelf() -> SwarmShelf
+    /// Starts one of the models of the shelf, in place of the one that runs. Nil once it is under way.
+    func start(shelved key: String, evenIfWorking: Bool) -> SwarmObstacle?
+    func stop(evenIfWorking: Bool) -> SwarmObstacle?
 }
 
 /// The swarm as this Mac sees it: who belongs to it, which one is asked, and what each can download.
@@ -69,6 +73,8 @@ import Observation
     public private(set) var isJoining = false
     /// By model, then by Mac. Nil for one that did not answer.
     public private(set) var rooms: [String: [UUID: SwarmRoom?]] = [:]
+    /// By Mac. Nil for one that does not tell, such as one before 0.19.
+    public private(set) var shelves: [UUID: SwarmShelf?] = [:]
     @ObservationIgnored private var host: Pairing.Host?
     @ObservationIgnored private var hosting: Task<Void, Never>?
     @ObservationIgnored private var watch: Task<Void, Never>?
@@ -107,6 +113,7 @@ import Observation
         guard let house else { return false }
         peers = house.peers
         troubles = troubles.filter { one in peers.contains { $0.id == one.key } }
+        shelves = shelves.filter { one in peers.contains { $0.id == one.key } }
         let secrets = Dictionary(uniqueKeysWithValues: peers.compactMap { peer in house.secret(of: peer.id).map { (peer.id, $0) } })
         gate.set(secrets)
         lacksSecrets = secrets.count < peers.count
@@ -296,6 +303,12 @@ import Observation
         case .load:
             let now = house.currentLoad()
             return .load(now.load, isWorking: now.isWorking)
+        case .shelf:
+            return .shelf(house.shelf())
+        case .start(let key, let evenIfWorking):
+            return house.start(shelved: key, evenIfWorking: evenIfWorking).map(SwarmReply.hindered) ?? .shelf(house.shelf())
+        case .stop(let evenIfWorking):
+            return house.stop(evenIfWorking: evenIfWorking).map(SwarmReply.hindered) ?? .shelf(house.shelf())
         }
     }
 
@@ -382,6 +395,35 @@ import Observation
             var all: [UUID: (load: MacLoad, isWorking: Bool)] = [:]
             for await (peer, reply) in group { if case .load(let load, let isWorking) = reply { all[peer] = (load, isWorking) } }
             return all
+        }
+    }
+
+    // MARK: The model of another one
+
+    public enum Outcome: Hashable, Sendable {
+        case done, unreachable
+        case hindered(SwarmObstacle)
+    }
+
+    public func lookAtShelf(of peer: UUID) async { _ = await ask(.shelf, peer) }
+
+    public func start(_ model: SwarmShelf.Model, on peer: UUID, evenIfWorking: Bool = false) async -> Outcome { await ask(.start(model.key, evenIfWorking: evenIfWorking), peer) }
+
+    public func stop(on peer: UUID, evenIfWorking: Bool = false) async -> Outcome { await ask(.stop(evenIfWorking: evenIfWorking), peer) }
+
+    private func ask(_ message: SwarmMessage, _ peer: UUID) async -> Outcome {
+        guard let (node, secret) = reachable(peers).first(where: { $0.0.id == peer }) else { return .unreachable }
+        let reply = try? await Swarm.send(message, to: node, secret: secret, seconds: 8)
+        // Removed while it was asked.
+        guard peers.contains(where: { $0.id == peer }) else { return .unreachable }
+        switch reply {
+        case .shelf(let shelf):
+            if shelves[peer] != .some(shelf) { shelves[peer] = .some(shelf) }
+            return .done
+        case .hindered(let obstacle): return .hindered(obstacle)
+        default:
+            if shelves[peer] != .some(nil) { shelves[peer] = .some(nil) }
+            return .unreachable
         }
     }
 

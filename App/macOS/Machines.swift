@@ -151,6 +151,13 @@ import SystemConfiguration
         } catch { problem = String(localized: "The port \(port) is in use. Choose another one.") }
     }
 
+    /// At once, after a change on another Mac.
+    func refresh() async {
+        guard isSharing else { return }
+        await fleet.refresh()
+        update()
+    }
+
     /// A PC that tells its load with the small program.
     private func tells(_ node: Node) -> Bool { node.tellsLoad == true && node.isOn }
 
@@ -495,6 +502,7 @@ private struct MachineRow: View {
                 if let report, report.served + report.missed + report.running > 0 {
                     Text("\(report.running) running · \(report.served) answered · \(report.missed) left to another").font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 }
+                if case .node(let node) = row, node.isPaired == true { ShelfControls(peer: node, isTold: isUsed && report?.health != nil).padding(.top, 2) }
             }
             Spacer()
             if let member {
