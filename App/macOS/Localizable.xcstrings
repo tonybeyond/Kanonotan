@@ -7439,16 +7439,6 @@
         }
       }
     },
-    "To add it to Claude Code (MCP)" : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pour l’ajouter à Claude Code (MCP)"
-          }
-        }
-      }
-    },
     "Only those that the primary Mac gives to this computer show here." : {
       "localizations" : {
         "fr" : {
@@ -7595,6 +7585,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ses fichiers MLX sont rangés pour un autre programme, que sa page indique, et Splash ne les lit pas. Cherche une version GGUF, ou une version MLX pour toutes les apps."
+          }
+        }
+      }
+    },
+    "Agent to give these tools to (MCP)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agent à qui donner ces outils (MCP)"
+          }
+        }
+      }
+    },
+    "To add them to %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour les ajouter à %@"
           }
         }
       }

@@ -118,6 +118,10 @@ import Testing
 
     @Test func givesACommandToCopy() {
         #expect(Agent.claude.command(port: 8000) == "splash claude --port 8000")
+        #expect(Agent.allCases.map { $0.toolsCommand(program: "/My Apps/K") } == [
+            "claude mcp add --scope user kanonotan -- '/My Apps/K' mcp", "opencode mcp add --global kanonotan -- '/My Apps/K' mcp",
+            "codex mcp add kanonotan -- '/My Apps/K' mcp", "hermes mcp add kanonotan -- '/My Apps/K' mcp", "pi mcp add kanonotan -- '/My Apps/K' mcp",
+        ])
         #expect(Shell.quoted("a/b:Q4_K") == "a/b:Q4_K" && Shell.quoted("it's") == #"'it'\''s'"# && Shell.quoted("") == "''")
     }
 }

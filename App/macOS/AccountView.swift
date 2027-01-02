@@ -95,6 +95,7 @@ private struct MenuBarSettings: View {
 
 private struct CommandSettings: View {
     @Environment(AppModel.self) private var app
+    @State private var agent = Agent.claude
 
     private var installation: String? {
         guard let program = Bundle.main.executablePath, let homebrew = SplashRuntime.homebrew() else { return nil }
@@ -110,8 +111,9 @@ private struct CommandSettings: View {
                 }
             }
             if let program = Bundle.main.executablePath {
-                let line = "claude mcp add --scope user kanonotan -- \(Shell.quoted(program)) mcp"
-                LabeledContent("To add it to Claude Code (MCP)") {
+                let line = agent.toolsCommand(program: program)
+                Picker("Agent to give these tools to (MCP)", selection: $agent) { ForEach(Agent.allCases) { Text(verbatim: $0.title).tag($0) } }
+                LabeledContent("To add them to \(agent.title)") {
                     Text(verbatim: line).font(.callout.monospaced()).textSelection(.enabled).lineLimit(3).multilineTextAlignment(.leading)
                     CopyButton(title: "Copy", text: line)
                 }

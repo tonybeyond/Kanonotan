@@ -19,6 +19,16 @@ public enum Agent: String, CaseIterable, Identifiable, Sendable {
         Shell.quoted(program) + " \(rawValue) --port \(port)"
     }
 
+    /// Adds Kanonotan's tools to the agent, for all the user's projects.
+    public func toolsCommand(program: String) -> String {
+        let scope = switch self {
+        case .claude: "--scope user "
+        case .opencode: "--global "
+        case .codex, .hermes, .pi: ""
+        }
+        return "\(rawValue) mcp add \(scope)kanonotan -- \(Shell.quoted(program)) mcp"
+    }
+
     /// For a server that is not Splash's. Nil for an agent that only Splash sets up.
     public func directCommand(port: Int, context: Int, others: [(name: String, context: Int?)] = []) -> String? {
         RemoteAgent(address: "http://127.0.0.1:\(port)", key: "kanonotan", context: context, others: others).command(for: self)

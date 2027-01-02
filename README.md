@@ -67,11 +67,17 @@ The report comes as JSON: each model's answer, its speeds and its tool calls. `-
 
 ### For agents, with MCP
 
-`kanonotan mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, which the agent starts by itself. For Claude Code:
+`kanonotan mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, which the agent starts by itself. Each of these commands adds it to one agent, for all your projects:
 
 ```bash
 claude mcp add --scope user kanonotan -- kanonotan mcp
+opencode mcp add --global kanonotan -- kanonotan mcp
+codex mcp add kanonotan -- kanonotan mcp
+hermes mcp add kanonotan -- kanonotan mcp
+pi mcp add kanonotan -- kanonotan mcp
 ```
+
+They were tried with Claude Code 2.1, OpenCode 2.5, Codex 0.180, Hermes 1.0 and Pi 1.12.
 
 | Tool | What it does |
 | --- | --- |
