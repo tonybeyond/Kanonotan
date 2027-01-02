@@ -32,7 +32,9 @@ public enum SwarmMessage: Codable, Hashable, Sendable {
     /// The models of the one that is asked, and what its server does. Since 0.19, as the next two.
     case shelf
     /// By the key its shelf gave. Without the last one, a model that answers somebody is left alone.
-    case start(String, evenIfWorking: Bool)
+    /// The engine is one of those that the shelf gave, kept there for the model; nil for the one it uses by itself. Since 0.21:
+    /// an older one names no engine, and would not read this word.
+    case start(String, evenIfWorking: Bool, engine: Engine?)
     case stop(evenIfWorking: Bool)
     /// Has the one that is asked install its latest version, if its user allowed it there.
     case update
@@ -83,6 +85,18 @@ public struct SwarmRoom: Codable, Hashable, Sendable {
 
 /// The models that a Mac can start, and what its server does.
 public struct SwarmShelf: Codable, Hashable, Sendable {
+    /// An engine that can run a model there, and whether the model then fits.
+    public struct Way: Codable, Hashable, Sendable {
+        /// Kept as it came: a later version may know others.
+        private let name: String
+        private let verdict: String
+
+        public init(_ engine: Engine, verdict: MemoryFit.Verdict) { (name, self.verdict) = (engine.rawValue, verdict.rawValue) }
+
+        public var engine: Engine? { Engine(rawValue: name) }
+        public var fit: MemoryFit.Verdict { MemoryFit.Verdict(rawValue: verdict) ?? .unknown }
+    }
+
     public struct Model: Codable, Hashable, Sendable {
         /// What that Mac finds it by. It says nothing here.
         public let key: String
@@ -91,9 +105,16 @@ public struct SwarmShelf: Codable, Hashable, Sendable {
         /// That of `MemoryFit`.
         public let verdict: String
 
-        public init(key: String, title: String, size: Int64, verdict: MemoryFit.Verdict) { (self.key, self.title, self.size, self.verdict) = (key, title, size, verdict.rawValue) }
+        /// The one it starts with by itself comes first. Since 0.21.
+        private let ways: [Way]?
+
+        public init(key: String, title: String, size: Int64, verdict: MemoryFit.Verdict, ways: [Way]? = nil) {
+            (self.key, self.title, self.size, self.verdict, self.ways) = (key, title, size, verdict.rawValue, ways)
+        }
 
         public var fit: MemoryFit.Verdict { MemoryFit.Verdict(rawValue: verdict) ?? .unknown }
+        /// Those that this version knows too.
+        public var engines: [Way] { (ways ?? []).filter { $0.engine != nil } }
     }
 
     public enum Step: Codable, Hashable, Sendable {
@@ -107,11 +128,15 @@ public struct SwarmShelf: Codable, Hashable, Sendable {
     /// The model that is served, as the user reads it.
     public var title: String?
     public var key: String?
+    /// That of the model that is served. Since 0.21.
+    private var engineName: String?
     public var update: SwarmUpdate
 
-    public init(models: [Model], step: Step, title: String? = nil, key: String? = nil, update: SwarmUpdate) {
-        (self.models, self.step, self.title, self.key, self.update) = (models, step, title, key, update)
+    public init(models: [Model], step: Step, title: String? = nil, key: String? = nil, engine: Engine? = nil, update: SwarmUpdate) {
+        (self.models, self.step, self.title, self.key, engineName, self.update) = (models, step, title, key, engine?.rawValue, update)
     }
+
+    public var engine: Engine? { engineName.flatMap(Engine.init) }
 
     public var isRunning: Bool { switch step { case .ready, .stopping, .starting: true; case .stopped, .failed: false } }
     public var isMoving: Bool { switch step { case .stopping, .starting: true; default: false } }

@@ -40,8 +40,12 @@ extension AppModel: SwarmHouse {
         case .failed(let why): .failed(String(why.prefix(400)))
         }
         let served = all.first(where: isServing)
-        return SwarmShelf(models: all.map { SwarmShelf.Model(key: $0.key, title: $0.title, size: size(of: $0), verdict: fit($0).verdict) },
-                          step: step, title: served?.title ?? (server.isRunning ? server.model : nil), key: served?.key, update: ownVersion)
+        let models = all.map { model in
+            let usual = engine(for: model), ways = engines(for: model).sorted { $0 == usual && $1 != usual }
+            return SwarmShelf.Model(key: model.key, title: model.title, size: size(of: model), verdict: fit(model).verdict, ways: ways.map { .init($0, verdict: fit(model, with: $0).verdict) })
+        }
+        return SwarmShelf(models: models, step: step, title: served?.title ?? (server.isRunning ? server.model : nil), key: served?.key,
+                          engine: server.isRunning ? server.engine : nil, update: ownVersion)
     }
 
     /// The user of each Mac decides for it.
@@ -67,16 +71,20 @@ extension AppModel: SwarmHouse {
             && machines.reports.values.allSatisfy { $0.running == 0 }
     }
 
-    func start(shelved key: String, evenIfWorking: Bool) -> SwarmObstacle? {
+    func start(shelved key: String, engine asked: Engine?, evenIfWorking: Bool) -> SwarmObstacle? {
         // Only what this Mac itself would propose.
         guard let model = startable.first(where: { $0.key == key }) else { return .gone }
-        guard !isServing(model) else { return nil }
+        if let asked, !engines(for: model).contains(asked) { return .gone }
+        let serves = isServing(model)
+        guard !serves || asked != nil && asked != server.engine else { return nil }
         // The app is about to quit.
         guard appUpdater?.remote != .installing else { return .busy }
         if let obstacle = obstacle(evenIfWorking) { return obstacle }
-        guard fit(model).verdict != .tooLarge else { return .tooLarge }
+        guard fit(model, with: asked).verdict != .tooLarge else { return .tooLarge }
         let port = UserDefaults.standard.object(forKey: "port") as? Int ?? 8000
-        if server.isRunning { change(to: model, port: port) } else { launch(model, port: port) }
+        // Kept as if it were chosen on the page of the model here: it then starts again with the same one.
+        if let asked, asked != engine(for: model) { settings(for: model.name).wrappedValue.engine = asked }
+        if server.isRunning { change(to: model, port: port, again: serves) } else { launch(model, port: port) }
         return nil
     }
 
@@ -99,9 +107,9 @@ extension AppModel: SwarmHouse {
         }
     }
 
-    private func fit(_ model: Startable) -> MemoryFit {
+    private func fit(_ model: Startable, with engine: Engine? = nil) -> MemoryFit {
         let shape: ModelShape? = switch model { case .installed(let id): cached(id)?.shape; case .local(let model): model.shape }
-        return fit(model.name, size: size(of: model), shape: shape, engine: engine(for: model))
+        return fit(model.name, size: size(of: model), shape: shape, engine: engine ?? self.engine(for: model))
     }
 }
 
@@ -116,7 +124,7 @@ struct ShelfControls: View {
     @State private var problem: LocalizedStringKey?
 
     /// What waits for the word of the user, as the model answers somebody.
-    private enum Asked: Hashable { case start(SwarmShelf.Model), stop, update }
+    private enum Asked: Hashable { case start(SwarmShelf.Model, Engine?), stop, update }
 
     private var shelf: SwarmShelf? { app.swarm.shelves[peer.id] ?? nil }
 
@@ -126,13 +134,7 @@ struct ShelfControls: View {
                 told(shelf)
                 HStack {
                     Menu(shelf.isRunning ? "Change the Model" : "Start a Model") {
-                        ForEach(shelf.models, id: \.key) { model in
-                            Button { act(.start(model)) } label: {
-                                Text(verbatim: model.title)
-                                if model.fit == .tooLarge { Text("Too large for its memory") } else { Text(model.size.formatted(.byteCount(style: .file))) }
-                            }
-                            .disabled(model.fit == .tooLarge || shelf.isRunning && model.key == shelf.key)
-                        }
+                        choices(on: shelf)
                     }
                     .fixedSize()
                     .disabled(shelf.models.isEmpty || shelf.step == .stopping || isAsking)
@@ -159,6 +161,42 @@ struct ShelfControls: View {
         } message: { _ in
             Text("Its model stops now, and the answers under way are lost.")
         }
+    }
+
+    private func choices(on shelf: SwarmShelf) -> some View {
+        ForEach(shelf.models, id: \.key) { model in
+            if model.engines.count > 1 { engines(of: model, on: shelf) } else {
+                Button { act(.start(model, nil)) } label: {
+                    Text(verbatim: model.title)
+                    if model.fit == .tooLarge { Text("Too large for its memory") } else { Text(verbatim: size(of: model)) }
+                }
+                .disabled(model.fit == .tooLarge || shelf.isRunning && model.key == shelf.key)
+            }
+        }
+    }
+
+    private func size(of model: SwarmShelf.Model) -> String {
+        ([model.size.formatted(.byteCount(style: .file))] + (model.engines.count == 1 ? model.engines.compactMap(\.engine?.title) : [])).joined(separator: " · ")
+    }
+
+    /// Where two engines can run the model.
+    private func engines(of model: SwarmShelf.Model, on shelf: SwarmShelf) -> some View {
+        Menu {
+            Section("Engine, kept there for this model") {
+                ForEach(model.engines, id: \.self) { way in
+                    let isRunning = shelf.isRunning && model.key == shelf.key && way.engine == shelf.engine
+                    Button { act(.start(model, way.engine)) } label: {
+                        Text(verbatim: way.engine?.title ?? "")
+                        if isRunning { Text("Runs now") } else if way.fit == .tooLarge { Text("Too large for its memory") } else if way == model.engines.first { Text("Used by itself") }
+                    }
+                    .disabled(way.fit == .tooLarge || isRunning)
+                }
+            }
+        } label: {
+            Text(verbatim: model.title)
+            Text(verbatim: size(of: model))
+        }
+        .disabled(model.engines.allSatisfy { $0.fit == .tooLarge })
     }
 
     @ViewBuilder private func told(_ shelf: SwarmShelf) -> some View {
@@ -213,7 +251,7 @@ struct ShelfControls: View {
         Task {
             defer { isAsking = false }
             let outcome = switch what {
-            case .start(let model): await app.swarm.start(model, on: peer.id, evenIfWorking: evenIfWorking)
+            case .start(let model, let engine): await app.swarm.start(model, with: engine, on: peer.id, evenIfWorking: evenIfWorking)
             case .stop: await app.swarm.stop(on: peer.id, evenIfWorking: evenIfWorking)
             case .update: await app.swarm.update(peer.id)
             }

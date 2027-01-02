@@ -7148,6 +7148,36 @@
           }
         }
       }
+    },
+    "Engine, kept there for this model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Moteur, gardé là-bas pour ce modèle"
+          }
+        }
+      }
+    },
+    "Runs now" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tourne en ce moment"
+          }
+        }
+      }
+    },
+    "Used by itself" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Utilisé d’office"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
