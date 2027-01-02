@@ -109,11 +109,18 @@ private struct CommandSettings: View {
                     CopyButton(title: "Copy", text: installation)
                 }
             }
+            if let program = Bundle.main.executablePath {
+                let line = "claude mcp add --scope user kanonotan -- \(Shell.quoted(program)) mcp"
+                LabeledContent("To add it to Claude Code (MCP)") {
+                    Text(verbatim: line).font(.callout.monospaced()).textSelection(.enabled).lineLimit(3).multilineTextAlignment(.leading)
+                    CopyButton(title: "Copy", text: line)
+                }
+            }
             if let problem = app.controlProblem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
         } header: {
             Text("Command for your agents")
         } footer: {
-            Text("With the `kanonotan` command, an agent can list your models and compare two of them while Kanonotan is open. It never stops a model that runs.")
+            Text("With the `kanonotan` command, an agent can list your models and compare two of them while Kanonotan is open. With MCP, it also sees your computers, their names, models and load, and can ask them a question. It never stops or changes a model that runs.")
         }
     }
 }

@@ -62,6 +62,23 @@ kanonotan compare <model> <model> "Write a Swift function that parses a date."
 
 The report comes as JSON: each model's answer, its speeds and its tool calls. `--no-tools`, right after `compare`, skips the tool test. A comparison takes several minutes, so give your agent enough time: it stops if the command is stopped. It is refused while a model runs, so it is mostly for agents that use a model elsewhere.
 
+`kanonotan status` tells, as JSON, what each of your computers runs and uses.
+
+### For agents, with MCP
+
+`kanonotan mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, which the agent starts by itself. For Claude Code:
+
+```bash
+claude mcp add --scope user kanonotan -- kanonotan mcp
+```
+
+| Tool | What it does |
+| --- | --- |
+| `swarm_status` | Lists your computers: the model each runs, its context, speed and load, and the other models it holds |
+| `ask` | Puts a question to one of them, or to the one that should answer first |
+
+Nothing is started, stopped or downloaded from there. What `swarm_status` tells, the names of your computers included, goes to the agent, and so to the provider of its model.
+
 The app's settings give the line that installs the command. It is a link to the app's own program.
 
 ## Build

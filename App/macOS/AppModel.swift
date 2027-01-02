@@ -541,6 +541,11 @@ import SwiftUI
 
     private func answer(_ request: ControlRequest) async -> AsyncStream<ControlReply> {
         func only(_ reply: ControlReply) -> AsyncStream<ControlReply> { AsyncStream { $0.yield(reply); $0.finish() } }
+        switch request.command {
+        case .status: return only(await status())
+        case .port: return only(port())
+        case .models, .compare: break
+        }
         // Asked again just after an interruption.
         await comparison.ending()
         await refresh()

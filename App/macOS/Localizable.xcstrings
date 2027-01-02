@@ -6824,16 +6824,6 @@
         }
       }
     },
-    "With the `kanonotan` command, an agent can list your models and compare two of them while Kanonotan is open. It never stops a model that runs." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Avec la commande `kanonotan`, un agent peut lister tes modèles et en comparer deux tant que Kanonotan est ouvert. Elle n’arrête jamais un modèle en marche."
-          }
-        }
-      }
-    },
     "Without requests" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7445,6 +7435,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il a %@ tokens de contexte, trop peu pour un agent de code : augmente-le sur cet ordinateur."
+          }
+        }
+      }
+    },
+    "With the `kanonotan` command, an agent can list your models and compare two of them while Kanonotan is open. With MCP, it also sees your computers, their names, models and load, and can ask them a question. It never stops or changes a model that runs." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec la commande `kanonotan`, un agent peut lister tes modèles et en comparer deux pendant que Kanonotan est ouvert. Avec MCP, il voit aussi tes ordinateurs, leurs noms, leurs modèles et leur charge, et peut leur poser une question. Il n’arrête et ne change jamais un modèle en service."
+          }
+        }
+      }
+    },
+    "To add it to Claude Code (MCP)" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour l’ajouter à Claude Code (MCP)"
           }
         }
       }

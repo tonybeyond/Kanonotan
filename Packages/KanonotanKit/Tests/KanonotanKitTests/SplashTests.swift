@@ -50,6 +50,7 @@ import Testing
 @Suite struct Command {
     @Test func readsItsArguments() throws {
         #expect(try ControlCommand.request(["models"]) == ControlRequest(.models))
+        #expect(try ControlCommand.request(["status"]) == ControlRequest(.status) && ControlCommand.isMeant(by: ["/A/MacOS/Kanonotan", "mcp"]))
         #expect(try ControlCommand.request(["compare", "a/b", "c/d", "--no-tools?"]) == ControlRequest(.compare, models: ["a/b", "c/d"], question: "--no-tools?"))
         #expect(try ControlCommand.request(["compare", "--no-tools", "a/b", "c/d", "Why?"])?.testsTools == false)
         #expect(try ControlCommand.request([]) == nil && ControlCommand.request(["compare", "--help"]) == nil)

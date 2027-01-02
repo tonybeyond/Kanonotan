@@ -2,7 +2,7 @@ import Foundation
 
 /// What the `kanonotan` command asks the app, as one line of JSON.
 public struct ControlRequest: Codable, Hashable, Sendable {
-    public enum Command: String, Codable, Sendable { case models, compare }
+    public enum Command: String, Codable, Sendable { case models, compare, status, port }
 
     public var command: Command
     public var models: [String] = []
@@ -19,6 +19,9 @@ public enum ControlReply: Codable, Hashable, Sendable {
     case step(String)
     case models([String])
     case comparison(ComparisonReport)
+    case status(SwarmStatus)
+    /// Where the questions of this Mac go.
+    case port(Int)
     case refused(String)
 }
 
@@ -108,9 +111,11 @@ public enum ControlCommand {
           kanonotan models                                     List the models that can be compared
           kanonotan compare [--no-tools] <model> <model> <question>
                                                                Ask two models the same question
+          kanonotan status                                     Tell what each of your computers runs and uses
+          kanonotan mcp                                        Serve an agent, which starts this by itself
 
-        Kanonotan must be open, with no model running. The answers come as JSON; the steps go to
-        the error output. A comparison takes several minutes: it stops if this command is stopped.
+        Kanonotan must be open, and no model may run for a comparison. The answers come as JSON; the
+        steps go to the error output. A comparison takes several minutes: it stops if this command is stopped.
         --no-tools skips the questions that need a tool.
         """
 
@@ -119,7 +124,7 @@ public enum ControlCommand {
     /// Whether these arguments, with the program's own name first, are for the command and not for the app.
     public static func isMeant(by arguments: [String]) -> Bool {
         if arguments.first.map({ URL(filePath: $0).lastPathComponent }) == "kanonotan" { return true }
-        return arguments.count > 1 && ["models", "compare", "help", "--help", "-h"].contains(arguments[1])
+        return arguments.count > 1 && ["models", "compare", "status", "mcp", "help", "--help", "-h"].contains(arguments[1])
     }
 
     /// Nil to show the usage.
@@ -129,6 +134,9 @@ public enum ControlCommand {
         case "models":
             guard arguments.count == 1 else { throw Misuse(message: "models takes no argument") }
             return ControlRequest(.models)
+        case "status":
+            guard arguments.count == 1 else { throw Misuse(message: "status takes no argument") }
+            return ControlRequest(.status)
         case "compare":
             var words = Array(arguments.dropFirst())
             // Before the models only: a question may hold anything.
@@ -147,6 +155,11 @@ public enum ControlCommand {
         func tell(_ text: String) { try? FileHandle.standardError.write(contentsOf: Data((text + "\n").utf8)) }
         func show(_ text: String) throws { try FileHandle.standardOutput.write(contentsOf: Data((text + "\n").utf8)) }
         do {
+            if arguments.dropFirst().first == "mcp" {
+                guard arguments.count == 2 else { throw Misuse(message: "mcp takes no argument") }
+                AgentServer.run(version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0", socket: socket)
+                return 0
+            }
             guard let request = try request(Array(arguments.dropFirst())) else { try show(usage); return 0 }
             var code: Int32?
             try ControlSocket.ask(request, at: socket) { reply in
@@ -156,6 +169,8 @@ public enum ControlCommand {
                     if models.isEmpty { tell("No model to compare. Download one in Kanonotan.") } else { try show(models.joined(separator: "\n")) }
                     code = 0
                 case .comparison(let report): try show(json(report)); code = report.isDone ? 0 : 1
+                case .status(let status): try show(status.json()); code = 0
+                case .port(let port): try show(String(port)); code = 0
                 case .refused(let reason): tell("error: " + reason); code = 1
                 }
             }
