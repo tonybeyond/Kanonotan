@@ -71,7 +71,7 @@ struct SetupSheet: View {
                     Picker("Model", selection: Binding { pick.map { Key(model: $0.model.key, engine: $0.way.engine) } } set: { choose($0, on: id, shelf) }) {
                         Text("Leave as it is").tag(Key?.none)
                         ForEach(shelf.models, id: \.key) { model in
-                            ForEach(model.engines.filter { $0.context != nil }, id: \.self) { way in
+                            ForEach(model.engines.filter(\.suitsAgents), id: \.self) { way in
                                 Text(verbatim: "\(model.title) · \(way.engine?.title ?? "")").tag(Key?.some(Key(model: model.key, engine: way.engine)))
                             }
                         }
@@ -89,7 +89,7 @@ struct SetupSheet: View {
             }
             if let pick { Text(Self.words(pick)).font(.callout).monospacedDigit().foregroundStyle(.secondary) }
             if let shelf {
-                if !shelf.models.contains(where: { $0.engines.contains { $0.context != nil } }) {
+                if !shelf.models.contains(where: { $0.engines.contains(where: \.suitsAgents) }) {
                     Text(shelf.models.isEmpty || shelf.models.contains { !$0.engines.isEmpty } ? "It holds no model that fits with ease: download one from the page of a model." : "Kanonotan 0.21 or later is needed there.").font(.callout).foregroundStyle(.orange)
                 }
                 state(id, shelf, pick)
@@ -143,7 +143,7 @@ struct SetupSheet: View {
             let number = wait.tokensPerSecond.formatted(.number.precision(.significantDigits(1...2)))
             return wait.isMeasured ? String(localized: "reads \(number) tokens/s") : String(localized: "reads about \(number) tokens/s, an estimate")
         }
-        return [pick.model.size.formatted(.byteCount(style: .file)), pick.way.context.map { String(localized: "\($0.formatted()) tokens of context") }, speed,
+        return [pick.model.size.formatted(.byteCount(style: .file)), pick.way.context.map { String(localized: "\($0.formatted()) tokens of context") } ?? String(localized: "context chosen by \(pick.way.engine?.title ?? "")"), speed,
                 pick.model.isReliable == false ? String(localized: "fails some calls of tools") : nil].compactMap(\.self).joined(separator: " · ")
     }
 

@@ -42,12 +42,11 @@ extension AppModel: SwarmHouse {
         let served = all.first(where: isServing)
         let models = all.map { model in
             let usual = engine(for: model), ways = engines(for: model).sorted { $0 == usual && $1 != usual }
-            return SwarmShelf.Model(key: model.key, title: model.title, size: size(of: model), verdict: fit(model).verdict, ways: ways.map { way in
-                .init(way, verdict: fit(model, with: way).verdict, context: SwarmPlan.context(now: context(of: model), maximum: shape(of: model)?.maximumContext) { fit(model, with: way, context: $0).verdict == .comfortable })
-            }, wait: wait(model.name, shape: shape(of: model)), isReliable: facts[model.name]?.tools?.isReliable)
+            return SwarmShelf.Model(key: model.key, title: model.title, size: size(of: model), verdict: fit(model).verdict, ways: ways.map { way(of: model, with: $0) },
+                                    wait: wait(model.name, shape: shape(of: model)), isReliable: facts[model.name]?.tools?.isReliable)
         }
         return SwarmShelf(models: models, step: step, title: served?.title ?? (server.isRunning ? server.model : nil), key: served?.key,
-                          engine: server.isRunning ? server.engine : nil, context: served.map(context), update: ownVersion)
+                          engine: server.isRunning ? server.engine : nil, context: served.flatMap { context(of: $0, with: server.engine) }, update: ownVersion)
     }
 
     /// The user of each Mac decides for it.
@@ -78,7 +77,7 @@ extension AppModel: SwarmHouse {
         guard let model = startable.first(where: { $0.key == key }) else { return .gone }
         if let asked, !engines(for: model).contains(asked) { return .gone }
         let serves = isServing(model)
-        let isOther = context.map { $0 != self.context(of: model) } ?? false
+        let isOther = context.map { $0 != self.context(of: model, with: asked ?? engine(for: model)) } ?? false
         guard !serves || asked != nil && asked != server.engine || isOther else { return nil }
         if let context, !(SwarmPlan.least...1 << 24).contains(context) { return .gone }
         // The app is about to quit.
@@ -114,8 +113,18 @@ extension AppModel: SwarmHouse {
 
     private func shape(of model: Startable) -> ModelShape? { switch model { case .installed(let id): cached(id)?.shape; case .local(let model): model.shape } }
 
-    /// The one it starts with, as set or by itself.
-    private func context(of model: Startable) -> Int { min(settings[model.name]?.context ?? Self.defaultContext, shape(of: model)?.maximumContext ?? .max) }
+    /// The one it starts with. Nil where nothing is set and the engine chooses, as Splash does.
+    private func context(of model: Startable, with engine: Engine?) -> Int? {
+        (settings[model.name]?.context ?? (engine == .llama ? Self.defaultContext : nil)).map { min($0, shape(of: model)?.maximumContext ?? .max) }
+    }
+
+    private func way(of model: Startable, with engine: Engine) -> SwarmShelf.Way {
+        let now = context(of: model, with: engine), tried = now ?? Self.defaultContext
+        let advised = SwarmPlan.context(now: tried, maximum: shape(of: model)?.maximumContext) { fit(model, with: engine, context: $0).verdict == .comfortable }
+        // Left to Splash, it stays so where the usual one is comfortable.
+        let isOpen = now == nil && advised == tried
+        return .init(engine, verdict: fit(model, with: engine).verdict, context: isOpen ? nil : advised, suitsAgents: advised != nil)
+    }
 
     private func fit(_ model: Startable, with engine: Engine? = nil, context: Int? = nil) -> MemoryFit {
         var other = settings[model.name] ?? ServeSettings()

@@ -91,10 +91,16 @@ public struct SwarmShelf: Codable, Hashable, Sendable {
         /// Kept as it came: a later version may know others.
         private let name: String
         private let verdict: String
-        /// The one to run an agent with, in tokens. Nil where there is no comfortable room for one.
+        /// The one to run an agent with, in tokens. Nil where the engine chooses it.
         public let context: Int?
+        private let isRoomy: Bool?
 
-        public init(_ engine: Engine, verdict: MemoryFit.Verdict, context: Int? = nil) { (name, self.verdict, self.context) = (engine.rawValue, verdict.rawValue, context) }
+        public init(_ engine: Engine, verdict: MemoryFit.Verdict, context: Int? = nil, suitsAgents: Bool = false) {
+            (name, self.verdict, self.context, isRoomy) = (engine.rawValue, verdict.rawValue, context, suitsAgents)
+        }
+
+        /// Whether an agent can work there, and the model fits with ease.
+        public var suitsAgents: Bool { isRoomy == true }
 
         public var engine: Engine? { Engine(rawValue: name) }
         public var fit: MemoryFit.Verdict { MemoryFit.Verdict(rawValue: verdict) ?? .unknown }
@@ -141,6 +147,7 @@ public struct SwarmShelf: Codable, Hashable, Sendable {
     public var key: String?
     /// That of the model that is served. Since 0.21.
     private var engineName: String?
+    /// As set for that model. Nil where its engine chose it.
     public var context: Int?
     public var update: SwarmUpdate
 

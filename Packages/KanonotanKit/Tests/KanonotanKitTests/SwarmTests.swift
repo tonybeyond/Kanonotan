@@ -323,6 +323,6 @@ extension Swarm {
         let old: SwarmShelf = try read(#"{"models":[{"key":"k","title":"t","size":1,"verdict":"tight"}],"step":{"ready":{}},"key":"k","title":"t","update":{"version":"0.20","build":22,"isAllowed":false,"hasFeed":true,"step":{"idle":{}}}}"#)
         #expect(old.engine == nil && old.models[0].engines.isEmpty && old.models[0].fit == .tight && old.isRunning)
         let later: SwarmShelf.Model = try read(#"{"key":"k","title":"t","size":1,"verdict":"tight","ways":[{"name":"other","verdict":"tight"},{"name":"llama","verdict":"new"}]}"#)
-        #expect(later.engines.map(\.engine) == [.llama] && later.engines[0].fit == .unknown && later.wait == nil && later.engines[0].context == nil)
+        #expect(later.engines.map(\.engine) == [.llama] && later.engines[0].fit == .unknown && later.wait == nil && later.engines[0].context == nil && !later.engines[0].suitsAgents)
     }
 }

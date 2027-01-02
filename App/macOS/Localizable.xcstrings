@@ -7428,6 +7428,16 @@
           }
         }
       }
+    },
+    "context chosen by %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "contexte choisi par %@"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -6,7 +6,7 @@ import Testing
     private let large = UUID(), small = UUID()
 
     private func model(_ name: String, _ gigabytes: Double, _ reading: Double?, reliable: Bool? = nil, context: Int? = 131_072, engine: Engine = .splash) -> SwarmShelf.Model {
-        SwarmShelf.Model(key: name, title: name, size: Int64(gigabytes * 1e9), verdict: context == nil ? .tight : .comfortable, ways: [.init(engine, verdict: context == nil ? .tight : .comfortable, context: context)],
+        SwarmShelf.Model(key: name, title: name, size: Int64(gigabytes * 1e9), verdict: context == nil ? .tight : .comfortable, ways: [.init(engine, verdict: context == nil ? .tight : .comfortable, context: context, suitsAgents: context != nil)],
                          wait: reading.flatMap(AgentWait.init(measured:)), isReliable: reliable)
     }
     private func shelf(_ models: [SwarmShelf.Model], step: SwarmShelf.Step = .stopped, key: String? = nil, engine: Engine? = nil, context: Int? = nil) -> SwarmShelf {
@@ -31,6 +31,17 @@ import Testing
         let bad = model("bad", 40, 500, reliable: false), good = model("good", 20, 500, reliable: true), untried = model("untried", 15, 500)
         #expect(SwarmPlan([large: shelf([bad, good, untried])]).picks[large]?.model.key == "good")
         #expect(SwarmPlan([large: shelf([bad])]).picks[large]?.model.key == "bad")
+    }
+
+    @Test func prefersRoomForTheWork() {
+        // Seen on two real Macs: the largest model had 32K, of which Claude Code takes 26,500 at once.
+        let cramped = model("cramped", 43, 900, context: 32_768), ample = model("ample", 21, 900, context: 65_536)
+        #expect(SwarmPlan([large: shelf([cramped, ample])]).picks[large]?.model.key == "ample")
+        #expect(SwarmPlan([large: shelf([cramped])]).picks[large]?.model.key == "cramped")
+        // The context that the engine chooses is no lack of room, and nothing to change.
+        let own = SwarmShelf.Model(key: "own", title: "own", size: 30_000_000_000, verdict: .comfortable, ways: [.init(.splash, verdict: .comfortable, suitsAgents: true)])
+        let pick = SwarmPlan([large: shelf([ample, own])]).picks[large]
+        #expect(pick?.model.key == "own" && pick?.isDone(on: shelf([], step: .ready, key: "own", engine: .splash)) == true)
     }
 
     @Test func leavesOutAMacWithNothingToPropose() {

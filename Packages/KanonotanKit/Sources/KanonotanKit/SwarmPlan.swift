@@ -45,13 +45,16 @@ public struct SwarmPlan: Hashable, Sendable {
     private struct Candidate {
         let model: SwarmShelf.Model, way: SwarmShelf.Way
         var speed: Double { model.wait?.tokensPerSecond ?? 0 }
+        /// Below, the start of a Claude Code session leaves little for the work itself.
+        var isAmple: Bool { way.context ?? .max >= 65_536 }
     }
 
-    /// Those with room for an agent. One that fails the calls of tools only serves where there is no other.
+    /// Those with room for an agent. One with little room, or that fails the calls of tools, only serves where there is no other.
     private static func suited(_ shelf: SwarmShelf) -> [Candidate] {
-        let all = shelf.models.compactMap { model in model.engines.first { $0.context != nil }.map { Candidate(model: model, way: $0) } }
-        let sound = all.filter { $0.model.isReliable != false }
-        return sound.isEmpty ? all : sound
+        let all = shelf.models.compactMap { model in model.engines.first(where: \.suitsAgents).map { Candidate(model: model, way: $0) } }
+        let ample = all.filter(\.isAmple), roomy = ample.isEmpty ? all : ample
+        let sound = roomy.filter { $0.model.isReliable != false }
+        return sound.isEmpty ? roomy : sound
     }
 
     /// Of those about as large, the quickest.
