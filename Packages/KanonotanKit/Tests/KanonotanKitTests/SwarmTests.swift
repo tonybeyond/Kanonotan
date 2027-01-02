@@ -142,20 +142,20 @@ extension Swarm {
     func own(_ id: UUID) -> SwarmPeer? { SwarmPeer(id: id, name: name, addresses: ["127.0.0.1"], port: port, certificate: authority.pem) }
     func play(_ role: SwarmControl.Role, refusal: String?) { self.refusal = refusal }
     func room(for model: SwarmModel) -> SwarmRoom { SwarmRoom(verdict: verdict, hasDisk: true, hasSplash: true, step: downloads.contains(model.id) ? .running(0.5) : .absent) }
-    var models = [SwarmShelf.Model(key: "splash a/b", title: "a/b", size: 8, verdict: .comfortable, ways: [.init(.splash, verdict: .comfortable), .init(.llama, verdict: .tight)])], served: String?, engine: Engine?, isWorking = false
+    var models = [SwarmShelf.Model(key: "splash a/b", title: "a/b", size: 8, verdict: .comfortable, ways: [.init(.splash, verdict: .comfortable), .init(.llama, verdict: .tight)])], served: String?, engine: Engine?, context: Int?, isWorking = false
     var journal = RequestJournal()
     func requests() -> RequestDigest { RequestDigest(journal, model: served, load: now, now: .now - 3_600) }
-    func shelf() -> SwarmShelf { SwarmShelf(models: models, step: served == nil ? .stopped : .ready, title: served, key: served, engine: engine, update: version) }
+    func shelf() -> SwarmShelf { SwarmShelf(models: models, step: served == nil ? .stopped : .ready, title: served, key: served, engine: engine, context: context, update: version) }
     var version = SwarmUpdate(version: "0.19", build: 20, isAllowed: false, hasFeed: true)
     func update() -> SwarmObstacle? {
         guard version.isAllowed else { return .notAllowed }
         version.step = .checking
         return nil
     }
-    func start(shelved key: String, engine: Engine?, evenIfWorking: Bool) -> SwarmObstacle? {
+    func start(shelved key: String, engine: Engine?, context: Int?, evenIfWorking: Bool) -> SwarmObstacle? {
         guard models.contains(where: { $0.key == key }) else { return .gone }
         if isWorking, !evenIfWorking { return .working }
-        (served, self.engine) = (key, engine ?? .splash)
+        (served, self.engine, self.context) = (key, engine ?? .splash, context)
         return nil
     }
     func stop(evenIfWorking: Bool) -> SwarmObstacle? {
@@ -283,7 +283,8 @@ extension Swarm {
         #expect(a.control.shelves[b.control.id]??.step == .ready && a.served == nil)
         // With the engine that the user picks, when there is a choice.
         #expect(a.control.shelves[b.control.id]??.engine == .splash && a.control.shelves[b.control.id]??.models.first?.engines.map(\.engine) == [.splash, .llama])
-        #expect(await a.control.start(model, with: .llama, on: b.control.id) == .done && a.control.shelves[b.control.id]??.engine == .llama)
+        #expect(await a.control.start(model, with: .llama, context: 65_536, on: b.control.id) == .done && a.control.shelves[b.control.id]??.engine == .llama)
+        #expect(a.control.shelves[b.control.id]??.context == 65_536)
         b.isWorking = true
         #expect(await a.control.stop(on: b.control.id) == .hindered(.working) && b.served == model.key)
         #expect(await a.control.stop(on: b.control.id, evenIfWorking: true) == .done && b.served == nil)
@@ -315,13 +316,13 @@ extension Swarm {
     /// A Mac of 0.19 or 0.20 names no engine, and one of a later version may name others.
     @Test func startsAcrossVersions() throws {
         func read<T: Decodable>(_ text: String, _: T.Type = T.self) throws -> T { try JSONDecoder().decode(T.self, from: Data(text.utf8)) }
-        #expect(try read(#"{"start":{"_0":"splash a/b","evenIfWorking":true}}"#) == SwarmMessage.start("splash a/b", evenIfWorking: true, engine: nil))
+        #expect(try read(#"{"start":{"_0":"splash a/b","evenIfWorking":true}}"#) == SwarmMessage.start("splash a/b", evenIfWorking: true, engine: nil, context: nil))
         // What an older one reads is as it was: the word is only there where an engine was picked, which it never proposes.
-        let plain = try JSONEncoder().encode(SwarmMessage.start("splash a/b", evenIfWorking: false, engine: nil))
-        #expect(!String(decoding: plain, as: UTF8.self).contains("engine"))
+        let plain = try JSONEncoder().encode(SwarmMessage.start("splash a/b", evenIfWorking: false, engine: nil, context: nil))
+        #expect(!String(decoding: plain, as: UTF8.self).contains(/engine|context/))
         let old: SwarmShelf = try read(#"{"models":[{"key":"k","title":"t","size":1,"verdict":"tight"}],"step":{"ready":{}},"key":"k","title":"t","update":{"version":"0.20","build":22,"isAllowed":false,"hasFeed":true,"step":{"idle":{}}}}"#)
         #expect(old.engine == nil && old.models[0].engines.isEmpty && old.models[0].fit == .tight && old.isRunning)
         let later: SwarmShelf.Model = try read(#"{"key":"k","title":"t","size":1,"verdict":"tight","ways":[{"name":"other","verdict":"tight"},{"name":"llama","verdict":"new"}]}"#)
-        #expect(later.engines.map(\.engine) == [.llama] && later.engines[0].fit == .unknown)
+        #expect(later.engines.map(\.engine) == [.llama] && later.engines[0].fit == .unknown && later.wait == nil && later.engines[0].context == nil)
     }
 }

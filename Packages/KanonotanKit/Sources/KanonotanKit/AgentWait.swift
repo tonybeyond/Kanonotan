@@ -12,9 +12,12 @@ public struct AgentWait: Hashable, Sendable {
     public let tokensPerSecond: Double
     public let isMeasured: Bool
 
-    public init?(measured: Double) {
-        guard measured.isFinite, measured > 0 else { return nil }
-        (tokensPerSecond, isMeasured) = (measured, true)
+    public init?(measured: Double) { self.init(told: measured, isMeasured: true) }
+
+    /// As another Mac tells it.
+    init?(told: Double, isMeasured: Bool) {
+        guard told.isFinite, told > 0 else { return nil }
+        (tokensPerSecond, self.isMeasured) = (told, isMeasured)
     }
 
     /// A rough estimate, drawn through two models measured on the 14 GPU cores of an M3 Pro: a dense 27B,

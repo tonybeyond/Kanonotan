@@ -7178,6 +7178,256 @@
           }
         }
       }
+    },
+    "Asking your Macs what they hold…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demande à tes Mac ce qu’ils ont…"
+          }
+        }
+      }
+    },
+    "One Large, the Others Quick" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un gros, les autres rapides"
+          }
+        }
+      }
+    },
+    "One Mac gets the largest model that it holds with ease, for what is hard. The others get the largest one that reads the start of a Claude Code session within 75 seconds. The size stands for the quality, which Kanonotan does not know: pick another model where you know better." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un Mac reçoit le plus gros modèle qui y tient à l’aise, pour ce qui est difficile. Les autres reçoivent le plus gros de ceux qui lisent le début d’une session Claude Code en 75 secondes au plus. La taille tient lieu de qualité, que Kanonotan ne connaît pas : prends un autre modèle là où tu sais mieux."
+          }
+        }
+      }
+    },
+    "For what is hard" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour ce qui est difficile"
+          }
+        }
+      }
+    },
+    "For the rest" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour le reste"
+          }
+        }
+      }
+    },
+    "Model to ask for" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modèle à demander"
+          }
+        }
+      }
+    },
+    "With the second name, Kanonotan chooses the computer, by the rule of the Computers page. It may be the large one." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Avec le second nom, Kanonotan choisit l’ordinateur, selon la règle de la page Ordinateurs. Ce peut être le gros."
+          }
+        }
+      }
+    },
+    "Close" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fermer"
+          }
+        }
+      }
+    },
+    "Apply" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Appliquer"
+          }
+        }
+      }
+    },
+    "Leave as it is" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Laisser tel quel"
+          }
+        }
+      }
+    },
+    "The large one" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le gros"
+          }
+        }
+      }
+    },
+    "Quick" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rapide"
+          }
+        }
+      }
+    },
+    "The quickest it has" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le plus rapide qu’il a"
+          }
+        }
+      }
+    },
+    "It holds no model that fits with ease: download one from the page of a model." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’a aucun modèle qui tient à l’aise : télécharges-en un depuis la page d’un modèle."
+          }
+        }
+      }
+    },
+    "Kanonotan 0.21 or later is needed there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il lui faut Kanonotan 0.21 ou plus récent."
+          }
+        }
+      }
+    },
+    "It is answering somebody, and was left alone. Apply again later." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il répond à quelqu’un : rien n’y a changé. Applique de nouveau plus tard."
+          }
+        }
+      }
+    },
+    "Runs already" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tourne déjà"
+          }
+        }
+      }
+    },
+    "Its model is quick: keep it" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son modèle est rapide : garde-le"
+          }
+        }
+      }
+    },
+    "Its model reads slowly: a smaller one would serve better. Change it on that computer." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son modèle lit lentement : un plus petit conviendrait mieux. Change-le sur cet ordinateur."
+          }
+        }
+      }
+    },
+    "Its model is changed on that computer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Son modèle se change sur cet ordinateur"
+          }
+        }
+      }
+    },
+    "reads %@ tokens/s" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lit %@ tokens/s"
+          }
+        }
+      }
+    },
+    "reads about %@ tokens/s, an estimate" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "lit environ %@ tokens/s, une estimation"
+          }
+        }
+      }
+    },
+    "fails some calls of tools" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "rate certains appels d’outils"
+          }
+        }
+      }
+    },
+    "Suggest a Setup…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Proposer une configuration…"
+          }
+        }
+      }
+    },
+    "Starting…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Démarrage…"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

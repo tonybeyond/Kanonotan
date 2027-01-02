@@ -23,7 +23,7 @@ import Observation
     func requests() -> RequestDigest
     func shelf() -> SwarmShelf
     /// Starts one of the models of the shelf, in place of the one that runs. Nil once it is under way.
-    func start(shelved key: String, engine: Engine?, evenIfWorking: Bool) -> SwarmObstacle?
+    func start(shelved key: String, engine: Engine?, context: Int?, evenIfWorking: Bool) -> SwarmObstacle?
     func stop(evenIfWorking: Bool) -> SwarmObstacle?
     /// Installs the latest version of the app here, where the user allowed it. Nil once it is under way.
     func update() -> SwarmObstacle?
@@ -312,8 +312,8 @@ import Observation
             return .requests(house.requests())
         case .shelf:
             return .shelf(house.shelf())
-        case .start(let key, let evenIfWorking, let engine):
-            return house.start(shelved: key, engine: engine, evenIfWorking: evenIfWorking).map(SwarmReply.hindered) ?? .shelf(house.shelf())
+        case .start(let key, let evenIfWorking, let engine, let context):
+            return house.start(shelved: key, engine: engine, context: context, evenIfWorking: evenIfWorking).map(SwarmReply.hindered) ?? .shelf(house.shelf())
         case .stop(let evenIfWorking):
             return house.stop(evenIfWorking: evenIfWorking).map(SwarmReply.hindered) ?? .shelf(house.shelf())
         case .update:
@@ -435,8 +435,8 @@ import Observation
 
     public func lookAtShelf(of peer: UUID) async { _ = await ask(.shelf, peer) }
 
-    public func start(_ model: SwarmShelf.Model, with engine: Engine? = nil, on peer: UUID, evenIfWorking: Bool = false) async -> Outcome {
-        await ask(.start(model.key, evenIfWorking: evenIfWorking, engine: engine), peer)
+    public func start(_ model: SwarmShelf.Model, with engine: Engine? = nil, context: Int? = nil, on peer: UUID, evenIfWorking: Bool = false) async -> Outcome {
+        await ask(.start(model.key, evenIfWorking: evenIfWorking, engine: engine, context: context), peer)
     }
 
     public func stop(on peer: UUID, evenIfWorking: Bool = false) async -> Outcome { await ask(.stop(evenIfWorking: evenIfWorking), peer) }

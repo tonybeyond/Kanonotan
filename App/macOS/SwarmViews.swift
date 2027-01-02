@@ -42,10 +42,12 @@ extension AppModel: SwarmHouse {
         let served = all.first(where: isServing)
         let models = all.map { model in
             let usual = engine(for: model), ways = engines(for: model).sorted { $0 == usual && $1 != usual }
-            return SwarmShelf.Model(key: model.key, title: model.title, size: size(of: model), verdict: fit(model).verdict, ways: ways.map { .init($0, verdict: fit(model, with: $0).verdict) })
+            return SwarmShelf.Model(key: model.key, title: model.title, size: size(of: model), verdict: fit(model).verdict, ways: ways.map { way in
+                .init(way, verdict: fit(model, with: way).verdict, context: SwarmPlan.context(now: context(of: model), maximum: shape(of: model)?.maximumContext) { fit(model, with: way, context: $0).verdict == .comfortable })
+            }, wait: wait(model.name, shape: shape(of: model)), isReliable: facts[model.name]?.tools?.isReliable)
         }
         return SwarmShelf(models: models, step: step, title: served?.title ?? (server.isRunning ? server.model : nil), key: served?.key,
-                          engine: server.isRunning ? server.engine : nil, update: ownVersion)
+                          engine: server.isRunning ? server.engine : nil, context: served.map(context), update: ownVersion)
     }
 
     /// The user of each Mac decides for it.
@@ -71,19 +73,22 @@ extension AppModel: SwarmHouse {
             && machines.reports.values.allSatisfy { $0.running == 0 }
     }
 
-    func start(shelved key: String, engine asked: Engine?, evenIfWorking: Bool) -> SwarmObstacle? {
+    func start(shelved key: String, engine asked: Engine?, context: Int?, evenIfWorking: Bool) -> SwarmObstacle? {
         // Only what this Mac itself would propose.
         guard let model = startable.first(where: { $0.key == key }) else { return .gone }
         if let asked, !engines(for: model).contains(asked) { return .gone }
         let serves = isServing(model)
-        guard !serves || asked != nil && asked != server.engine else { return nil }
+        let isOther = context.map { $0 != self.context(of: model) } ?? false
+        guard !serves || asked != nil && asked != server.engine || isOther else { return nil }
+        if let context, !(SwarmPlan.least...1 << 24).contains(context) { return .gone }
         // The app is about to quit.
         guard appUpdater?.remote != .installing else { return .busy }
         if let obstacle = obstacle(evenIfWorking) { return obstacle }
-        guard fit(model, with: asked).verdict != .tooLarge else { return .tooLarge }
+        guard fit(model, with: asked, context: context).verdict != .tooLarge else { return .tooLarge }
         let port = UserDefaults.standard.object(forKey: "port") as? Int ?? 8000
         // Kept as if it were chosen on the page of the model here: it then starts again with the same one.
         if let asked, asked != engine(for: model) { settings(for: model.name).wrappedValue.engine = asked }
+        if let context, isOther { settings(for: model.name).wrappedValue.context = context }
         if server.isRunning { change(to: model, port: port, again: serves) } else { launch(model, port: port) }
         return nil
     }
@@ -107,9 +112,15 @@ extension AppModel: SwarmHouse {
         }
     }
 
-    private func fit(_ model: Startable, with engine: Engine? = nil) -> MemoryFit {
-        let shape: ModelShape? = switch model { case .installed(let id): cached(id)?.shape; case .local(let model): model.shape }
-        return fit(model.name, size: size(of: model), shape: shape, engine: engine ?? self.engine(for: model))
+    private func shape(of model: Startable) -> ModelShape? { switch model { case .installed(let id): cached(id)?.shape; case .local(let model): model.shape } }
+
+    /// The one it starts with, as set or by itself.
+    private func context(of model: Startable) -> Int { min(settings[model.name]?.context ?? Self.defaultContext, shape(of: model)?.maximumContext ?? .max) }
+
+    private func fit(_ model: Startable, with engine: Engine? = nil, context: Int? = nil) -> MemoryFit {
+        var other = settings[model.name] ?? ServeSettings()
+        if let context { other.context = context }
+        return fit(model.name, size: size(of: model), shape: shape(of: model), settings: other, engine: engine ?? self.engine(for: model))
     }
 }
 

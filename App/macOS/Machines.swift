@@ -337,6 +337,7 @@ struct MachinesView: View {
     @State private var removed: Node?
     @State private var chosen: Machines.Row.ID?
     @State private var problem: String?
+    @State private var isSettingUp = false
 
     private struct Edited: Identifiable {
         let node: Node?
@@ -355,6 +356,7 @@ struct MachinesView: View {
         .navigationTitle("Computers")
         .onAppear { port = machines.port }
         .sheet(item: $edited) { MachineEditor(node: $0.node) }
+        .sheet(isPresented: $isSettingUp) { SetupSheet() }
         .confirmationDialog("Remove this computer?", isPresented: Binding { removed != nil } set: { if !$0 { removed = nil } }, presenting: removed) { node in
             Button("Remove", role: .destructive) { attempt { if node.isPaired == true { try app.swarm.remove(node.id) } else { try machines.remove(node) } } }
         } message: { node in
@@ -436,6 +438,7 @@ struct MachinesView: View {
             }
             HStack {
                 Button("Add a Computer…", systemImage: "plus") { edited = Edited(node: nil) }
+                if app.swarm.role != .alone, !isSecondary { Button("Suggest a Setup…", systemImage: "wand.and.stars") { isSettingUp = true } }
                 Spacer()
                 shifts(chosen, hasKeys: true).labelStyle(.iconOnly)
             }
