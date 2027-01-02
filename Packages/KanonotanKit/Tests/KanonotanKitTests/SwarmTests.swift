@@ -214,7 +214,12 @@ extension Swarm {
         b.control.choose(a.control.id)
         #expect(await soon { a.control.role == .primary && c.control.role == .secondary(a.control.id) })
         #expect(b.refusal?.contains("A, at https://127.0.0.1:\(a.port)/v1") == true && a.refusal == nil)
-        #expect([a.asks(b), a.asks(c), b.asks(c), b.asks(a)] == [200, 200, 403, 200])
+        // One by one, to tell which failed: it did once in some thirty runs, without a known reason.
+        let answers = (a.asks(b), a.asks(c), b.asks(c), b.asks(a))
+        #expect(answers.0 == 200)
+        #expect(answers.1 == 200)
+        #expect(answers.2 == 403)
+        #expect(answers.3 == 200)
         // One model for all those that can take it.
         c.verdict = .tooLarge
         let model = SwarmModel(id: "a/b:Q4", size: 1, shape: nil)
