@@ -152,7 +152,7 @@ public struct CacheUse: Hashable, Sendable {
             // Splash itself refuses the pages of the web and the names it is not told; llama.cpp does not.
             try relay(.guarded)
             let target = try links.target(of: files, textOnly: settings.textOnly)
-            let command = runtime.serve(files: target, maximumContext: files.shape?.maximumContext, port: enginePort, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
+            let command = runtime.serve(files: target, parts: files.files, maximumContext: files.shape?.maximumContext, port: enginePort, settings: settings, owner: ProcessInfo.processInfo.processIdentifier)
             return try Program(command, log: output)
         }
     }

@@ -47,6 +47,8 @@ import SwiftUI
     private(set) var runtime: SplashRuntime?
     /// For the models Splash does not run.
     private(set) var llama = LlamaRuntime.find()
+    /// Those made for one architecture, by its name.
+    private(set) var recipes = AppModel.findRecipes()
     var selection: Item? = .server
 
     private let store = SettingsStore(file: folder.appending(path: "settings.json"))
@@ -255,7 +257,7 @@ import SwiftUI
     /// Splash may have been installed, or models changed, while another app was in front.
     func refresh() async {
         if runtime == nil { runtime = .find(); library.runtime = runtime }
-        llama = .find()
+        (llama, recipes) = (.find(), Self.findRecipes())
         if library.current == nil { await library.refresh() }
         if local.copy == nil { await local.refresh() }
         splashVersion = runtime?.version
@@ -431,13 +433,28 @@ import SwiftUI
     /// Whether llama.cpp may run it: only its first try tells for sure.
     static func suitsLlama(_ model: LocalModel) -> Bool { !model.isMLX && model.isComplete && model.isSpeedUp != true }
 
+    private static let engines = folder.appending(path: "engines")
+    private static func findRecipes() -> [String: LlamaRuntime] { LlamaRecipe.all.reduce(into: [:]) { $0[$1.id] = $1.runtime(in: engines) } }
+
+    /// The one that fits this model: the official one would refuse an architecture that has its own.
+    func llama(for model: LocalModel) -> LlamaRuntime? { LlamaRecipe.of(model.architecture).map { recipes[$0.id] } ?? llama }
+
+    private func runsWithLlama(_ model: LocalModel) -> Bool { Self.suitsLlama(model) && llama(for: model) != nil }
+
+    func installer(_ recipe: LlamaRecipe) throws -> URL { try recipe.writeInstaller(in: Self.folder.appending(path: "agents"), engines: Self.engines, homebrew: SplashRuntime.homebrew()) }
+
+    func remove(_ recipe: LlamaRecipe) throws {
+        try recipe.remove(from: Self.engines)
+        recipes = Self.findRecipes()
+    }
+
     /// Those that can run it now, the usual one first.
     func engines(for model: Startable) -> [Engine] {
         switch model {
-        case .installed(let id): (runtime == nil ? [] : [.splash]) + (llama != nil && cached(id).map(Self.suitsLlama) == true ? [.llama] : [])
+        case .installed(let id): (runtime == nil ? [] : [.splash]) + (cached(id).map(runsWithLlama) == true ? [.llama] : [])
         case .local(let model):
             // Splash only starts by itself what it lists of the cache.
-            (runtime != nil && model.isSupported != false && model.place.kind != .splash ? [.splash] : []) + (llama != nil && Self.suitsLlama(model) ? [.llama] : [])
+            (runtime != nil && model.isSupported != false && model.place.kind != .splash ? [.splash] : []) + (runsWithLlama(model) ? [.llama] : [])
         }
     }
 
@@ -617,7 +634,7 @@ import SwiftUI
         func suited(_ name: String, _ architecture: String?) -> ServeSettings { (other ?? settings[name] ?? ServeSettings()).suiting(reasoning(name, architecture: architecture)) }
         if engine == .llama {
             let (files, local): (LocalModel?, LocalModel?) = switch model { case .installed(let id): (cached(id), nil); case .local(let model): (model, model) }
-            guard let llama, let files else { return }
+            guard let files, let llama = llama(for: files) else { return }
             return server.start(model.name, local: local, files: files, port: port, settings: suited(model.name, files.architecture), runtime: llama)
         }
         guard let runtime else { return }

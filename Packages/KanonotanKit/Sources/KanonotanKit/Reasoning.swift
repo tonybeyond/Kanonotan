@@ -30,6 +30,7 @@ public struct Reasoning: Codable, Hashable, Sendable {
         case "muse_glimmer": self.init(efforts: ["low", "medium", "high", "xhigh"], canTurnOff: false, usual: "xhigh")
         case "nemochonk", "mistral_large5": self.init(efforts: ["low", "high", "max"], canTurnOff: false, usual: "high")
         case "inkling2", "inkling2_loop": self.init(efforts: Self.all, canTurnOff: false)
+        case "dory2": self.init(efforts: [], canTurnOff: true)
         case "flint": self.init(efforts: [], canTurnOff: false)
         // One architecture for two generations.
         case .some where name.contains("Qwen3.8"): self.init(efforts: ["low", "medium", "xhigh"], canTurnOff: true, usual: "xhigh")

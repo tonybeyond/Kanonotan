@@ -9,6 +9,8 @@ struct SettingsForm: View {
     var reasoning: Reasoning?
     /// What it does not have is not shown.
     var engine = Engine.splash
+    /// For a model with its own llama.cpp.
+    var recipe: LlamaRecipe?
 
     private var efforts: [String] { reasoning?.choices ?? ["none"] + Reasoning.all }
 
@@ -89,8 +91,18 @@ struct SettingsForm: View {
                 }
             }
             NumberRow("Thinking limit (tokens)", $settings.thinkingBudget, bad: settings.problems.contains(.thinkingBudget))
+            if let recipe, settings.thinkingBudget == nil { Text("Left on Automatic, it stops thinking after \(recipe.usualThinking.formatted()) tokens: it can otherwise think for minutes about a small request.").font(.callout).foregroundStyle(.secondary) }
         }
         Section("Speed") {
+            if let recipe {
+                Picker(selection: $settings.loops) {
+                    Text("Automatic (\(recipe.usualLoops.formatted()))").tag(Int?.none)
+                    ForEach(Array(recipe.loops), id: \.self) { Text($0.formatted()).tag(Int?.some($0)) }
+                } label: {
+                    Text("Passes through the model")
+                    Text("More passes make better answers, and slower ones.")
+                }
+            }
             NumberRow("Requests at once", $settings.concurrentRequests, bad: settings.problems.contains(.concurrentRequests))
             if engine == .splash {
                 Toggle("Use the Neural Engine where it helps", isOn: $settings.neuralEngine)

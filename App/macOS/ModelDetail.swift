@@ -384,7 +384,7 @@ struct ModelSettings: View {
                 }
             }
         }
-        SettingsForm(settings: app.settings(for: id), maximumContext: maximumContext, reasoning: app.reasoning(id, architecture: architecture), engine: engine)
+        SettingsForm(settings: app.settings(for: id), maximumContext: maximumContext, reasoning: app.reasoning(id, architecture: architecture), engine: engine, recipe: engine == .llama ? LlamaRecipe.of(architecture) : nil)
     }
 }
 

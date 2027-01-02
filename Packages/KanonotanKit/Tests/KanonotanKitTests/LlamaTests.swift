@@ -192,4 +192,53 @@ import Testing
         owner.waitUntilExit()
         #expect(await program.exit.value == 7)
     }
+
+    @Test func givesEachArchitectureItsOwn() throws {
+        let recipe = try #require(LlamaRecipe.of("dory2")), engines = folder.appending(path: "engines")
+        #expect(LlamaRecipe.of("qwen3") == nil && LlamaRecipe.of(nil) == nil && recipe.runtime(in: engines) == nil)
+        #expect(LlamaRecipe.all.allSatisfy { $0.revision.wholeMatch(of: /[0-9a-f]{40}/) != nil && $0.repository.scheme == "https" && $0.loops.contains($0.usualLoops) })
+
+        let program = engines.appending(path: "dory2-c7a2009584/llama-server")
+        try FileManager.default.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("#!/bin/sh\n".utf8).write(to: program)
+        #expect(recipe.runtime(in: engines) == nil)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: program.path)
+        #expect(recipe.runtime(in: engines)?.version == "c7a2009584")
+        try recipe.remove(from: engines)
+        #expect(recipe.runtime(in: engines) == nil)
+    }
+
+    @Test func setsThePasses() throws {
+        let recipe = try #require(LlamaRecipe.of("dory2"))
+        func said(_ change: (inout ServeSettings) -> Void) -> String { var settings = ServeSettings(); change(&settings); return recipe.arguments(settings).joined(separator: " ") }
+        #expect(said { _ in }.contains("dory2.num_loops=int:2,dory2.recurrent_kv_cache_mode=str:per_loop") && said { _ in }.contains("--reasoning-budget 2048") && said { _ in }.contains("--parallel 1"))
+        #expect(said { $0.loops = 4 }.contains("num_loops=int:4") && said { $0.loops = 9 }.contains("num_loops=int:2"))
+        let own = said { ($0.temperature, $0.topK, $0.thinkingBudget, $0.concurrentRequests) = (0.2, 5, 100, 3) }
+        #expect(!own.contains("--temp ") && !own.contains("--top-k") && !own.contains("--reasoning-budget") && !own.contains("--parallel") && own.contains("--top-p 0.95"))
+        #expect(!said { $0.reasoningEffort = "none" }.contains("--reasoning-budget"))
+        var kept = ServeSettings()
+        kept.loops = 3
+        #expect(try JSONDecoder().decode(ServeSettings.self, from: JSONEncoder().encode(kept)) == kept)
+    }
+
+    /// The model is read, and nothing else of the user's folders.
+    @Test func runsClosed() throws {
+        let home = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Caches/kanonotan-test-\(UUID())")
+        try FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let model = home.appending(path: "it's a (model).gguf"), other = home.appending(path: "other"), link = home.appending(path: "link.gguf")
+        for file in [model, other] { try Data("x".utf8).write(to: file) }
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: model)
+        func run(_ program: String, _ arguments: String...) throws -> Int32 {
+            let all = LlamaRuntime.closed(URL(filePath: program), [link]) + [program] + arguments, process = Process()
+            (process.executableURL, process.arguments, process.currentDirectoryURL) = (URL(filePath: all[0]), Array(all.dropFirst()), URL(filePath: "/"))
+            (process.standardOutput, process.standardError) = (FileHandle.nullDevice, FileHandle.nullDevice)
+            try process.run()
+            process.waitUntilExit()
+            return process.terminationStatus
+        }
+        #expect(try run("/bin/cat", link.path) == 0 && run("/bin/cat", model.path) == 0)
+        #expect(try run("/bin/cat", other.path) != 0 && run("/usr/bin/touch", home.appending(path: "new").path) != 0)
+        #expect(try run("/usr/bin/nc", "-z", "-w", "2", "127.0.0.1", "22") != 0)
+    }
 }

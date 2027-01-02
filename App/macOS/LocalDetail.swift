@@ -86,9 +86,11 @@ struct LocalDetail: View {
                 Label("Some files of this model are missing or cannot be read.", systemImage: "exclamationmark.triangle")
             }
             if let obstacle = model.obstacle {
-                if engine == .llama { LlamaNote(obstacle: obstacle) } else {
+                if engine == .llama { LlamaNote(obstacle: obstacle, recipe: LlamaRecipe.of(model.architecture)) } else {
                     ObstacleSection(obstacle: obstacle)
-                    if AppModel.suitsLlama(model), app.llama == nil { Section { LlamaMissing() } }
+                    if AppModel.suitsLlama(model), app.llama(for: model) == nil {
+                        Section { if let recipe = LlamaRecipe.of(model.architecture) { RecipeMissing(recipe: recipe) } else { LlamaMissing() } }
+                    }
                 }
             }
             Section {

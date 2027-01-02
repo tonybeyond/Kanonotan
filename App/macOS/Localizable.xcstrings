@@ -7608,6 +7608,96 @@
           }
         }
       }
+    },
+    "It is the version that %@ made for %@, built on this Mac. It is experimental: llama.cpp itself has not accepted it yet." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "C’est la version que %@ a faite pour %@, compilée sur ce Mac. Elle est expérimentale : llama.cpp ne l’a pas encore acceptée."
+          }
+        }
+      }
+    },
+    "%@ needs its own version of llama.cpp" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ a besoin de sa propre version de llama.cpp"
+          }
+        }
+      }
+    },
+    "%@ made it, and llama.cpp itself has not accepted it yet. Your Mac builds it in about a minute, from sources that Kanonotan names exactly. While it is built and when it runs, it cannot read your folders, apart from the model, nor reach other computers. It needs Xcode or its command line tools, and cmake, which Homebrew installs if it is missing." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ l’a faite, et llama.cpp ne l’a pas encore acceptée. Ton Mac la compile en une minute environ, à partir de sources que Kanonotan désigne exactement. Pendant la compilation et quand elle tourne, elle ne peut ni lire tes dossiers, à part le modèle, ni joindre d’autres ordinateurs. Il faut Xcode ou ses outils de ligne de commande, et cmake, que Homebrew installe s’il manque."
+          }
+        }
+      }
+    },
+    "Build in Terminal" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compiler dans le terminal"
+          }
+        }
+      }
+    },
+    "See the Sources" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Voir les sources"
+          }
+        }
+      }
+    },
+    "Version for %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Version pour %@"
+          }
+        }
+      }
+    },
+    "Passes through the model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Passages dans le modèle"
+          }
+        }
+      }
+    },
+    "More passes make better answers, and slower ones." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plus de passages donnent de meilleures réponses, mais plus lentes."
+          }
+        }
+      }
+    },
+    "Left on Automatic, it stops thinking after %@ tokens: it can otherwise think for minutes about a small request." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En automatique, il arrête de réfléchir après %@ tokens : sinon, il peut réfléchir plusieurs minutes pour une petite demande."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

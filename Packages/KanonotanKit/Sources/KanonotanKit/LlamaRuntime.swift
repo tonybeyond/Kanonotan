@@ -8,7 +8,7 @@ public enum Engine: String, Codable, Hashable, Sendable, CaseIterable {
     public var title: String { switch self { case .splash: "Splash"; case .llama: "llama.cpp" } }
 }
 
-/// The llama.cpp that Homebrew installed, for the GGUF models Splash does not run. It is only run, never changed.
+/// The llama.cpp that Homebrew installed, for the GGUF models Splash does not run, or one made for a single architecture. It is only run, never changed.
 public struct LlamaRuntime: Hashable, Sendable {
     public static let installCommand = "brew install llama.cpp"
     /// The one Kanonotan was tried with.
@@ -16,6 +16,8 @@ public struct LlamaRuntime: Hashable, Sendable {
 
     public let program: URL
     private let root: URL
+    /// Nil for the official one.
+    public let recipe: LlamaRecipe?
 
     public static func find(in prefixes: [String] = SplashRuntime.prefixes) -> LlamaRuntime? {
         prefixes.lazy.compactMap { LlamaRuntime(prefix: URL(filePath: $0)) }.first
@@ -24,11 +26,18 @@ public struct LlamaRuntime: Hashable, Sendable {
     init?(prefix: URL) {
         program = prefix.appending(path: "bin/llama-server")
         root = prefix.appending(path: "opt/llama.cpp")
+        recipe = nil
+        guard FileManager.default.isExecutableFile(atPath: program.path) else { return nil }
+    }
+
+    init?(recipe: LlamaRecipe, program: URL) {
+        (self.program, root, self.recipe) = (program, program.deletingLastPathComponent(), recipe)
         guard FileManager.default.isExecutableFile(atPath: program.path) else { return nil }
     }
 
     /// Homebrew links `opt/llama.cpp` to a folder named after the version.
     public var version: String? {
+        if let recipe { return String(recipe.revision.prefix(10)) }
         let name = root.resolvingSymlinksInPath().lastPathComponent
         return name.first?.isNumber == true ? name : nil
     }
@@ -58,13 +67,18 @@ public struct LlamaRuntime: Hashable, Sendable {
     exec "$@"
     """
 
-    public func serve(files: (model: URL, projector: URL?), maximumContext: Int?, port: Int, settings: ServeSettings, owner: Int32) -> SplashCommand {
+    public func serve(files: (model: URL, projector: URL?), parts: [URL] = [], maximumContext: Int?, port: Int, settings: ServeSettings, owner: Int32) -> SplashCommand {
         var arguments = ["--model", files.model.path] + settings.llamaArguments(maximumContext: maximumContext, port: port)
         if let projector = files.projector, !settings.textOnly { arguments += ["--mmproj", projector.path] }
+        var start = [program.path]
+        if let recipe {
+            arguments += recipe.arguments(settings)
+            start = Self.closed(program, [files.model] + parts + (files.projector.map { [$0] } ?? [])) + start
+        }
         // The user's own settings of llama.cpp would mix with those of the app.
         var environment = ProcessInfo.processInfo.environment.filter { !$0.key.hasPrefix("LLAMA_") }
         environment["HF_TOKEN"] = nil
-        return SplashCommand(program: URL(filePath: "/bin/sh"), arguments: ["-c", Self.watch, "sh", String(owner), program.path] + arguments,
+        return SplashCommand(program: URL(filePath: "/bin/sh"), arguments: ["-c", Self.watch, "sh", String(owner)] + start + arguments,
                              environment: environment, directory: .temporaryDirectory)
     }
 

@@ -25,6 +25,8 @@ public struct ServeSettings: Codable, Hashable, Sendable {
     public var speedUpModel: String?
     /// Nil: Splash where it runs the model, else llama.cpp.
     public var engine: Engine?
+    /// How many times a looped model goes through its layers. Nil: what its author recommends.
+    public var loops: Int?
 
     public init() {
         context = nil
@@ -46,6 +48,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         thinkingBudget = nil
         speedUpModel = nil
         engine = nil
+        loops = nil
     }
 
     private enum CodingKeys: String, CodingKey, Sendable {
@@ -68,6 +71,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         case thinkingBudget
         case speedUpModel
         case engine
+        case loops
     }
 
     /// Until 0.6, a yes or nothing.
@@ -97,6 +101,7 @@ public struct ServeSettings: Codable, Hashable, Sendable {
         speedUpModel = try container.decodeIfPresent(String.self, forKey: .speedUpModel)
         // One that a later version may know does not spoil the rest.
         engine = try container.decodeIfPresent(String.self, forKey: .engine).flatMap(Engine.init)
+        loops = try container.decodeIfPresent(Int.self, forKey: .loops)
     }
 
     public enum Problem: String, Hashable, Sendable, CaseIterable {
