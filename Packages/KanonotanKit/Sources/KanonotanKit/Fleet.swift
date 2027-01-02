@@ -105,6 +105,8 @@ public final class Fleet: Sendable {
         var rule = Rule.fastest
         /// What agents call each one, to ask for it alone.
         var names: [String: String] = [:]
+        /// Those that only take the requests that name them.
+        var reserved: Set<String> = []
         /// When each last got a new conversation.
         var given: [String: Int] = [:]
         var reports: [String: Report] = [:]
@@ -178,6 +180,9 @@ public final class Fleet: Sendable {
     }
 
     public func follow(_ rule: Rule) { state.withLock { $0.rule = rule } }
+
+    /// Keeps these for the agents that name them.
+    public func reserve(_ ids: Set<String>) { state.withLock { $0.reserved = ids } }
 
     /// Names them for the agents, as `kanonotan/office-pc`; they stay the same as long as the list does.
     public func name(_ all: [(id: String, name: String)]) {
@@ -291,16 +296,16 @@ public final class Fleet: Sendable {
         measure()
     }
 
-    /// The longest context among those that answer: a conversation that grows moves to one that holds it.
-    public var context: Int? { state.withLock { state in state.members.compactMap { state.reports[$0.id]?.health?.context }.max() } }
+    /// The longest context among those that answer to all: a conversation that grows moves to one that holds it.
+    public var context: Int? { state.withLock { state in state.members.filter { !state.reserved.contains($0.id) }.compactMap { state.reports[$0.id]?.health?.context }.max() } }
 
     // MARK: The choice
 
-    /// Who gets a request, counted as running there until `leave`. Nil when nobody is left.
+    /// Who gets a request, counted as running there until `leave`. Nil when nobody is left. With `onlyHere`, another Mac has chosen already.
     func take(_ request: FleetRequest, except tried: Set<String> = [], onlyHere: Bool = false, only id: String? = nil) -> (member: Member, health: NodeHealth)? {
         state.withLock { state in
             let open = state.members.compactMap { member -> (member: Member, health: NodeHealth, report: Report)? in
-                guard !tried.contains(member.id), !onlyHere || member.isHere, id == nil || id == member.id, let report = state.reports[member.id], let health = report.health else { return nil }
+                guard !tried.contains(member.id), !onlyHere || member.isHere, id == member.id || id == nil && (onlyHere || !state.reserved.contains(member.id)), let report = state.reports[member.id], let health = report.health else { return nil }
                 return (member, health, report)
             }
             let fitting = open.filter { request.fits($0.health) }

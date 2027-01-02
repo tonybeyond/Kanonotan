@@ -36,7 +36,7 @@ extension AppModel {
                 }
             }
             return .init(name: name, isThisMac: isHere, state: state, health: isOn ? report?.health : nil, pace: report?.pace, load: report?.load,
-                         running: report?.running ?? 0, isStrained: report?.isStrained ?? false, shelf: shelf)
+                         running: report?.running ?? 0, isStrained: report?.isStrained ?? false, isByName: machines.isByName(row), shelf: shelf)
         }
         return .status(SwarmStatus(isShared: true, computers: computers))
     }

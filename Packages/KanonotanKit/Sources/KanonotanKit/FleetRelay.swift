@@ -82,7 +82,7 @@ extension Relay {
         }
         guard !watch.isGone else { return }
         if let refusal { _ = Self.write(refusal, to: client) } else {
-            _ = Self.write(Self.whole(503, Self.problem(only == nil ? "no computer can answer now" : "the computer that this request names cannot answer now")), to: client)
+            _ = Self.write(Self.whole(503, Self.problem(only == nil ? "no computer can answer now, or only some that want to be asked by their own name" : "the computer that this request names cannot answer now")), to: client)
         }
     }
 

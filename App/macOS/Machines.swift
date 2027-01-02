@@ -10,6 +10,7 @@ import SystemConfiguration
         /// Where this Mac comes among them.
         var herePlace = 0
         var usesHere = true
+        var isHereByName: Bool?
     }
 
     private static let onKey = "sharesRequests", portKey = "sharedPort", ruleKey = "sharingRule"
@@ -68,6 +69,8 @@ import SystemConfiguration
     }
 
     var usesHere: Bool { kept.usesHere }
+    /// Whether it only takes the requests that name it.
+    func isByName(_ row: Row) -> Bool { switch row { case .here: kept.isHereByName == true; case .node(let node): node.isByName == true } }
     /// What passed through the shared address.
     var log: FleetLog { fleet.log }
     var address: String { "http://127.0.0.1:\(port)" }
@@ -236,6 +239,7 @@ import SystemConfiguration
             }
         })
         names = fleet.names
+        fleet.reserve(Set(rows.filter(isByName).map(\.id)))
         fleet.set(rows.compactMap { row in
             switch row {
             case .here: kept.usesHere ? Fleet.Member(port: here()?.port ?? 0) : nil
@@ -279,14 +283,14 @@ import SystemConfiguration
         if let secret { try Self.store(node.id).save(secret) }
         var new = kept, node = node
         if let place = new.nodes.firstIndex(where: { $0.id == node.id }) {
-            (node.isOn, node.model) = (new.nodes[place].isOn, new.nodes[place].model)
+            (node.isOn, node.isByName, node.model) = (new.nodes[place].isOn, new.nodes[place].isByName, new.nodes[place].model)
             guard new.nodes[place] != node || secret != nil else { return }
             new.nodes[place] = node
         } else {
             let places = Set([node.host] + (node.others ?? []))
             let same = new.nodes.indices.filter { new.nodes[$0].isPaired != true && new.nodes[$0].port == node.port && places.contains(new.nodes[$0].host) }
             if let first = same.first {
-                node.isOn = new.nodes[first].isOn
+                (node.isOn, node.isByName) = (new.nodes[first].isOn, new.nodes[first].isByName)
                 let olds = same.map { new.nodes[$0].id }
                 new.nodes[first] = node
                 for old in olds.dropFirst() {
@@ -335,6 +339,21 @@ import SystemConfiguration
         }
         try keep(new)
         if on { Task { await check() } }
+    }
+
+    /// Nobody is left for a request without a name.
+    var allByName: Bool {
+        let used = rows.filter { switch $0 { case .here: kept.usesHere; case .node(let node): node.isOn } }
+        return !used.isEmpty && used.allSatisfy(isByName)
+    }
+
+    func reserve(_ row: Row, _ on: Bool) throws {
+        var new = kept
+        switch row {
+        case .here: new.isHereByName = on ? true : nil
+        case .node(let node): if let place = new.nodes.firstIndex(where: { $0.id == node.id }) { new.nodes[place].isByName = on ? true : nil }
+        }
+        try keep(new)
     }
 
     func move(_ from: IndexSet, to: Int) throws {
@@ -462,7 +481,7 @@ struct MachinesView: View {
         Section {
             List(selection: $chosen) {
                 ForEach(machines.rows) { row in
-                    MachineRow(row: row, edit: { edited = Edited(node: $0) }, remove: { removed = $0 }, use: { on in attempt { try machines.use(row, on) } })
+                    MachineRow(row: row, edit: { edited = Edited(node: $0) }, remove: { removed = $0 }, use: { on in attempt { try machines.use(row, on) } }, reserve: { on in attempt { try machines.reserve(row, on) } })
                         .contextMenu { shifts(row.id) }
                         .accessibilityActions { shifts(row.id) }
                 }
@@ -474,11 +493,12 @@ struct MachinesView: View {
                 Spacer()
                 shifts(chosen, hasKeys: true).labelStyle(.iconOnly)
             }
+            if machines.isSharing, machines.allByName { Label("All are kept for the agents that name them: a request that names none gets an error.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
         } header: {
             Text("Computers")
         } footer: {
-            Text("An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. To change their order, drag the computers, or select one and press ⌥⌘↑ or ⌥⌘↓. A model is never split, and they may run different ones: turn off one whose model does not suit you.")
+            Text("An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. To change their order, drag the computers, or select one and press ⌥⌘↑ or ⌥⌘↓. A model is never split, and they may run different ones: turn off one whose model does not suit you, or keep it for the agents that name it.")
         }
     }
 
@@ -504,6 +524,7 @@ private struct MachineRow: View {
     let edit: (Node) -> Void
     let remove: (Node) -> Void
     let use: (Bool) -> Void
+    let reserve: (Bool) -> Void
 
     private var isUsed: Bool { switch row { case .here: app.machines.usesHere; case .node(let node): node.isOn } }
     private var report: Fleet.Report? { app.machines.reports[row.id] }
@@ -527,7 +548,7 @@ private struct MachineRow: View {
                     if let pace = report.pace {
                         Text("Reads \(Self.speed(pace.read)) tokens/s, writes \(Self.speed(pace.write))").font(.callout).monospacedDigit().foregroundStyle(.secondary)
                     } else if report.isMeasuring { Text("Measuring its speed…").font(.callout).foregroundStyle(.secondary) }
-                    else if report.isUnmeasured { Text("Speed unknown: used after the others").font(.callout).foregroundStyle(.secondary) }
+                    else if report.isUnmeasured, !app.machines.isByName(row) { Text("Speed unknown: used after the others").font(.callout).foregroundStyle(.secondary) }
                 }
                 if isUsed, app.machines.isSharing, let load = report?.load {
                     Text(Self.words(load)).font(.callout).monospacedDigit().foregroundStyle(load.pressure == .normal ? AnyShapeStyle(.secondary) : AnyShapeStyle(load.pressure.color))
@@ -541,6 +562,10 @@ private struct MachineRow: View {
                 }
                 if case .node(let node) = row, node.isPaired == true { ShelfControls(peer: node, isTold: isUsed && report?.health != nil).padding(.top, 2) }
                 if case .node(let node) = row, node.isPaired != true, isUsed, app.machines.isSharing, let report, report.studio != nil || report.isLoading { StudioControls(node: node, report: report).padding(.top, 2) }
+                if isUsed, app.machines.isSharing {
+                    Toggle("Only when an agent names it", isOn: Binding { app.machines.isByName(row) } set: { reserve($0) }).toggleStyle(.checkbox).controlSize(.small)
+                        .help("It then gets no other request, even when the others are busy or do not answer.")
+                }
             }
             Spacer()
             if let member {

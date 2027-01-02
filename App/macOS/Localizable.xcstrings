@@ -2918,17 +2918,6 @@
         }
       }
     },
-    "An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. To change their order, drag the computers, or select one and press ⌥⌘↑ or ⌥⌘↓. A model is never split, and they may run different ones: turn off one whose model does not suit you." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Un agent qui demande comme modèle le nom d’un ordinateur, par exemple kanonotan/pc-bureau, a toujours celui-là, et une erreur s’il ne répond pas. Pour changer leur ordre, fais glisser les ordinateurs, ou choisis-en un et appuie sur ⌥⌘↑ ou ⌥⌘↓. Un modèle n’est jamais découpé, et chacun peut avoir le sien : désactive celui dont le modèle ne te convient pas."
-          }
-        }
-      }
-    },
     "%@ leaves the swarm, and all its Macs forget it. Its models stay there." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7695,6 +7684,50 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "En automatique, il arrête de réfléchir après %@ tokens : sinon, il peut réfléchir plusieurs minutes pour une petite demande."
+          }
+        }
+      }
+    },
+    "An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. To change their order, drag the computers, or select one and press ⌥⌘↑ or ⌥⌘↓. A model is never split, and they may run different ones: turn off one whose model does not suit you, or keep it for the agents that name it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Un agent qui demande comme modèle le nom d’un ordinateur, par exemple kanonotan/pc-bureau, a toujours celui-là, et une erreur s’il ne répond pas. Pour changer leur ordre, fais glisser les ordinateurs, ou choisis-en un et appuie sur ⌥⌘↑ ou ⌥⌘↓. Un modèle n’est jamais découpé, et chacun peut avoir le sien : désactive celui dont le modèle ne te convient pas, ou garde-le pour les agents qui le nomment."
+          }
+        }
+      }
+    },
+    "Only when an agent names it" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seulement quand un agent le nomme"
+          }
+        }
+      }
+    },
+    "It then gets no other request, even when the others are busy or do not answer." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne reçoit alors aucune autre demande, même quand les autres sont occupés ou ne répondent pas."
+          }
+        }
+      }
+    },
+    "All are kept for the agents that name them: a request that names none gets an error." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous sont gardés pour les agents qui les nomment : une demande qui n’en nomme aucun reçoit une erreur."
           }
         }
       }

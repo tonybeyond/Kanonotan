@@ -12,6 +12,8 @@ public struct Node: Codable, Hashable, Identifiable, Sendable {
     /// Nil for the one that is loaded there.
     public var model: String?
     public var isOn = true
+    /// It only takes the requests that name it.
+    public var isByName: Bool?
     /// A Mac that was paired with this one, and not an address that was typed.
     public var isPaired: Bool?
     /// The other addresses such a Mac gave.
@@ -107,8 +109,11 @@ public struct NodeHealth: Hashable, Sendable {
 
     /// From `/v1/models` of any other server.
     static func other(_ data: Data, wanted: String?) -> NodeHealth? {
-        let names = (models(data) ?? []).compactMap { $0["id"] as? String }
-        return (wanted.flatMap { names.contains($0) ? $0 : nil } ?? (wanted == nil ? names.first : nil)).map { NodeHealth(model: $0, context: nil) }
+        let all = (models(data) ?? []).filter { $0["id"] is String }
+        guard let one = wanted == nil ? all.first : all.first(where: { $0["id"] as? String == wanted }), let name = one["id"] as? String else { return nil }
+        // llama.cpp tells it in the first place, vLLM in the last.
+        let context = (one["meta"] as? [String: Any])?["n_ctx"] as? NSNumber ?? one["context_length"] as? NSNumber ?? one["max_model_len"] as? NSNumber
+        return NodeHealth(model: name, context: context.map(\.intValue).flatMap { $0 > 0 ? $0 : nil })
     }
 
     private static func models(_ data: Data) -> [[String: Any]]? { (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["data"] as? [[String: Any]] }

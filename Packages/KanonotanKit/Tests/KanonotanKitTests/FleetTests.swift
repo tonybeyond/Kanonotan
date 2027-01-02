@@ -182,6 +182,37 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(command.contains("kanonotan/my-pc") && command.contains("8192"))
     }
 
+    @Test func keepsOneForThoseThatNameIt() async throws {
+        let server = try FakeServer(from: 25_400, reply: reply(200, "{}")), pc = member("pc", port: server.port), mac = member("mac")
+        for rule in Fleet.Rule.allCases {
+            let all = fleet(here: small, [(pc, large), (mac, small)])
+            all.follow(rule)
+            // The quickest, the first and the longest: it would get them all.
+            all.learn(pc.id, Pace(read: 0.000_1, write: 0.001))
+            #expect(all.take(try request("before \(rule)"))?.member == pc && all.context == 200_000)
+            all.reserve([pc.id])
+            #expect(all.context == 8_192)
+            for count in 0..<6 { #expect(all.take(try request("\(rule) \(count)"))?.member != pc) }
+            // Nor one that is too long for the others, nor the next of a conversation it had.
+            #expect(all.take(try request(String(repeating: "word ", count: 20_000)))?.member != pc)
+            #expect(all.take(try request("before \(rule)"))?.member != pc)
+            #expect(all.take(try request("named \(rule)"), only: pc.id)?.member == pc)
+            // What was known of it stays.
+            #expect(all.reports[pc.id]?.pace != nil)
+        }
+        let all = fleet(here: nil, [(pc, large)])
+        all.name([(pc.id, "PC")])
+        all.reserve([pc.id, Fleet.Member.here])
+        let port = try #require(Relay.freePort(from: 25_450)), relay = try Relay(port: port, reach: .fleet(all), target: 0)
+        defer { relay.stop() }
+        #expect(try await ask(port, "/v1/chat/completions", body("hi")).1 == 503 && server.requests.isEmpty)
+        #expect(try await ask(port, "/v1/chat/completions", body("hi", model: "kanonotan/pc")).1 == 200)
+        #expect(all.open.map(\.name) == ["kanonotan/pc"])
+        // Another Mac that passes a request on has chosen already.
+        all.setHere(small)
+        #expect(all.take(try request("passed on"), onlyHere: true)?.member.isHere == true)
+    }
+
     @Test func fearsTheUnmeasured() throws {
         let slow = member("slow"), mini = member("mini"), other = member("other"), hidden = NodeHealth(model: "m", context: nil)
         let all = fleet(here: nil, [(slow, small), (mini, large)])
@@ -400,6 +431,9 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(NodeHealth.kanonotan(splash) == NodeHealth(model: "kanonotan", context: 262_144, title: "org/m"))
         let other = Data(#"{"data":[{"id":"a"},{"id":"b"}]}"#.utf8)
         #expect(NodeHealth.kanonotan(other) == nil && NodeHealth.other(other, wanted: "b")?.model == "b" && NodeHealth.other(other, wanted: "c") == nil)
+        let llama = Data(#"{"data":[{"id":"a","meta":{"n_ctx":65536}},{"id":"b","max_model_len":4096},{"id":"c","meta":{"n_ctx":0}}]}"#.utf8)
+        #expect(NodeHealth.other(llama, wanted: nil)?.context == 65_536 && NodeHealth.other(llama, wanted: "b")?.context == 4_096)
+        #expect(NodeHealth.other(llama, wanted: "c") == NodeHealth(model: "c", context: nil))
     }
 
     @Test func readsAddressesAndAnswers() {

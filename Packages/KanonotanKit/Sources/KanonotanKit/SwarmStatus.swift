@@ -26,12 +26,15 @@ public struct SwarmStatus: Codable, Hashable, Sendable {
         public let readsTokensPerSecond, writesTokensPerSecond: Int?
         /// Loaded by something else than its model: the others are asked first.
         public let isBusyElsewhere: Bool
+        /// Never chosen for a request that does not name it. Nil for the others.
+        public let isOnlyByName: Bool?
         public let memoryGb, memoryFreeGb: Double?
         public let processorPercent, graphicsPercent: Int?
         /// Nil where the computer does not tell.
         public let otherModels: [Model]?
 
-        public init(name: String, isThisMac: Bool, state: State, health: NodeHealth?, pace: Pace? = nil, load: MacLoad? = nil, running: Int = 0, isStrained: Bool = false, shelf: SwarmShelf? = nil) {
+        public init(name: String, isThisMac: Bool, state: State, health: NodeHealth?, pace: Pace? = nil, load: MacLoad? = nil, running: Int = 0, isStrained: Bool = false, isByName: Bool = false, shelf: SwarmShelf? = nil) {
+            isOnlyByName = isByName ? true : nil
             (self.name, self.isThisMac, self.state, requestsRunning, isBusyElsewhere) = (name, isThisMac, state, running, isStrained)
             (model, contextTokens, requestsAtOnce) = (health.map { $0.title ?? $0.model }, health?.context, health?.slots)
             (readsTokensPerSecond, writesTokensPerSecond) = (pace.flatMap { Self.rate($0.read) }, pace.flatMap { Self.rate($0.write) })
