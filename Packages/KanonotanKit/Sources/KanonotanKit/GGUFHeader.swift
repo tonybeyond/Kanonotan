@@ -17,6 +17,9 @@ public struct GGUFHeader: Hashable, Sendable {
     let expertsUsed: Int?
     let expertWidth: Int?
     let sharedWidth: Int?
+    /// The layers that keep a cache, of a model that goes several times through those in the middle.
+    private let looped: Looped?
+    private struct Looped: Hashable { let layers: Int, passes: ModelShape.Passes }
 
     public enum Failure: Error, Hashable, Sendable {
         case notGGUF
@@ -92,6 +95,12 @@ public struct GGUFHeader: Hashable, Sendable {
         self.expertsUsed = positive(state.scalars["\(architecture).expert_used_count"])
         self.expertWidth = positive(state.scalars["\(architecture).expert_feed_forward_length"])
         self.sharedWidth = positive(state.scalars["\(architecture).expert_shared_feed_forward_length"])
+        // A letter for each layer, a star where it is one of attention.
+        if let pattern = state.layerPattern, pattern.count == layers, let recipe = LlamaRecipe.of(architecture), let first = state.scalars["\(architecture).input_layer_count"],
+           let middle = state.scalars["\(architecture).recurrent_layer_count"], first >= 0, middle >= 0, first <= pattern.count, middle <= pattern.count - first {
+            let stars = pattern.map { $0 == "*" }, each = stars.dropFirst(first).prefix(middle).count(where: \.self)
+            looped = Looped(layers: stars.count(where: \.self) + (recipe.usualLoops - 1) * each, passes: .init(layers: each, usual: recipe.usualLoops))
+        } else { looped = nil }
         self.isReadable = try? Self.readsTensors(reader, count: tensorCount, isRotated: state.seenKeys.contains(EngineSupport.rotatedTableKey))
     }
 }
@@ -219,6 +228,7 @@ private struct MetadataState {
     var arrayMaxima: [String: Int] = [:]
     var architecture: String?
     var name: String?
+    var layerPattern: String?
     var seenKeys: Set<String> = []
 }
 
@@ -297,7 +307,7 @@ private func decodeString(
     let length = try reader.readUInt64()
     guard length <= reader.fileSize else { throw GGUFHeader.Failure.invalid }
 
-    let wanted = isFirst && (key == "general.architecture" || key == "general.name")
+    let wanted = isFirst && (key == "general.architecture" || key == "general.name" || key.hasSuffix(".layer_pattern"))
 
     if wanted {
         // A damaged file must not ask for gigabytes of memory.
@@ -310,6 +320,8 @@ private func decodeString(
 
         if key == "general.architecture" {
             state.architecture = string
+        } else if key.hasSuffix(".layer_pattern") {
+            state.layerPattern = string
         } else {
             let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
             state.name = trimmed.isEmpty ? nil : trimmed
@@ -385,9 +397,11 @@ extension GGUFHeader {
         guard let dimension = headDimension ?? width.flatMap({ width in self.heads.map { width / $0 } }), dimension > 0 else { return nil }
         let own = max(layers - mtpLayers, 1)
         // Qwen3.5 to 3.8 keep a cache for one layer in four; the file does not say so.
-        let attention = architecture.hasPrefix("qwen35") ? max(own / 4, 1) : own
-        return ModelShape(attentionLayers: attention, keyValueHeads: heads, headDimension: dimension, maximumContext: contextLength, width: width,
+        let attention = architecture.hasPrefix("qwen35") ? max(own / 4, 1) : looped.map { max($0.layers, 1) } ?? own
+        var shape = ModelShape(attentionLayers: attention, keyValueHeads: heads, headDimension: dimension, maximumContext: contextLength, width: width,
                           activeParameters: ModelShape.active(layers: own, width: width, heads: self.heads, keyValueHeads: heads, headDimension: dimension, feedForward: feedForward,
                                                               experts: experts, expertsUsed: expertsUsed, expertWidth: expertWidth, sharedWidth: sharedWidth))
+        shape.passes = looped?.passes
+        return shape
     }
 }

@@ -393,7 +393,7 @@ import SwiftUI
         let limit = settings.memoryLimitGB.map { min(mac.gpuLimit, Int64(clamping: $0) << 30) } ?? mac.gpuLimit
         // llama.cpp keeps a conversation in 16 bits unless told otherwise.
         let usual = (engine ?? (settings.engine == .llama ? .llama : .splash)) == .llama ? CachePrecision.bf16 : .int8
-        return .evaluate(weights: size, shape: shape, context: min(settings.context ?? Self.defaultContext, shape?.maximumContext ?? .max),
+        return .evaluate(weights: size, shape: shape?.passing(settings.loops), context: min(settings.context ?? Self.defaultContext, shape?.maximumContext ?? .max),
                          precision: settings.cachePrecision.flatMap(CachePrecision.init) ?? usual, limit: limit)
     }
 

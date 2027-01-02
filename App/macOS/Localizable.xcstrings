@@ -5011,17 +5011,6 @@
         }
       }
     },
-    "Splash does not run it (%@). With llama.cpp, it has neither the Neural Engine, nor a speed-up model, nor a cache kept on the SSD. Hermes and Pi do not open on it. Only its first start tells whether llama.cpp knows it." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Splash ne le fait pas tourner (%@). Avec llama.cpp, il n'a ni le Neural Engine, ni modèle d'accélération, ni cache gardé sur le SSD. Hermes et Pi ne s'ouvrent pas dessus. Seul son premier démarrage dit si llama.cpp le connaît."
-          }
-        }
-      }
-    },
     "Splash is made for this kind of Mac. llama.cpp knows more models." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7728,6 +7717,61 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Tous sont gardés pour les agents qui les nomment : une demande qui n’en nomme aucun reçoit une erreur."
+          }
+        }
+      }
+    },
+    "Needs its own llama.cpp" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Demande son propre llama.cpp"
+          }
+        }
+      }
+    },
+    "Splash does not know its architecture, “%@”." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash ne connaît pas son architecture, « %@ »."
+          }
+        }
+      }
+    },
+    "%@ runs with its own version of llama.cpp, which Kanonotan can build on this Mac. Kanonotan does not download the model for it yet: put the GGUF file in one of the folders it searches, and its page there offers the rest." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tourne avec sa propre version de llama.cpp, que Kanonotan peut compiler sur ce Mac. Kanonotan ne télécharge pas encore le modèle pour elle : mets le fichier GGUF dans l’un des dossiers où il cherche, et sa fiche propose la suite."
+          }
+        }
+      }
+    },
+    "Splash does not run it (%@). With llama.cpp, it has neither the Neural Engine, nor a speed-up model, nor a cache kept on the SSD. Hermes and Pi do not open on it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Splash ne le fait pas tourner (%@). Avec llama.cpp, il n'a ni le Neural Engine, ni modèle d'accélération, ni cache gardé sur le SSD. Hermes et Pi ne s'ouvrent pas dessus."
+          }
+        }
+      }
+    },
+    "Only its first start tells whether llama.cpp knows it." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seul son premier démarrage dit si llama.cpp le connaît."
           }
         }
       }

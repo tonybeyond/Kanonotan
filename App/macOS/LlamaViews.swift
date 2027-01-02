@@ -12,8 +12,9 @@ struct LlamaNote: View {
             VStack(alignment: .leading, spacing: 4) {
                 Label("This model runs with llama.cpp", systemImage: "arrow.triangle.branch")
                 if let recipe { Text("It is the version that \(recipe.author) made for \(recipe.title), built on this Mac. It is experimental: llama.cpp itself has not accepted it yet.").foregroundStyle(.secondary) }
-                Text("Splash does not run it (\(obstacle.brief)). With llama.cpp, it has neither the Neural Engine, nor a speed-up model, nor a cache kept on the SSD. Hermes and Pi do not open on it. Only its first start tells whether llama.cpp knows it.")
+                Text("Splash does not run it (\(obstacle.brief)). With llama.cpp, it has neither the Neural Engine, nor a speed-up model, nor a cache kept on the SSD. Hermes and Pi do not open on it.")
                     .foregroundStyle(.secondary)
+                if recipe == nil { Text("Only its first start tells whether llama.cpp knows it.").foregroundStyle(.secondary) }
             }
         }
     }

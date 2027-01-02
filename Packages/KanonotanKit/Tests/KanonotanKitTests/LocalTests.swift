@@ -80,6 +80,27 @@ private struct GGUF {
         #expect(header.shape == ModelShape(attentionLayers: 48, keyValueHeads: 8, headDimension: 64, maximumContext: nil, width: 2048))
     }
 
+    @Test func countsTheLayersOfALoopedModel() throws {
+        func file(_ pattern: String, middle: UInt32 = 24) -> Data {
+            var file = GGUF()
+            file.text("general.architecture", "dory2"); file.text("dory2.layer_pattern", pattern)
+            for (key, value): (String, UInt32) in [("block_count", 52), ("embedding_length", 3072), ("attention.head_count", 24), ("attention.head_count_kv", 8), ("attention.key_length", 128),
+                                 ("context_length", 262_144), ("input_layer_count", 14), ("recurrent_layer_count", middle)] { file.int("dory2.\(key)", value) }
+            return file.data()
+        }
+        let pattern = String(repeating: "M-M-M*-", count: 5) + "M-M-M-M*-M-M-M-M-"
+        let shape = try #require(GGUFHeader(contentsOf: write("d.gguf", file(pattern))).shape)
+        // Three of them outside the loop, and three at each of the two usual passes.
+        #expect(shape.attentionLayers == 9 && shape.passing(nil) == shape && shape.passing(2) == shape)
+        #expect(shape.passing(1).attentionLayers == 6 && shape.passing(4).attentionLayers == 15)
+        // As measured on a Mac: 5.3 GB with 65,536 tokens of context. The estimate keeps its usual reserve.
+        let fit = MemoryFit.evaluate(weights: 2_693_927_584, shape: shape, context: 65_536, precision: .bf16, limit: 30 << 30)
+        #expect(fit.required > 5_600_000_000 && fit.required < 8_000_000_000)
+        #expect(try JSONDecoder().decode(ModelShape.self, from: JSONEncoder().encode(shape)) == shape)
+        // What makes no sense counts as any other model.
+        for broken in [file("M*"), file(pattern, middle: 99), file(pattern, middle: .max)] { #expect(try GGUFHeader(contentsOf: write("d.gguf", broken)).shape?.attentionLayers == 52) }
+    }
+
     @Test func refusesBrokenHeaders() throws {
         func failure(_ data: Data) -> GGUFHeader.Failure? {
             do { _ = try GGUFHeader(contentsOf: write("b.gguf", data)); return nil } catch { return error as? GGUFHeader.Failure }

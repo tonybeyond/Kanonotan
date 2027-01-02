@@ -199,7 +199,7 @@ extension EngineSupport.Obstacle {
     var brief: String {
         switch self {
         case .files: String(localized: "Neither GGUF nor MLX")
-        case .architecture(let name): String(localized: "Unknown architecture: \(name)")
+        case .architecture(let name): LlamaRecipe.of(name) == nil ? String(localized: "Unknown architecture: \(name)") : String(localized: "Needs its own llama.cpp")
         case .size: String(localized: "Size not accepted")
         case .format, .rotated, .weights, .layout: String(localized: "Format not read")
         case .speedUp: String(localized: "Speed-up model")
@@ -209,6 +209,7 @@ extension EngineSupport.Obstacle {
     var reason: String {
         switch self {
         case .files: String(localized: "Its files are neither GGUF nor MLX, the two kinds Splash reads. Look for a GGUF or MLX version of it.")
+        case .architecture(let name) where LlamaRecipe.of(name) != nil: String(localized: "Splash does not know its architecture, “\(name)”.")
         case .architecture(let name): String(localized: "Splash does not know its architecture, “\(name)”. It runs these: \(EngineSupport.architectures.formatted()). No setting changes this: choose another model.")
         case .size(let name, let width, let known):
             String(localized: "Splash knows its architecture, “\(name)”, but not in this size: this model has a width of \(String(width)), and Splash takes only \(known.map { String($0) }.formatted(.list(type: .or))). Look for another size of the same family.")
@@ -227,6 +228,7 @@ struct ObstacleSection: View {
     let obstacle: EngineSupport.Obstacle
     /// Whether llama.cpp could run it, once its file is on this Mac.
     var mayRunElsewhere = false
+    private var recipe: LlamaRecipe? { if case .architecture(let name) = obstacle { LlamaRecipe.of(name) } else { nil } }
 
     var body: some View {
         Section {
@@ -234,7 +236,9 @@ struct ObstacleSection: View {
                 if obstacle == .speedUp { Label("Speed-up model", systemImage: "hare") } else { Label("This model does not run with Splash", systemImage: "xmark.octagon.fill").foregroundStyle(.orange) }
                 Text(obstacle.reason).foregroundStyle(.secondary).textSelection(.enabled)
             }
-            if mayRunElsewhere, obstacle != .speedUp { Text("llama.cpp may run it. Kanonotan does not download models for it yet: put the GGUF file in one of the folders it searches, and start it from there.").font(.callout).foregroundStyle(.secondary) }
+            if mayRunElsewhere, let recipe {
+                Text("\(recipe.title) runs with its own version of llama.cpp, which Kanonotan can build on this Mac. Kanonotan does not download the model for it yet: put the GGUF file in one of the folders it searches, and its page there offers the rest.").font(.callout).foregroundStyle(.secondary)
+            } else if mayRunElsewhere, obstacle != .speedUp { Text("llama.cpp may run it. Kanonotan does not download models for it yet: put the GGUF file in one of the folders it searches, and start it from there.").font(.callout).foregroundStyle(.secondary) }
             if obstacle != .speedUp { Button("See Models That Run") { (app.query, app.selection) = ("", .suggestions) } }
         }
     }

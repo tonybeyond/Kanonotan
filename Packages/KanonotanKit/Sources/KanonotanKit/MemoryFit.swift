@@ -32,6 +32,13 @@ public struct ModelShape: Codable, Hashable, Sendable {
     public var width: Int?
     /// The parameters that work for each token: all of a dense model, a small part of one with experts.
     public var activeParameters: Int64?
+    /// Of a model that goes several times through its middle layers. `attentionLayers` then counts the usual number of passes.
+    public var passes: Passes?
+    public struct Passes: Codable, Hashable, Sendable {
+        /// How many layers keep a cache of their own at each pass.
+        let layers: Int
+        let usual: Int
+    }
 
     public init(attentionLayers: Int, keyValueHeads: Int, headDimension: Int, maximumContext: Int?, width: Int? = nil, activeParameters: Int64? = nil) {
         self.width = width
@@ -130,6 +137,14 @@ public struct ModelShape: Codable, Hashable, Sendable {
         }
         let attention = 2 * Double(headDimension) * (Double(heads) + Double(keyValueHeads))
         return Int64(exactly: (Double(layers) * Double(width) * (attention + 3 * inner)).rounded())
+    }
+
+    /// With that many passes, where the user chose.
+    public func passing(_ loops: Int?) -> ModelShape {
+        guard let passes, let loops else { return self }
+        var new = self
+        new.attentionLayers = max(attentionLayers + (loops - passes.usual) * passes.layers, 1)
+        return new
     }
 
     public func cacheBytesPerToken(_ precision: CachePrecision) -> Int64 {
