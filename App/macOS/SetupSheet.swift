@@ -122,7 +122,9 @@ struct SetupSheet: View {
             Text(verbatim: report?.health.map { $0.title ?? $0.model } ?? "–").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
         } label: {
             Text(verbatim: node.name)
-            if let pace = report?.pace, let wait = AgentWait(measured: 1 / pace.read) {
+            if let context = report?.health?.context, context < SwarmPlan.least {
+                Text("It has \(context.formatted()) tokens of context, too few for a coding agent: raise it on that computer.").foregroundStyle(.orange)
+            } else if let pace = report?.pace, let wait = AgentWait(measured: 1 / pace.read) {
                 if wait.level == .fast { Text("Its model is quick: keep it") } else { Text("Its model reads slowly: a smaller one would serve better. Change it on that computer.") }
             } else { Text("Its model is changed on that computer") }
         }

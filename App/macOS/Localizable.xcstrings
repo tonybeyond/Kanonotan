@@ -7438,6 +7438,16 @@
           }
         }
       }
+    },
+    "It has %@ tokens of context, too few for a coding agent: raise it on that computer." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il a %@ tokens de contexte, trop peu pour un agent de code : augmente-le sur cet ordinateur."
+          }
+        }
+      }
     }
   },
   "version" : "1.0"
