@@ -2211,12 +2211,12 @@
         }
       }
     },
-    "It does not tell its models: Kanonotan 0.20 or later is needed there" : {
+    "It does not tell its models: Kanonotan 0.22 or later is needed there" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il ne dit pas ses modèles : il lui faut Kanonotan 0.20 ou plus récent"
+            "value" : "Il ne dit pas ses modèles : il lui faut Kanonotan 0.22 ou plus récent"
           }
         }
       }
@@ -7057,12 +7057,12 @@
         }
       }
     },
-    "It tells its requests from version 0.20 on" : {
+    "It tells its requests from version 0.22 on" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il donne ses requêtes à partir de la version 0.20"
+            "value" : "Il donne ses requêtes à partir de la version 0.22"
           }
         }
       }
@@ -7277,12 +7277,12 @@
         }
       }
     },
-    "Kanonotan 0.21 or later is needed there." : {
+    "Kanonotan 0.22 or later is needed there." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il lui faut Kanonotan 0.21 ou plus récent."
+            "value" : "Il lui faut Kanonotan 0.22 ou plus récent."
           }
         }
       }

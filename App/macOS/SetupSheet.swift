@@ -101,10 +101,10 @@ struct SetupSheet: View {
             if let pick { Text(Self.words(pick)).font(.callout).monospacedDigit().foregroundStyle(.secondary) }
             if let shelf {
                 if !shelf.models.contains(where: { $0.engines.contains(where: \.suitsAgents) }) {
-                    Text(shelf.models.isEmpty || shelf.models.contains { !$0.engines.isEmpty } ? "It holds no model that fits with ease: download one from the page of a model." : "Kanonotan 0.21 or later is needed there.").font(.callout).foregroundStyle(.orange)
+                    Text(shelf.models.isEmpty || shelf.models.contains { !$0.engines.isEmpty } ? "It holds no model that fits with ease: download one from the page of a model." : "Kanonotan 0.22 or later is needed there.").font(.callout).foregroundStyle(.orange)
                 }
                 state(id, shelf, pick)
-            } else if swarm.shelves[id] != nil { Text("Kanonotan 0.21 or later is needed there.").font(.callout).foregroundStyle(.orange) } else { Text("It does not answer").font(.callout).foregroundStyle(.orange) }
+            } else if swarm.shelves[id] != nil { Text("Kanonotan 0.22 or later is needed there.").font(.callout).foregroundStyle(.orange) } else { Text("It does not answer").font(.callout).foregroundStyle(.orange) }
         }
     }
 
