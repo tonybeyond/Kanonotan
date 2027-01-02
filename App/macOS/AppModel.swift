@@ -201,7 +201,8 @@ import SwiftUI
             if settings[model] == nil, profiles[model] == nil { (settings[model], profiles[model]) = (kept, others) }
         }
         // An update of the app may have come meanwhile, with a server to start again.
-        let resumesOnce = UserDefaults.standard.bool(forKey: Self.resumesOnceKey)
+        // Not that of an update that failed long ago.
+        let resumesOnce = (UserDefaults.standard.object(forKey: Self.resumesOnceKey) as? Date).map { abs($0.timeIntervalSinceNow) < 600 } ?? false
         UserDefaults.standard.removeObject(forKey: Self.resumesOnceKey)
         if resumesOnce || UserDefaults.standard.bool(forKey: Self.resumesKey) { (toResume, resumesUntil) = (UserDefaults.standard.string(forKey: Self.lastKey), .now + 120) }
         await library.refresh()

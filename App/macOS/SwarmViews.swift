@@ -71,6 +71,8 @@ extension AppModel: SwarmHouse {
         // Only what this Mac itself would propose.
         guard let model = startable.first(where: { $0.key == key }) else { return .gone }
         guard !isServing(model) else { return nil }
+        // The app is about to quit.
+        guard appUpdater?.remote != .installing else { return .busy }
         if let obstacle = obstacle(evenIfWorking) { return obstacle }
         guard fit(model).verdict != .tooLarge else { return .tooLarge }
         let port = UserDefaults.standard.object(forKey: "port") as? Int ?? 8000
@@ -151,7 +153,7 @@ struct ShelfControls: View {
             }
         }
         // The requests go there as soon as its model is ready.
-        .onChange(of: shelf?.step) { old, new in if old != nil, old == .ready || new == .ready { Task { await app.machines.refresh() } } }
+        .onChange(of: shelf?.step == .ready ? shelf?.key ?? shelf?.title : nil) { Task { await app.machines.refresh() } }
         .confirmationDialog("\(peer.name) is answering somebody", isPresented: Binding { asked != nil } set: { if !$0 { asked = nil } }, presenting: asked) { asked in
             Button(asked == .stop ? "Stop Anyway" : "Change Anyway", role: .destructive) { act(asked, evenIfWorking: true) }
         } message: { _ in
@@ -216,9 +218,10 @@ struct ShelfControls: View {
             case .update: await app.swarm.update(peer.id)
             }
             switch outcome {
-            case .done: break
+            // It answered before the change began.
+            case .done: await app.swarm.lookAtShelf(of: peer.id)
             case .hindered(.working): asked = what
-            case .hindered(.busy) where what == .update: problem = "It cannot update now. A window about updates may wait for an answer there."
+            case .hindered(.busy) where what == .update: problem = "It cannot update now: a check of its own is under way, or a window waits for an answer there."
             case .hindered(.busy): problem = "A test, a comparison or another change is under way there. Try again later."
             case .hindered(.gone): problem = "This model can no longer start there."
             case .hindered(.tooLarge): problem = "This model is too large for its memory."

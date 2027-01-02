@@ -2169,12 +2169,12 @@
         }
       }
     },
-    "It cannot update now. A window about updates may wait for an answer there." : {
+    "It cannot update now: a check of its own is under way, or a window waits for an answer there." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il ne peut pas se mettre à jour maintenant. Une fenêtre de mise à jour attend peut-être une réponse là-bas."
+            "value" : "Il ne peut pas se mettre à jour maintenant : il cherche déjà lui-même, ou une fenêtre attend une réponse là-bas."
           }
         }
       }

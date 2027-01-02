@@ -25,7 +25,8 @@ struct KanonotanApp: App {
         (delegate.model, delegate.updater) = (model, updater)
         model.appUpdater = updater
         updater?.isQuiet = { [weak model] in model?.isQuiet ?? true }
-        updater?.willInstall = { [weak model] in if model?.server.isRunning == true { UserDefaults.standard.set(true, forKey: AppModel.resumesOnceKey) } }
+        updater?.isAllowed = { UserDefaults.standard.bool(forKey: AppModel.allowsUpdatesKey) }
+        updater?.willInstall = { [weak model] in if model?.server.isRunning == true { UserDefaults.standard.set(Date.now, forKey: AppModel.resumesOnceKey) } }
     }
 
     var body: some Scene {

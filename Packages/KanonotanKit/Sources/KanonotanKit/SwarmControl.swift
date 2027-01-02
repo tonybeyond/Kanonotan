@@ -77,6 +77,8 @@ import Observation
     public private(set) var rooms: [String: [UUID: SwarmRoom?]] = [:]
     /// By Mac, for those that answer. Nil for one that does not know of it, before 0.19.
     public private(set) var shelves: [UUID: SwarmShelf?] = [:]
+    /// The number of the last question about it, by Mac.
+    @ObservationIgnored private var turns: [UUID: Int] = [:]
     @ObservationIgnored private var host: Pairing.Host?
     @ObservationIgnored private var hosting: Task<Void, Never>?
     @ObservationIgnored private var watch: Task<Void, Never>?
@@ -418,17 +420,22 @@ import Observation
     public func update(_ peer: UUID) async -> Outcome { await ask(.update, peer) }
 
     private func ask(_ message: SwarmMessage, _ peer: UUID) async -> Outcome {
+        let turn = turns[peer, default: 0] + 1
+        turns[peer] = turn
         guard let (node, secret) = reachable(peers).first(where: { $0.0.id == peer }) else { return .unreachable }
         var reply: SwarmReply?, isForeign = false
         do { reply = try await Swarm.send(message, to: node, secret: secret, seconds: 8) } catch { isForeign = error as? Swarm.Failure == .foreign }
         // Removed while it was asked.
         guard peers.contains(where: { $0.id == peer }) else { return .unreachable }
+        // A later question may have had its answer first.
+        let isLatest = turns[peer] == turn
         switch reply {
         case .shelf(let shelf):
-            if shelves[peer] != .some(shelf) { shelves[peer] = .some(shelf) }
+            if isLatest, shelves[peer] != .some(shelf) { shelves[peer] = .some(shelf) }
             return .done
         case .hindered(let obstacle): return .hindered(obstacle)
         default:
+            if !isLatest { return .unreachable }
             if isForeign { shelves[peer] = .some(nil) } else { shelves.removeValue(forKey: peer) }
             return .unreachable
         }

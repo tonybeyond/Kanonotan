@@ -19,6 +19,8 @@ import Sparkle
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     /// Whether nothing would be lost if the app quit now.
     @ObservationIgnored var isQuiet: () -> Bool = { true }
+    /// Whether the user still lets the other Macs ask.
+    @ObservationIgnored var isAllowed: () -> Bool = { true }
     /// Just before such an update has the app quit.
     @ObservationIgnored var willInstall: () -> Void = {}
 
@@ -52,6 +54,8 @@ import Sparkle
     /// The version and where it comes from are those of this Mac: who asks chooses neither.
     func updateFromAfar() -> Bool {
         if driver.isRemote { return true }
+        // Its window waits for somebody, who may be away.
+        if driver.takeOver() { return true }
         guard isStarted, updater.canCheckForUpdates, !updater.sessionInProgress else { return false }
         (driver.isRemote, remote) = (true, .checking)
         updater.checkForUpdates()
@@ -76,16 +80,19 @@ import Sparkle
         installsAlone = updater.automaticallyDownloadsUpdates
     }
 
-    /// Quiet for a few seconds in a row, as an agent asks again soon after an answer. Gives up after an hour.
-    fileprivate func waitForQuiet() async -> Bool {
+    fileprivate enum Wait { case quiet, tooLong, notAllowed }
+
+    /// Quiet for a few seconds in a row, as an agent asks again soon after an answer. Gives up after an hour. Nil once cancelled.
+    fileprivate func waitForQuiet() async -> Wait? {
         let end = ContinuousClock.now + .seconds(3600)
         var calm = 0
         while ContinuousClock.now < end {
+            guard isAllowed() else { return .notAllowed }
             calm = isQuiet() ? calm + 1 : 0
-            if calm >= 4 { return true }
-            try? await Task.sleep(for: .seconds(1))
+            if calm >= 4 { return .quiet }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return nil }
         }
-        return false
+        return .tooLong
     }
 }
 
@@ -96,10 +103,33 @@ private final class Driver: NSObject, SPUUserDriver, SPUUpdaterDelegate {
     var isRemote = false { didSet { if isRemote != oldValue { owner?.refresh() } } }
     private var expected: UInt64 = 0
     private var received: UInt64 = 0
+    private var waiting: Task<Void, Never>?
+    /// What a window of Sparkle asks now, answered as another Mac wants it.
+    private var pending: (() -> Void)?
 
     init(standard: SPUStandardUserDriver) { self.standard = standard }
 
     private func tell(_ step: SwarmUpdate.Step) { if owner?.remote != step { owner?.remote = step } }
+
+    /// Closes the window that waits for an answer, and goes on without it. False when there is none.
+    func takeOver() -> Bool {
+        guard let pending else { return false }
+        self.pending = nil
+        standard.dismissUpdateInstallation()
+        isRemote = true
+        pending()
+        return true
+    }
+
+    /// The answer of the window, unless another Mac came first: Sparkle takes one only.
+    private func shared(_ reply: @escaping (SPUUserUpdateChoice) -> Void, remotely: @escaping () -> Void) -> (SPUUserUpdateChoice) -> Void {
+        pending = remotely
+        return { [weak self] choice in
+            guard let self, pending != nil else { return }
+            pending = nil
+            reply(choice)
+        }
+    }
 
     func show(_ request: SPUUpdatePermissionRequest, reply: @escaping (SUUpdatePermissionResponse) -> Void) { standard.show(request, reply: reply) }
 
@@ -108,11 +138,17 @@ private final class Driver: NSObject, SPUUserDriver, SPUUpdaterDelegate {
     }
 
     func showUpdateFound(with item: SUAppcastItem, state: SPUUserUpdateState, reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        guard isRemote else { return standard.showUpdateFound(with: item, state: state, reply: reply) }
+        guard isRemote else {
+            return standard.showUpdateFound(with: item, state: state, reply: shared(reply) { [weak self] in self?.found(item, state.stage, reply) })
+        }
+        found(item, state.stage, reply)
+    }
+
+    private func found(_ item: SUAppcastItem, _ stage: SPUUserUpdateStage, _ reply: @escaping (SPUUserUpdateChoice) -> Void) {
         // Only a page to read, with nothing to install.
         if item.isInformationOnlyUpdate { tell(.failed(item.displayVersionString)); return reply(.dismiss) }
         // Downloaded before, it would install at once.
-        if state.stage == .installing { install(reply) } else { tell(.downloading(nil)); reply(.install) }
+        if stage == .installing { install(reply, otherwise: .dismiss) } else { tell(.downloading(nil)); reply(.install) }
     }
 
     func showUpdateReleaseNotes(with data: SPUDownloadData) { if !isRemote { standard.showUpdateReleaseNotes(with: data) } }
@@ -150,16 +186,25 @@ private final class Driver: NSObject, SPUUserDriver, SPUUpdaterDelegate {
     func showExtractionReceivedProgress(_ progress: Double) { if !isRemote { standard.showExtractionReceivedProgress(progress) } }
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
-        if isRemote { install(reply) } else { standard.showReady(toInstallAndRelaunch: reply) }
+        // Skipped here, it is not installed at the next quit either.
+        if isRemote { install(reply, otherwise: .skip) } else {
+            standard.showReady(toInstallAndRelaunch: shared(reply) { [weak self] in self?.install(reply, otherwise: .dismiss) })
+        }
     }
 
-    private func install(_ reply: @escaping (SPUUserUpdateChoice) -> Void) {
+    /// `otherwise` is the answer when the user no longer allows it.
+    private func install(_ reply: @escaping (SPUUserUpdateChoice) -> Void, otherwise: SPUUserUpdateChoice) {
         tell(.waiting)
-        Task {
-            guard let owner, await owner.waitForQuiet() else { tell(.gaveUp); return reply(.dismiss) }
-            tell(.installing)
-            owner.willInstall()
-            reply(.install)
+        waiting = Task {
+            guard let owner, let wait = await owner.waitForQuiet(), !Task.isCancelled else { return }
+            switch wait {
+            case .quiet:
+                tell(.installing)
+                owner.willInstall()
+                reply(.install)
+            case .tooLong: tell(.gaveUp); reply(.dismiss)
+            case .notAllowed: tell(.idle); reply(otherwise)
+            }
         }
     }
 
@@ -175,6 +220,9 @@ private final class Driver: NSObject, SPUUserDriver, SPUUpdaterDelegate {
     func showUpdateInFocus() { if !isRemote { standard.showUpdateInFocus() } }
 
     func updater(_ updater: SPUUpdater, didFinishUpdateCycleFor check: SPUUpdateCheck, error: (any Error)?) {
+        pending = nil
+        waiting?.cancel()
+        waiting = nil
         guard isRemote else { return }
         isRemote = false
         // Ended with no word of it.
