@@ -14,23 +14,29 @@ $smi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
 function Test-Private([System.Net.IPAddress]$ip) {
     $b = $ip.GetAddressBytes()
     if ($b.Length -ne 4) { return $false }
-    # The last one is that of NetBird and Tailscale.
+    # 169.254 is a cable between two computers; 100.64 and on, NetBird and Tailscale.
     return $b[0] -eq 127 -or $b[0] -eq 10 -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or
-        ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 100 -and $b[1] -ge 64 -and $b[1] -le 127)
+        ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 169 -and $b[1] -eq 254) -or
+        ($b[0] -eq 100 -and $b[1] -ge 64 -and $b[1] -le 127)
 }
 
 function Get-Graphics {
     if ($smi) {
         try {
+            # Windows PowerShell 5.1 would take a mere warning for a failure. This change ends with the function.
+            $ErrorActionPreference = 'Continue'
             # With several cards, the one that works most.
             $all = @(& $smi.Source --query-gpu=utilization.gpu --format=csv,noheader,nounits 2>$null | Where-Object { $_ -match '^\s*\d+\s*$' } | ForEach-Object { [int]$_ })
             if ($all.Count) { return ($all | Measure-Object -Maximum).Maximum / 100 }
         } catch { }
+        $ErrorActionPreference = 'Stop'
     }
     try {
         # Any other card, as the Task Manager counts it: the programs add up, and the busiest part of the card tells.
+        # Only the parts a model uses: a film is read by another one.
         $parts = @{}
         foreach ($one in Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine) {
+            if ($one.Name -notmatch '_engtype_(3D|Compute|Cuda|Graphics)') { continue }
             $part = $one.Name -replace '^pid_\d+_', ''
             $parts[$part] = [double]$parts[$part] + [double]$one.UtilizationPercentage
         }
@@ -45,7 +51,11 @@ function Get-Load {
     $free = [long]$system.FreePhysicalMemory * 1024
     $load = [ordered]@{ memory = $memory; used = $memory - $free; pressure = 1 }
     if ($free -lt $memory * 0.02) { $load.pressure = 4 } elseif ($free -lt $memory * 0.05) { $load.pressure = 2 }
-    try { $load.processor = [double](Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'").PercentProcessorTime / 100 } catch { }
+    try {
+        $processor = Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'"
+        # Without its counters, Windows gives nothing, which would count as zero.
+        if ($null -ne $processor) { $load.processor = [double]$processor.PercentProcessorTime / 100 }
+    } catch { }
     $graphics = Get-Graphics
     if ($null -ne $graphics) { $load.graphics = [double]$graphics }
     return ConvertTo-Json $load -Compress
@@ -55,7 +65,7 @@ $listener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::P
 $listener.Start()
 Write-Host "Kanonotan can read the load of this PC on port $Port. Ctrl+C stops it."
 $last = ''
-$at = [DateTime]::MinValue
+$age = [System.Diagnostics.Stopwatch]::new()
 try {
     while ($true) {
         # Not a call that waits: Ctrl+C would wait with it.
@@ -63,7 +73,7 @@ try {
         $client = $listener.AcceptTcpClient()
         try {
             if (-not (Test-Private $client.Client.RemoteEndPoint.Address)) { continue }
-            $client.ReceiveTimeout = 2000
+            $client.ReceiveTimeout = 1000
             $client.SendTimeout = 2000
             $stream = $client.GetStream()
             $buffer = New-Object byte[] 4096
@@ -74,10 +84,10 @@ try {
                 if ($count -le 0) { break }
                 $head += [System.Text.Encoding]::ASCII.GetString($buffer, 0, $count)
             }
-            if ($head.StartsWith('GET /load ')) {
-                if (([DateTime]::UtcNow - $at).TotalSeconds -ge 2) {
+            if ($head.StartsWith('GET /load ') -and $head.Contains("`r`n`r`n")) {
+                if (-not $last -or $age.Elapsed.TotalSeconds -ge 2) {
                     $last = Get-Load
-                    $at = [DateTime]::UtcNow
+                    $age.Restart()
                 }
                 $status = '200 OK'
                 $body = $last

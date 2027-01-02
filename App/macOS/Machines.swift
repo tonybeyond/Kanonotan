@@ -32,6 +32,7 @@ import SystemConfiguration
     /// What the Macs use now, by their row.
     @ObservationIgnored var loads: () async -> [String: (load: MacLoad, isWorking: Bool)] = { [:] }
     @ObservationIgnored private var loadWatch: Task<Void, Never>?
+    @ObservationIgnored private var tellWatch: Task<Void, Never>?
     /// The PCs whose program does not answer, and how many rounds it is left alone.
     private(set) var silent: Set<Node.ID> = []
     @ObservationIgnored private var rests: [Node.ID: Int] = [:]
@@ -125,10 +126,23 @@ import SystemConfiguration
             loadWatch = Task { [weak self] in
                 while let self, !Task.isCancelled {
                     if refusal == nil {
-                        async let others = tell()
-                        let all = await loads().merging(others) { $1 }
+                        let all = await loads()
                         guard !Task.isCancelled else { return }
-                        for row in rows { fleet.learn(row.id, load: all[row.id]?.load, isWorking: all[row.id]?.isWorking ?? false) }
+                        for row in rows {
+                            if case .node(let node) = row, tells(node) { continue }
+                            fleet.learn(row.id, load: all[row.id]?.load, isWorking: all[row.id]?.isWorking ?? false)
+                        }
+                        update()
+                    }
+                    try? await Task.sleep(for: .seconds(fleet.wantsLoadSoon ? 3 : 6))
+                }
+            }
+            // Apart: a PC that is stuck takes seconds to fail, and the Macs do not wait for it.
+            tellWatch = Task { [weak self] in
+                while let self, !Task.isCancelled {
+                    if refusal == nil {
+                        await tell()
+                        guard !Task.isCancelled else { return }
                         update()
                     }
                     try? await Task.sleep(for: .seconds(fleet.wantsLoadSoon ? 3 : 6))
@@ -137,30 +151,38 @@ import SystemConfiguration
         } catch { problem = String(localized: "The port \(port) is in use. Choose another one.") }
     }
 
-    /// The loads of the PCs that tell them. One that is off must not make the others wait each time.
-    private func tell() async -> [String: (load: MacLoad, isWorking: Bool)] {
-        let asked = kept.nodes.filter { node in
-            guard node.tellsLoad == true, node.isOn, reports[node.id.uuidString]?.health != nil else { return false }
+    /// A PC that tells its load with the small program.
+    private func tells(_ node: Node) -> Bool { node.tellsLoad == true && node.isOn }
+
+    /// Reads the loads of the PCs, each counted as soon as it comes. One whose program is off is asked less often.
+    private func tell() async {
+        let tellers = kept.nodes.filter(tells), open = tellers.filter { reports[$0.id.uuidString]?.health != nil }, ids = Set(open.map(\.id))
+        if !silent.isSubset(of: ids) { silent.formIntersection(ids) }
+        rests = rests.filter { ids.contains($0.key) }
+        for node in tellers where !ids.contains(node.id) { fleet.learn(node.id.uuidString, load: nil) }
+        let asked = open.filter { node in
             rests[node.id, default: 0] -= 1
             return rests[node.id, default: 0] < 0
         }
-        var all: [String: (load: MacLoad, isWorking: Bool)] = [:]
         await withTaskGroup(of: (Node.ID, MacLoad?).self) { group in
             for node in asked { group.addTask { (node.id, await node.load()) } }
             for await (id, load) in group {
+                // Sharing may have stopped meanwhile, or the PC have changed.
+                guard !Task.isCancelled, kept.nodes.contains(where: { $0.id == id && tells($0) }) else { continue }
                 rests[id] = load == nil ? 5 : 0
-                if let load { all[id.uuidString] = (load, false) }
                 if silent.contains(id) != (load == nil) { silent.formSymmetricDifference([id]) }
+                fleet.learn(id.uuidString, load: load)
             }
         }
-        return all
     }
 
     private func close() {
         watch?.cancel()
         loadWatch?.cancel()
+        tellWatch?.cancel()
         relay?.stop()
         (relay, watch, isOn, problem, reports, context) = (nil, nil, false, nil, [:], nil)
+        (loadWatch, tellWatch, silent, rests) = (nil, nil, [], [:])
         moved()
     }
 
