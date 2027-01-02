@@ -16,7 +16,7 @@ struct HubCache: Sendable {
         return home.appending(path: ".cache/huggingface/hub")
     }
 
-    private func home(_ repository: String) -> URL {
+    func home(_ repository: String) -> URL {
         folder.appending(path: "models--" + repository.replacing("/", with: "--"))
     }
 
@@ -74,6 +74,41 @@ struct HubCache: Sendable {
         if files.fileExists(atPath: snapshots.path) { try files.removeItem(at: snapshots) }
         release(before, of: repository)
         if files.fileExists(atPath: home.path) { try files.removeItem(at: home) }
+    }
+
+    /// Removes some of the models of a repository, which are links in its snapshots, and all of it with the last one.
+    func remove(_ links: [URL], of repository: String) throws {
+        guard HubClient.isID(repository) else { throw HubError.invalidID }
+        let files = FileManager.default, home = home(repository), snapshots = home.appending(path: "snapshots"), before = used(by: repository)
+        // By what they lead to: an older snapshot may use the same files.
+        let targets = Set(links.compactMap { (try? files.destinationOfSymbolicLink(atPath: $0.path)).map { ($0 as NSString).lastPathComponent } })
+        let entries = files.enumerator(at: snapshots, includingPropertiesForKeys: nil)?.compactMap { $0 as? URL } ?? []
+        for entry in entries { if let target = try? files.destinationOfSymbolicLink(atPath: entry.path), targets.contains((target as NSString).lastPathComponent) { try files.removeItem(at: entry) } }
+        let left = files.enumerator(at: snapshots, includingPropertiesForKeys: nil)?.contains { entry in
+            guard let name = (entry as? URL)?.lastPathComponent.lowercased() else { return false }
+            return name.hasSuffix(".gguf") && !name.contains("mmproj") || name.hasSuffix(".safetensors")
+        } ?? false
+        release(before, of: repository)
+        guard left else { return try remove(repository) }
+        for name in before.subtracting(used(by: repository)) {
+            let blob = home.appending(path: "blobs/" + name)
+            // `release` took care of the shared ones.
+            if files.fileExists(atPath: blob.path), (try? files.destinationOfSymbolicLink(atPath: blob.path)) == nil { try files.removeItem(at: blob) }
+        }
+    }
+
+    private func partials(of repository: String) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: home(repository).appending(path: "blobs"), includingPropertiesForKeys: [.fileSizeKey])) ?? []).filter { $0.lastPathComponent.hasSuffix(HubFetch.suffix) }
+    }
+
+    /// What came of the downloads of Kanonotan that did not end.
+    func partial(of repository: String) -> Int64 { partials(of: repository).reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) } }
+
+    func removePartials(of repository: String) throws {
+        guard HubClient.isID(repository) else { throw HubError.invalidID }
+        for file in partials(of: repository) { try FileManager.default.removeItem(at: file) }
+        let home = home(repository)
+        if (try? FileManager.default.contentsOfDirectory(atPath: home.appending(path: "blobs").path))?.isEmpty == true, !FileManager.default.fileExists(atPath: home.appending(path: "snapshots").path) { try FileManager.default.removeItem(at: home) }
     }
 
     /// Does nothing where another program holds the lock for long.

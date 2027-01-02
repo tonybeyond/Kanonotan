@@ -103,8 +103,9 @@ import SwiftUI
             let minutes = UserDefaults.standard.integer(forKey: Self.idleKey)
             return minutes > 0 ? .seconds(minutes * 60) : nil
         }
-        library.ended = { id, failure in
+        library.ended = { [weak self] id, failure in
             Notices.post(failure == nil ? String(localized: "Download complete") : String(localized: "The download failed"), failure.map { id + "\n" + Self.words($0) } ?? id)
+            Task { await self?.local.refresh() }
         }
         swarm.begin(in: self)
     }
@@ -397,6 +398,15 @@ import SwiftUI
                          precision: settings.cachePrecision.flatMap(CachePrecision.init) ?? usual, limit: limit)
     }
 
+    /// For llama.cpp, without Splash.
+    func fetch(_ model: String) { library.fetch(model, textOnly: settings[model]?.textOnly ?? false, hub: hub) }
+
+    /// A variant of the Hub in the cache of this Mac, by its file: alone there, it can have another name.
+    func held(_ choice: Choice, of repository: String) -> LocalModel? {
+        guard let first = choice.files.first else { return nil }
+        return local.models.first { $0.place.kind == .splash && $0.repository == repository && $0.isComplete && $0.files.first?.path.hasSuffix("/" + first) == true }
+    }
+
     func download(_ model: String) {
         library.download(model, textOnly: settings[model]?.textOnly ?? false, token: token)
     }
@@ -421,7 +431,8 @@ import SwiftUI
 
     func delete(_ model: LocalModel) async {
         if model.place.kind == .splash {
-            await library.removeUnlisted(model.repository)
+            // The other variants stay.
+            await library.removeUnlisted(model.repository, only: model.isMLX ? nil : model.files)
             await local.refresh()
         } else {
             await local.delete(model)
@@ -730,6 +741,7 @@ import SwiftUI
             case "auth": String(localized: "Hugging Face refuses this model: accept its terms on its page, and check your token in Settings.")
             case "not_found": String(localized: "Hugging Face does not have this model.")
             case "offline", "interrupted": String(localized: "The connection to Hugging Face failed. Download again to go on from here.")
+            case "damaged": String(localized: "The file that came is not the one Hugging Face announced, and was deleted. Download it again.")
             case "disk": String(localized: "Not enough free disk space for this model.")
             default: failure.message
             }

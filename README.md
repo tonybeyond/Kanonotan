@@ -124,7 +124,7 @@ Kanonotan talks to huggingface.co and to the server on your Mac, which only your
 - A comparison asks without reasoning, as the tool test does, and stops an answer at 1,500 tokens. With the tool test, it shows whether a model asks for the right tool, not how it does in long work.
 - Splash does not use the MTP heads of a model, and speeds up writing with a small model of its own. The app marks the `-mtp` variants and does not pick them by default.
 - Splash loads certain sizes of each architecture, from about 27 billion parameters: Qwen3.8-27B, but no Qwen3.5-4B. The app marks the others from what Hugging Face states, and Splash checks each model before it downloads its weights.
-- Kanonotan does not download models for llama.cpp yet: put the GGUF file in a folder the app searches. Only the first start tells whether llama.cpp knows the model. It was tried with llama.cpp 1.2.0.
+- For a GGUF model that Splash does not know, Kanonotan downloads the file itself, to the Hugging Face cache, and llama.cpp runs it. Only the first start tells whether llama.cpp knows the model. It was tried with llama.cpp 1.2.0.
 - Dory 2 was tried with its 4B model only, in the Q4_K_M and Q8_0 variants. Left on automatic, it makes two passes, answers one request at a time and stops thinking after 2,048 tokens.
 - Models live in the Hugging Face cache, `~/.cache/huggingface`. An app opened from the Finder does not see the variables of your shell, such as `HF_HUB_CACHE` or `SPLASH_DATA_DIR`.
 - Kanonotan looks for Ollama's models in the folder that `OLLAMA_MODELS` gives in your terminal, or else in `~/.ollama/models`, and for LM Studio's in the folder of its settings. If yours are elsewhere, on another disk for example, add that folder in the settings.

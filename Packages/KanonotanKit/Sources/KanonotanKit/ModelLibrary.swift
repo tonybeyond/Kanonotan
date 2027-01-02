@@ -14,12 +14,12 @@ import Observation
     }
 
     public struct Failure: Error, Hashable, Sendable {
-        /// Splash's word for it: auth, not_found, offline, interrupted, disk, or nil.
+        /// Splash's word for it: auth, not_found, offline, interrupted, disk, or nil. Also damaged, which is ours.
         public let kind: String?
         public let message: String
     }
 
-    private struct Request { let id: String; let textOnly: Bool; let token: String?; var isDraft = false; var finished: () -> Void = {} }
+    private struct Request { let id: String; let textOnly: Bool; let token: String?; var isDraft = false; var hub: HubClient?; var finished: () -> Void = {} }
 
     public private(set) var installed: [InstalledModel] = []
     public private(set) var current: Download?
@@ -27,6 +27,10 @@ import Observation
     public private(set) var removing: Set<String> = []
     private var queue: [Request] = []
     private var program: Program?
+    /// A download that Kanonotan makes itself, for llama.cpp.
+    private var fetch: Task<Void, any Error>?
+    /// What came of such downloads that did not end, by repository.
+    public private(set) var partials: [String: Int64] = [:]
     private var cancelled = false
     private var isWorking = false
     private var refreshes = 0
@@ -67,6 +71,22 @@ import Observation
         if current == nil { Task { await work() } }
     }
 
+    /// A GGUF model that Splash refuses: Kanonotan downloads it itself, for llama.cpp.
+    public func fetch(_ id: String, textOnly: Bool, hub: HubClient) {
+        guard current?.id != id, !waiting.contains(id) else { return }
+        failures[id] = nil
+        queue.append(Request(id: id, textOnly: textOnly, token: nil, hub: hub))
+        if current == nil { Task { await work() } }
+    }
+
+    public func findPartial(of repository: String) { let size = cache.partial(of: repository); partials[repository] = size > 0 ? size : nil }
+
+    public func removePartial(of repository: String) {
+        guard !isFetching(repository) else { return }
+        do { try cache.removePartials(of: repository) } catch { failures[repository] = Self.failure(error) }
+        findPartial(of: repository)
+    }
+
     /// The speed-up model that a local model asks for. `finished` is called once it is there.
     public func downloadDraft(_ repository: String, token: String?, finished: @escaping () -> Void) {
         guard current?.id != repository, !waiting.contains(repository) else { return }
@@ -78,7 +98,7 @@ import Observation
     /// What came stays in the cache: the next download goes on from there.
     public func cancel(_ id: String) {
         queue.removeAll { $0.id == id }
-        if current?.id == id { cancelled = true; program?.stop() }
+        if current?.id == id { cancelled = true; program?.stop(); fetch?.cancel() }
     }
 
     /// For the end of the app.
@@ -86,6 +106,7 @@ import Observation
         queue = []
         cancelled = true
         program?.stop()
+        fetch?.cancel()
     }
 
     /// Whether a download is under way in the repository of a model, whose variants share files.
@@ -111,14 +132,15 @@ import Observation
     }
 
     /// Removes a repository of the cache that Splash does not list: a speed-up model, or one of another app.
-    public func removeUnlisted(_ repository: String) async {
+    /// With `links`, only those of its models.
+    public func removeUnlisted(_ repository: String, only links: [URL]? = nil) async {
         guard !installed.contains(where: { $0.repository == repository }), removing.insert(repository).inserted else { return }
         failures[repository] = nil
         while isFetching(repository) { try? await Task.sleep(for: .milliseconds(200)) }
         let cache = cache
         // A download that ended meanwhile may have listed it.
         if !installed.contains(where: { $0.repository == repository }) {
-            do { try await Task.detached { try cache.remove(repository) }.value } catch { failures[repository] = Self.failure(error) }
+            do { try await Task.detached { if let links { try cache.remove(links, of: repository) } else { try cache.remove(repository) } }.value } catch { failures[repository] = Self.failure(error) }
         }
         await refresh()
         removing.remove(repository)
@@ -129,23 +151,26 @@ import Observation
         guard !isWorking else { return }
         isWorking = true
         defer { isWorking = false }
-        while let runtime, let next = queue.first {
+        while let next = queue.first(where: { $0.hub != nil || runtime != nil }) {
             // It may be cancelled during the wait, so the queue is read again.
             if removing.contains(where: { Self.repository($0) == Self.repository(next.id) }) {
                 try? await Task.sleep(for: .milliseconds(200))
                 continue
             }
-            let request = queue.removeFirst()
+            let request = next
+            queue.removeAll { $0.id == next.id }
             cancelled = false
-            current = Download(id: request.id, repository: request.id)
-            do {
+            current = Download(id: request.id, repository: request.hub == nil ? request.id : Self.repository(request.id))
+            if let hub = request.hub {
+                do { try await fetch(request, hub) } catch { if !cancelled { failures[request.id] = Self.failure(error) } }
+            } else if let runtime { do {
                 let command = request.isDraft ? runtime.fetchDraft(request.id, token: request.token)
                     : runtime.download(request.id, textOnly: request.textOnly, token: request.token)
                 try await run(command) { self.program = $0 }
             } catch {
                 if !cancelled { failures[request.id] = Self.failure(error) }
-            }
-            program = nil
+            } }
+            (program, fetch) = (nil, nil)
             await refresh()
             current = nil
             if !cancelled {
@@ -153,6 +178,23 @@ import Observation
                 if failures[request.id] == nil { request.finished() }
             }
         }
+    }
+
+    private func fetch(_ request: Request, _ hub: HubClient) async throws {
+        let fetch = HubFetch(hub: hub, cache: cache), free = freeSpace, id = request.id, textOnly = request.textOnly
+        let task = Task.detached { [weak self] in
+            try await fetch.run(id, textOnly: textOnly, free: free) { done, total in Task { @MainActor in self?.follow(id, done, total) } }
+        }
+        self.fetch = task
+        defer { findPartial(of: Self.repository(id)) }
+        try await task.value
+    }
+
+    /// The news may come in another order.
+    private func follow(_ id: String, _ done: Int64, _ total: Int64) {
+        guard var now = current, now.id == id, now.total != total || done > now.done else { return }
+        (now.done, now.total) = (done, total)
+        current = now
     }
 
     private func run(_ command: SplashCommand, started: (Program) -> Void = { _ in }) async throws {
@@ -174,6 +216,13 @@ import Observation
     }
 
     private static func failure(_ error: any Error) -> Failure {
-        error as? Failure ?? Failure(kind: nil, message: error.localizedDescription)
+        if let failure = error as? Failure { return failure }
+        let kind: String? = switch error {
+        case HubError.unauthorized, HubError.gated: "auth"
+        case HubError.notFound, HubError.invalidID: "not_found"
+        case is URLError, is HubError: "offline"
+        default: nil
+        }
+        return Failure(kind: kind, message: error.localizedDescription)
     }
 }

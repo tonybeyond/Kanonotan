@@ -38,6 +38,21 @@ public struct HubClient: Sendable {
         try await HubDecoding.files(get("/api/models/" + checked(id) + "/tree/main", [("recursive", "1")]))
     }
 
+    /// The name of the commit that `main` is at.
+    func version(_ id: String) async throws -> String {
+        struct Revision: Decodable { let sha: String }
+        let sha = try await JSONDecoder().decode(Revision.self, from: get("/api/models/" + checked(id) + "/revision/main")).sha
+        guard sha.wholeMatch(of: /[0-9a-f]{40}/) != nil else { throw HubError.notFound }
+        return sha
+    }
+
+    func files(_ id: String, at version: String) async throws -> [HubFile] {
+        try await HubDecoding.files(get("/api/models/" + checked(id) + "/tree/" + version, [("recursive", "1")]))
+    }
+
+    /// For a file too large to be held in memory.
+    func request(_ path: String, of id: String, at version: String) throws -> URLRequest { try request("/" + checked(id) + "/resolve/" + version + "/" + path) }
+
     /// The model's own config.json, else that of the first model it derives from: GGUF repositories often have none.
     public func shape(of model: HubModel) async throws -> ModelShape? {
         for id in [model.id] + model.baseModels.prefix(1) {
@@ -79,7 +94,7 @@ public struct HubClient: Sendable {
         return id
     }
 
-    private func get(_ path: String, _ query: [(String, String)] = [], first bytes: Int? = nil) async throws -> Data {
+    private func request(_ path: String, _ query: [(String, String)] = []) throws -> URLRequest {
         var parts = URLComponents()
         parts.scheme = "https"
         parts.host = Self.host
@@ -88,16 +103,26 @@ public struct HubClient: Sendable {
         guard let url = parts.url else { throw HubError.invalidID }
         var request = URLRequest(url: url, timeoutInterval: 30)
         if let token, !token.isEmpty { request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization") }
+        return request
+    }
+
+    private func get(_ path: String, _ query: [(String, String)] = [], first bytes: Int? = nil) async throws -> Data {
+        var request = try request(path, query)
         if let bytes { request.setValue("bytes=0-\(bytes - 1)", forHTTPHeaderField: "Range") }
         let (data, response) = try await load(request)
+        if let problem = Self.problem(response) { throw problem }
+        return data
+    }
+
+    static func problem(_ response: HTTPURLResponse) -> HubError? {
         switch response.statusCode {
-        case 200..<300: return data
-        case _ where response.value(forHTTPHeaderField: "X-Error-Code") == "GatedRepo": throw HubError.gated
-        case 401: throw HubError.unauthorized
-        case 403: throw HubError.gated
-        case 404: throw HubError.notFound
-        case 429: throw HubError.rateLimited
-        default: throw HubError.http(response.statusCode)
+        case 200..<300: nil
+        case _ where response.value(forHTTPHeaderField: "X-Error-Code") == "GatedRepo": .gated
+        case 401: .unauthorized
+        case 403: .gated
+        case 404: .notFound
+        case 429: .rateLimited
+        default: .http(response.statusCode)
         }
     }
 

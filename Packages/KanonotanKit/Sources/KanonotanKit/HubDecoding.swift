@@ -50,10 +50,13 @@ public struct HubModel: Identifiable, Hashable, Sendable {
 public struct HubFile: Hashable, Sendable {
     public let path: String
     public let size: Int64
+    /// The SHA-256 of a large file, as the Hub states it.
+    public let digest: String?
 
-    public init(path: String, size: Int64) {
+    public init(path: String, size: Int64, digest: String? = nil) {
         self.path = path
         self.size = size
+        self.digest = digest
     }
 }
 
@@ -103,7 +106,7 @@ public enum HubDecoding: Sendable {
                 return nil
             }
             let size = entry.lfsSize ?? entry.size ?? 0
-            return HubFile(path: path, size: size)
+            return HubFile(path: path, size: size, digest: entry.digest)
         }
     }
 
@@ -331,6 +334,7 @@ private struct TreeEntryDTO: Decodable, Sendable {
     let path: String?
     let size: Int64?
     let lfsSize: Int64?
+    let digest: String?
 
     private enum CodingKeys: String, CodingKey, Sendable {
         case type
@@ -348,19 +352,23 @@ private struct TreeEntryDTO: Decodable, Sendable {
 
         let lfs = try? container.decode(LfsDTO.self, forKey: .lfs)
         self.lfsSize = lfs?.size
+        self.digest = lfs?.oid
     }
 }
 
 private struct LfsDTO: Decodable, Sendable {
     let size: Int64?
+    let oid: String?
 
     private enum CodingKeys: String, CodingKey, Sendable {
         case size
+        case oid
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.size = try? container.decode(Int64.self, forKey: .size)
+        self.oid = try? container.decode(String.self, forKey: .oid)
     }
 }
 

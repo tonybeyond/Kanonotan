@@ -18,29 +18,41 @@ struct ModelDetail: View {
 
     private var selected: Choice? { choices.first { $0.id == chosen } }
     private var obstacle: EngineSupport.Obstacle? { EngineSupport.obstacle(model, shape: shape) }
+    /// Splash refuses the whole model, which llama.cpp may run.
+    private var goesToLlama: Bool { obstacle.map { model.format == .gguf && $0.mayRunWithLlama } ?? false }
+    private func fit(_ choice: Choice) -> MemoryFit { app.fit(app.held(choice, of: model.id)?.name ?? choice.id, size: choice.size, shape: shape, engine: goesToLlama ? .llama : nil) }
 
     var body: some View {
         Form {
             Section { HubLink(id: model.id) }
             if needsTerms { terms }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle") }
-            if let obstacle { ObstacleSection(obstacle: obstacle, mayRunElsewhere: model.format == .gguf) }
-            if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title, isReadable: selected.isReadable, runs: obstacle == nil) }
+            if let obstacle { ObstacleSection(obstacle: obstacle, goesToLlama: goesToLlama) }
+            if let selected, goesToLlama { LlamaActions(choice: selected, repository: model.id, architecture: model.architecture, needsTerms: needsTerms) } else if let selected { ModelActions(id: selected.id, size: selected.size, title: selected.title, isReadable: selected.isReadable, runs: obstacle == nil) }
             if let selected, selected.isReadable, obstacle == nil { SwarmDownload(model: SwarmModel(id: selected.id, size: selected.size, shape: shape)) }
             Section("Will it run on this Mac?") {
                 if loading { ProgressView().controlSize(.small) }
                 ForEach(choices) { choice in
-                    ChoiceRow(choice: choice, fit: app.fit(choice.id, size: choice.size, shape: shape), general: obstacle, chosen: chosen == choice.id) { chosen = choice.id }
+                    ChoiceRow(choice: choice, fit: fit(choice), general: obstacle, llama: goesToLlama, isHeld: app.held(choice, of: model.id) != nil, chosen: chosen == choice.id) { chosen = choice.id }
                 }
                 if !loading, choices.isEmpty, problem == nil { Text("No model files found.").foregroundStyle(.secondary) }
-                if let selected, selected.isReadable, obstacle == nil {
-                    let fit = app.fit(selected.id, size: selected.size, shape: shape)
+                if let selected, goesToLlama {
+                    let fit = fit(selected)
+                    FitReason(fit: fit)
+                    if let held = app.held(selected, of: model.id) { RoomRow(model: .local(held), required: fit.required) }
+                } else if let selected, selected.isReadable, obstacle == nil {
+                    let fit = fit(selected)
                     FitReason(fit: fit)
                     RoomRow(model: .installed(selected.id), required: fit.required)
                     WaitRow(wait: app.wait(selected.id, shape: shape))
                 }
             }
-            if let selected {
+            if let selected, goesToLlama {
+                // Its name here can be another one, and it has its own page.
+                if let held = app.held(selected, of: model.id), let engine = app.engine(for: .local(held)) {
+                    ModelSettings(id: held.name, maximumContext: held.shape?.maximumContext, architecture: held.architecture, engine: engine, engines: app.engines(for: .local(held)))
+                }
+            } else if let selected {
                 ModelSettings(id: selected.id, maximumContext: shape?.maximumContext ?? model.contextLength, architecture: model.architecture)
             }
         }
@@ -76,6 +88,7 @@ struct ModelDetail: View {
             let found = try? await app.hub.shape(of: model)
             guard !Task.isCancelled else { return }
             shape = found
+            if chosen == nil, goesToLlama { chosen = (choices.first { app.held($0, of: model.id) != nil } ?? app.bestForLlama(of: choices, shape: shape))?.id }
             if chosen == nil { chosen = (app.best(of: choices, shape: shape) ?? choices.first(where: \.isReadable) ?? choices.first)?.id }
         } catch HubError.gated, HubError.unauthorized {
             needsTerms = true
@@ -195,6 +208,9 @@ struct DeleteButton: View {
 }
 
 extension EngineSupport.Obstacle {
+    /// Splash does not know the model, which says nothing of its files.
+    var mayRunWithLlama: Bool { switch self { case .architecture, .size: true; default: false } }
+
     /// A few words, for a row.
     var brief: String {
         switch self {
@@ -226,8 +242,8 @@ extension EngineSupport.Obstacle {
 struct ObstacleSection: View {
     @Environment(AppModel.self) private var app
     let obstacle: EngineSupport.Obstacle
-    /// Whether llama.cpp could run it, once its file is on this Mac.
-    var mayRunElsewhere = false
+    /// Whether its page downloads it for llama.cpp.
+    var goesToLlama = false
     private var recipe: LlamaRecipe? { if case .architecture(let name) = obstacle { LlamaRecipe.of(name) } else { nil } }
 
     var body: some View {
@@ -236,10 +252,10 @@ struct ObstacleSection: View {
                 if obstacle == .speedUp { Label("Speed-up model", systemImage: "hare") } else { Label("This model does not run with Splash", systemImage: "xmark.octagon.fill").foregroundStyle(.orange) }
                 Text(obstacle.reason).foregroundStyle(.secondary).textSelection(.enabled)
             }
-            if mayRunElsewhere, let recipe {
-                Text("\(recipe.title) runs with its own version of llama.cpp, which Kanonotan can build on this Mac. Kanonotan does not download the model for it yet: put the GGUF file in one of the folders it searches, and its page there offers the rest.").font(.callout).foregroundStyle(.secondary)
-            } else if mayRunElsewhere, obstacle != .speedUp { Text("llama.cpp may run it. Kanonotan does not download models for it yet: put the GGUF file in one of the folders it searches, and start it from there.").font(.callout).foregroundStyle(.secondary) }
-            if obstacle != .speedUp { Button("See Models That Run") { (app.query, app.selection) = ("", .suggestions) } }
+            if goesToLlama, let recipe {
+                Text("\(recipe.title) runs with its own version of llama.cpp, which Kanonotan can build on this Mac.").font(.callout).foregroundStyle(.secondary)
+            } else if goesToLlama { Text("llama.cpp may run it: only its first start tells.").font(.callout).foregroundStyle(.secondary) }
+            if obstacle != .speedUp, !goesToLlama { Button("See Models That Run") { (app.query, app.selection) = ("", .suggestions) } }
         }
     }
 }
@@ -314,6 +330,70 @@ struct ModelActions: View {
         } footer: {
             if app.runtime != nil, installed == nil { Text("Splash adds the files for images and a small speed-up model, often 2 to 5 GB more.") }
         }
+    }
+}
+
+/// Download, start or delete a GGUF model that Splash refuses and llama.cpp may run.
+struct LlamaActions: View {
+    @Environment(AppModel.self) private var app
+    @AppStorage("port") private var port = 8000
+    let choice: Choice
+    let repository: String
+    let architecture: String?
+    let needsTerms: Bool
+
+    private var id: String { choice.id }
+    private var held: LocalModel? { app.held(choice, of: repository) }
+    private var recipe: LlamaRecipe? { LlamaRecipe.of(architecture) }
+    private var isReady: Bool { recipe.map { app.recipes[$0.id] != nil } ?? (app.llama != nil) }
+
+    var body: some View {
+        Section {
+            if let held { PresenceLabel(isHere: true, text: "Downloaded on this Mac: \(held.size.formatted(.byteCount(style: .file)))") } else { PresenceLabel(isHere: false, text: "On Hugging Face only, not downloaded") }
+            if let download = app.library.current, download.id == id {
+                DownloadProgress(download: download)
+                Button("Cancel Download") { app.library.cancel(id) }
+            } else if app.library.waiting.contains(id) {
+                HStack {
+                    Text("Waiting for the download before it.").foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Cancel Download") { app.library.cancel(id) }
+                }
+            } else if app.library.removing.contains(repository) {
+                HStack { ProgressView().controlSize(.small); Text("Deleting…") }
+            } else if let held {
+                HStack {
+                    if app.isServing(.local(held)) {
+                        Button("Show Server") { app.selection = .server }
+                    } else if isReady {
+                        Button("Start", systemImage: "play.fill") { app.start(held, port: port) }
+                            .buttonStyle(.borderedProminent).disabled(!app.canStart || app.isLeaving(.local(held)))
+                        if app.server.isRunning { Text("Stop the running model first.").foregroundStyle(.secondary) }
+                    }
+                    Spacer()
+                    DeleteButton(model: .local(held), size: held.size)
+                }
+            } else {
+                Button("Download \(choice.size.formatted(.byteCount(style: .file)))", systemImage: "arrow.down.circle") { app.fetch(id) }
+                    .buttonStyle(.borderedProminent).tint(.blue).disabled(needsTerms)
+            }
+            if let partial = app.library.partials[repository], !app.library.isFetching(repository) {
+                LabeledContent("Download not finished") {
+                    Text(partial.formatted(.byteCount(style: .file)))
+                    Button("Delete") { app.library.removePartial(of: repository) }
+                }
+                .help("The next download goes on from there.")
+            }
+            if let failure = app.library.failures[id] ?? app.library.failures[repository], app.library.current?.id != id {
+                Label(AppModel.words(failure), systemImage: "exclamationmark.triangle").foregroundStyle(.red).textSelection(.enabled)
+            }
+        } header: {
+            Text(verbatim: choice.title)
+        } footer: {
+            if held == nil { Text("Kanonotan downloads it itself, to the Hugging Face cache, with the file for images where there is one.") }
+        }
+        .task(id: repository) { app.library.findPartial(of: repository) }
+        if !isReady { Section { if let recipe { RecipeMissing(recipe: recipe) } else { LlamaMissing() } } }
     }
 }
 
@@ -398,6 +478,8 @@ private struct ChoiceRow: View {
     let fit: MemoryFit
     /// What stands in the way of the whole model, which the page explains above.
     let general: EngineSupport.Obstacle?
+    let llama: Bool
+    let isHeld: Bool
     let chosen: Bool
     let choose: () -> Void
 
@@ -408,12 +490,12 @@ private struct ChoiceRow: View {
                     Image(systemName: chosen ? "largecircle.fill.circle" : "circle").foregroundStyle(chosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     Text(verbatim: choice.title).monospaced()
                     if choice.hasMTP { Text("MTP part not used").font(.caption).foregroundStyle(.secondary).help("Splash does not use this part, which only makes the file larger. It speeds up writing with a small model of its own.") }
-                    let isHere = app.library.installed.contains { $0.id == choice.id }
-                    if isHere || general == nil && choice.isReadable { PresenceLabel(isHere: isHere).font(.caption) }
+                    let isHere = isHeld || app.library.installed.contains { $0.id == choice.id }
+                    if isHere || llama || general == nil && choice.isReadable { PresenceLabel(isHere: isHere).font(.caption) }
                     Spacer()
                     Text(choice.size.formatted(.byteCount(style: .file))).foregroundStyle(.secondary)
                     Group {
-                        if let obstacle = general ?? choice.obstacle { ObstacleLabel(obstacle: obstacle) } else { VerdictLabel(fit: fit) }
+                        if !llama, let obstacle = general ?? choice.obstacle { ObstacleLabel(obstacle: obstacle) } else { VerdictLabel(fit: fit) }
                     }
                     .frame(width: 130, alignment: .leading)
                 }

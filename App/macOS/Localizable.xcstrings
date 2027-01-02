@@ -2659,17 +2659,6 @@
         }
       }
     },
-    "llama.cpp may run it. Kanonotan does not download models for it yet: put the GGUF file in one of the folders it searches, and start it from there." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "llama.cpp peut peut-être le faire tourner. Kanonotan ne télécharge pas encore de modèles pour lui : mets le fichier GGUF dans un des dossiers où l'app cherche, puis démarre-le de là."
-          }
-        }
-      }
-    },
     "llama.cpp may run this model." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7743,17 +7732,6 @@
         }
       }
     },
-    "%@ runs with its own version of llama.cpp, which Kanonotan can build on this Mac. Kanonotan does not download the model for it yet: put the GGUF file in one of the folders it searches, and its page there offers the rest." : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ tourne avec sa propre version de llama.cpp, que Kanonotan peut compiler sur ce Mac. Kanonotan ne télécharge pas encore le modèle pour elle : mets le fichier GGUF dans l’un des dossiers où il cherche, et sa fiche propose la suite."
-          }
-        }
-      }
-    },
     "Splash does not run it (%@). With llama.cpp, it has neither the Neural Engine, nor a speed-up model, nor a cache kept on the SSD. Hermes and Pi do not open on it." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7772,6 +7750,72 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seul son premier démarrage dit si llama.cpp le connaît."
+          }
+        }
+      }
+    },
+    "%@ runs with its own version of llama.cpp, which Kanonotan can build on this Mac." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ tourne avec sa propre version de llama.cpp, que Kanonotan peut compiler sur ce Mac."
+          }
+        }
+      }
+    },
+    "llama.cpp may run it: only its first start tells." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "llama.cpp peut peut-être le faire tourner : seul son premier démarrage le dira."
+          }
+        }
+      }
+    },
+    "Download not finished" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement inachevé"
+          }
+        }
+      }
+    },
+    "The next download goes on from there." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le prochain téléchargement reprendra de là."
+          }
+        }
+      }
+    },
+    "Kanonotan downloads it itself, to the Hugging Face cache, with the file for images where there is one." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan le télécharge lui-même, dans le cache Hugging Face, avec le fichier pour les images s’il y en a un."
+          }
+        }
+      }
+    },
+    "The file that came is not the one Hugging Face announced, and was deleted. Download it again." : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le fichier reçu n’est pas celui que Hugging Face annonçait, et il a été supprimé. Télécharge-le à nouveau."
           }
         }
       }

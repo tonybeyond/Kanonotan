@@ -6,6 +6,8 @@ struct Choice: Identifiable, Hashable {
     let id: String
     let title: String
     let size: Int64
+    /// Its GGUF files, by their paths in the repository.
+    var files: [String] = []
     var hasMTP = false
     /// Why Splash does not read its format.
     var obstacle: EngineSupport.Obstacle?
@@ -37,7 +39,7 @@ extension AppModel {
             if let file = variant.files.first, (try? await hub.isRotated(file, of: model.id)) == true { rotated.insert(variant.name) }
         }
         return variants.map {
-            Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size, hasMTP: $0.hasMTP,
+            Choice(id: ([model.id] + [$0.selector].compactMap(\.self)).joined(separator: ":"), title: $0.name, size: $0.size, files: $0.files.map(\.path), hasMTP: $0.hasMTP,
                    obstacle: EngineSupport.obstacle(variant: $0.name, isRotated: rotated.contains($0.name)))
         }
     }
@@ -45,6 +47,12 @@ extension AppModel {
     /// The largest that is comfortable: more bits, better answers.
     func best(of choices: [Choice], shape: ModelShape?) -> Choice? {
         choices.last { $0.isReadable && !$0.hasMTP && fit($0.id, size: $0.size, shape: shape).verdict == .comfortable }
+    }
+
+    /// For llama.cpp. Not one in 16 bits where there is another: it writes much slower, for hardly better answers.
+    func bestForLlama(of choices: [Choice], shape: ModelShape?) -> Choice? {
+        let light = choices.filter { $0.title.firstMatch(of: /F(16|32)/) == nil }, all = light.isEmpty ? choices : light
+        return all.last { fit($0.id, size: $0.size, shape: shape, engine: .llama).verdict == .comfortable } ?? all.first
     }
 
     /// Nil where no good variant is comfortable on this Mac.
