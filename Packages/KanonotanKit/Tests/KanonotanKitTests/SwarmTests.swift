@@ -193,7 +193,7 @@ extension Swarm {
         b.control.choose(a.control.id)
         #expect(await soon { a.control.role == .primary && c.control.role == .secondary(a.control.id) })
         #expect(b.refusal?.contains("A, at https://127.0.0.1:\(a.port)/v1") == true && a.refusal == nil)
-        #expect(a.asks(b) == 200 && a.asks(c) == 200 && b.asks(c) == 403 && b.asks(a) == 200)
+        #expect([a.asks(b), a.asks(c), b.asks(c), b.asks(a)] == [200, 200, 403, 200])
         // One model for all those that can take it.
         c.verdict = .tooLarge
         let model = SwarmModel(id: "a/b:Q4", size: 1, shape: nil)
