@@ -213,7 +213,7 @@ private struct RequestTable: View, Equatable {
 
     var body: some View {
         Table(rows.reversed(), selection: Binding { chosen } set: { choose($0) }) {
-            TableColumn("Time") { Text($0.entry.start, format: .dateTime.hour().minute().second()).monospacedDigit() }.width(70)
+            TableColumn("Time") { Text($0.entry.start, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute().second()).monospacedDigit() }.width(70)
             if showsComputer {
                 TableColumn("Computer") { Text(verbatim: $0.name).help(Text(verbatim: $0.name)) }.width(min: 80, ideal: 110)
             }
