@@ -1,0 +1,29 @@
+name: kanonotan-load on Windows
+on:
+  push:
+    branches: [essai-windows]
+permissions:
+  contents: read
+jobs:
+  load:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025, windows-11-arm]
+        shell: [powershell, pwsh]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      # The app gives the file with the line ends of a Mac.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Try it with Windows PowerShell 5.1
+        if: matrix.shell == 'powershell'
+        shell: powershell
+        run: ./.github/try-load.ps1
+      - name: Try it with PowerShell 7
+        if: matrix.shell == 'pwsh'
+        shell: pwsh
+        run: ./.github/try-load.ps1
