@@ -7458,6 +7458,26 @@
           }
         }
       }
+    },
+    "Only those that the primary Mac gives to this computer show here." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Seules celles que le Mac primaire donne à cet ordinateur s'affichent ici."
+          }
+        }
+      }
+    },
+    "The primary Mac does not know what it uses" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le Mac primaire ne sait pas ce qu'il utilise"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -70,7 +70,7 @@ struct PaceCard: View {
     private func tells(_ one: Computer) -> Bool {
         switch one.now.telling {
         case .all: true
-        case .older, .passed: kind == .writing
+        case .older, .passed, .told: kind == .writing
         case .asked, .nothing: false
         }
     }
@@ -108,7 +108,7 @@ struct PaceCard: View {
                             Text(verbatim: one.name).lineLimit(1)
                         }
                     }
-                } else if isTold || computers[0].now.telling != .passed && computers[0].now.telling != .older { Text("Last minute") } else { Text("It does not tell how fast it reads") }
+                } else if isTold || ![.passed, .older, .told].contains(computers[0].now.telling) { Text("Last minute") } else { Text("It does not tell how fast it reads") }
                 if computers.count == 1, let peak = active.max() {
                     Text("Peak \(whole(peak))")
                     Text("Average \(whole(active.reduce(0, +) / Double(active.count)))").help("While it was at work, over the last minute.")

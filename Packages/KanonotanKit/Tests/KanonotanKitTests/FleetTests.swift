@@ -572,6 +572,30 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(log.entries(of: "pc").first?.step == .done && log.entries(of: "pc").first?.written == 0)
     }
 
+    /// The other Macs of a swarm do not ask its PCs: the primary one tells of them, without a text and on its own clock.
+    @Test func tellsTheOthersOfItsPCs() throws {
+        let node = Node(name: String(repeating: "n", count: 300), host: "127.0.0.1", port: 1), id = node.id.uuidString, all = fleet(here: nil, [(Fleet.Member(node, key: "secret key"), small)]), now = Date.now
+        all.learn(id, load: MacLoad(memory: 9, used: 3))
+        for (data, end) in [("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"choices\":[{\"message\":{\"content\":\"secret words\"}}],\"usage\":{\"prompt_tokens\":9,\"completion_tokens\":2}}", FleetLog.End.done), ("HTTP/1.1 500 X\r\n\r\n{}", .failed(500))] {
+            let one = all.log.begin(id, at: now)
+            all.log.received(Data(data.utf8), one, at: now)
+            all.log.end(one, end)
+        }
+        let other = RequestDigest.Other(node, all.reports[id], log: all.log)
+        let digest = RequestDigest(RequestJournal(), model: nil, load: MacLoad(memory: 1, used: 0), others: [other, other], now: now)
+        let data = try JSONEncoder().encode(digest)
+        #expect(!String(decoding: data, as: UTF8.self).contains("secret"))
+        let got = try #require(try JSONDecoder().decode(RequestDigest.self, from: data).received(at: now + 100).others)
+        #expect(got.count == 1 && got[0].id == node.id && got[0].name.count == 100 && got[0].isAnswering && got[0].model == "muse" && got[0].load == MacLoad(memory: 9, used: 3))
+        #expect(got[0].entries.map(\.step) == [.done, .failed("")] && got[0].totals == .init(read: 9, cached: 0, written: 2))
+        #expect(abs(got[0].entries[0].start.timeIntervalSince(now + 100)) < 0.01)
+        // One that does not answer, and a version that tells of none.
+        #expect(!RequestDigest.Other(node, nil, log: FleetLog()).isAnswering)
+        var old = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        old["others"] = nil
+        #expect(try JSONDecoder().decode(RequestDigest.self, from: JSONSerialization.data(withJSONObject: old)).received().others == nil)
+    }
+
     @Test func takesNothingForGrantedInADigest() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000), most = Int64.max
         func entry(_ id: Int, _ change: (inout RequestJournal.Entry) -> Void = { _ in }) -> RequestJournal.Entry { var entry = RequestJournal.Entry(id: id, start: now); change(&entry); return entry }

@@ -77,6 +77,7 @@ private struct ResourceTile: View {
         case .nothing: "It does not answer"
         case .older: "It tells its requests from version 0.20 on"
         case .passed where computer.now.samples.isEmpty: "To see what it uses, choose Edit, then “Count what this PC uses”"
+        case .told where computer.now.samples.isEmpty: "The primary Mac does not know what it uses"
         default: nil
         }
     }

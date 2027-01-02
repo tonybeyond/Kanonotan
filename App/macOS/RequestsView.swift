@@ -21,14 +21,15 @@ struct RequestsView: View {
     private var isReading: Bool { server.recorder != nil && chosen?.computer == Fleet.Member.here }
 
     private var computers: [Computer] {
-        app.computers.enumerated().map { rank, row in
+        let rows = app.computers
+        return rows.enumerated().map { rank, row in
             var now = app.watch.all[row.id] ?? .init()
             if case .node(let node) = row { return Computer(id: row.id, name: node.name, rank: rank, now: now) }
             // Its own journal is fresher.
             let journal = server.requests
             (now.entries, now.paces, now.totals, now.model) = (journal.entries, journal.paces, journal.totals, server.isRunning ? server.model : nil)
             return Computer(id: row.id, name: String(localized: "This Mac"), rank: rank, now: now)
-        }
+        } + app.watch.others.enumerated().map { rank, one in Computer(id: one.id, name: one.name, rank: rows.count + rank, now: app.watch.all[one.id] ?? .init()) }
     }
 
     var body: some View {
@@ -61,8 +62,8 @@ struct RequestsView: View {
         }
         // The window grows for the text, or its two sides would be cut.
         .frame(minWidth: isReading ? (origins.isEmpty ? 1170 : 1290) : 860, minHeight: showsResources ? 620 : 440)
-        .task(id: app.computers.map(Followed.init)) { await app.watch.follow(app.computers, of: app) }
-        .onChange(of: app.computers.map(\.id)) { if let place, !$1.contains(place) { self.place = nil } }
+        .task(id: [Followed(app.swarm.role)] + app.computers.map(Followed.init)) { await app.watch.follow(app.computers, of: app) }
+        .onChange(of: computers.map(\.id)) { if let place, !$1.contains(place) { self.place = nil } }
         .onChange(of: place) { chosen = nil }
         .toolbar { tools(computers) }
         .task(id: server.recorder.map(ObjectIdentifier.init)) {
@@ -97,7 +98,9 @@ struct RequestsView: View {
             ContentUnavailableView {
                 Label(server.state == .ready || !isOne || !(shown.first?.isHere ?? true) ? "No request yet" : "No model is running", systemImage: "text.line.first.and.arrowtriangle.forward")
             } description: {
-                if let one = shown.first, isOne, !one.isHere, one.now.telling != .all {
+                if let one = shown.first, isOne, !one.isHere, one.now.telling == .told {
+                    Text("Only those that the primary Mac gives to this computer show here.")
+                } else if let one = shown.first, isOne, !one.isHere, one.now.telling != .all {
                     Text("Only those that pass through the shared address of this Mac show for this computer.")
                 } else { Text("The requests of your agents and apps show here as the model works on them.") }
             }
@@ -192,6 +195,9 @@ struct RequestRow: Identifiable, Equatable {
 private struct Followed: Hashable {
     let id: String
     let isPaired: Bool
+
+    /// The PCs of the primary Mac come and go with it.
+    init(_ role: SwarmControl.Role) { if case .secondary(let primary) = role { (id, isPaired) = ("primary " + primary.uuidString, true) } else { (id, isPaired) = ("none", false) } }
 
     init(_ row: Machines.Row) {
         id = row.id
