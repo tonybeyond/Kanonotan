@@ -16,9 +16,29 @@ public struct Node: Codable, Hashable, Identifiable, Sendable {
     public var isPaired: Bool?
     /// The other addresses such a Mac gave.
     public var others: [String]?
+    /// A PC where the small program that comes with the app tells the load.
+    public var tellsLoad: Bool?
+    public static let loadPort = 8012
 
     public init(name: String, host: String, port: Int, certificate: String? = nil, model: String? = nil) {
         (self.name, self.host, self.port, self.certificate, self.model) = (name, host, port, certificate, model)
+    }
+
+    /// What it uses now. Nil where that program does not answer.
+    public func load() async -> MacLoad? {
+        var place = self
+        // Nothing secret goes there, nor comes from there.
+        (place.port, place.certificate) = (Self.loadPort, nil)
+        return await Self.load(of: Fleet.Member(place, key: nil))
+    }
+
+    static func load(of member: Fleet.Member) async -> MacLoad? {
+        await withCheckedContinuation { done in
+            Thread.detachNewThread {
+                let answer = Wire.get("/load", from: member)
+                done.resume(returning: answer.flatMap { $0.status == 200 ? try? JSONDecoder().decode(MacLoad.self, from: $0.body) : nil })
+            }
+        }
     }
 
     /// Whether `certificate` can be one.

@@ -257,6 +257,24 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(busy.needsMeasure(at: then + .seconds(1_950)))
     }
 
+    /// As `kanonotan-load.ps1` answers.
+    @Test func readsTheLoadOfAPC() async throws {
+        func load(_ start: Int, _ status: Int, _ body: String) async throws -> (MacLoad?, [String]) {
+            let server = try FakeServer(from: start, reply: reply(status, body))
+            return (await Node.load(of: member("pc", port: server.port)), server.requests)
+        }
+        let (busy, asked) = try await load(24_800, 200, #"{"memory":34359738368,"used":17179869184,"pressure":1,"processor":0.12,"graphics":0.97}"#)
+        #expect(busy == MacLoad(memory: 34_359_738_368, used: 17_179_869_184, processor: 0.12, graphics: 0.97))
+        #expect(asked.count == 1 && asked[0].hasPrefix("GET /load HTTP/1.1") && !asked[0].contains("Authorization"))
+        // A card that tells nothing is not counted.
+        #expect(try await load(24_820, 200, #"{"memory":8,"used":4,"pressure":2}"#).0 == MacLoad(memory: 8, used: 4, pressure: .high))
+        #expect(try await load(24_840, 200, "<html>").0 == nil)
+        #expect(try await load(24_860, 404, #"{"memory":8,"used":4,"pressure":1}"#).0 == nil)
+        // One kept by an earlier version has no such choice.
+        let old = try JSONDecoder().decode(Node.self, from: Data(#"{"id":"6F1B2C3D-0000-4000-8000-000000000001","name":"pc","host":"10.0.0.2","port":1234,"isOn":true}"#.utf8))
+        #expect(old.tellsLoad == nil)
+    }
+
     /// Listens on this Mac and hands each connection to `serve`, which closes it.
     private func listening(from start: Int, _ serve: @escaping @Sendable (Int32) -> Void) throws -> Int {
         let port = try #require(Relay.freePort(from: start)), listener = socket(AF_INET, SOCK_STREAM, 0)

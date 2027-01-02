@@ -749,6 +749,16 @@
         }
       }
     },
+    "Busy with something else, a game for example, it is then asked after the others." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Occupé par autre chose, un jeu par exemple, il passe alors après les autres."
+          }
+        }
+      }
+    },
     "Call of a tool" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -1195,6 +1205,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Copie…"
+          }
+        }
+      }
+    },
+    "Count what this PC uses" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Compter ce que ce PC utilise"
           }
         }
       }
@@ -1749,6 +1769,16 @@
         }
       }
     },
+    "For Windows, to start on the PC" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour Windows, à démarrer sur le PC"
+          }
+        }
+      }
+    },
     "Forget This Folder" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2222,6 +2252,16 @@
         }
       }
     },
+    "Its load is unknown: kanonotan-load does not answer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Charge inconnue : kanonotan-load ne répond pas"
+          }
+        }
+      }
+    },
     "Its Page" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2508,6 +2548,16 @@
         }
       }
     },
+    "Save kanonotan-load…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enregistrer kanonotan-load…"
+          }
+        }
+      }
+    },
     "Speed unknown: used after the others" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2746,6 +2796,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ seulement"
+          }
+        }
+      }
+    },
+    "This small program tells your private networks, without a key, the memory, the processor and the graphics that the PC uses, and nothing else. Open it with Notepad: its first lines tell how to start it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce petit programme dit à tes réseaux privés, sans clé, la mémoire, le processeur et le graphique que le PC utilise, et rien d’autre. Ouvre-le avec le Bloc-notes : ses premières lignes, en anglais, disent comment le démarrer."
           }
         }
       }

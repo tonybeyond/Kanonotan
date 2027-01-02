@@ -32,6 +32,9 @@ import SystemConfiguration
     /// What the Macs use now, by their row.
     @ObservationIgnored var loads: () async -> [String: (load: MacLoad, isWorking: Bool)] = { [:] }
     @ObservationIgnored private var loadWatch: Task<Void, Never>?
+    /// The PCs whose program does not answer, and how many rounds it is left alone.
+    private(set) var silent: Set<Node.ID> = []
+    @ObservationIgnored private var rests: [Node.ID: Int] = [:]
     /// Called when the address opens, closes or moves.
     @ObservationIgnored var moved: () -> Void = {}
     /// The primary of a swarm shares, whatever the user chose before.
@@ -122,7 +125,8 @@ import SystemConfiguration
             loadWatch = Task { [weak self] in
                 while let self, !Task.isCancelled {
                     if refusal == nil {
-                        let all = await loads()
+                        async let others = tell()
+                        let all = await loads().merging(others) { $1 }
                         guard !Task.isCancelled else { return }
                         for row in rows { fleet.learn(row.id, load: all[row.id]?.load, isWorking: all[row.id]?.isWorking ?? false) }
                         update()
@@ -131,6 +135,25 @@ import SystemConfiguration
                 }
             }
         } catch { problem = String(localized: "The port \(port) is in use. Choose another one.") }
+    }
+
+    /// The loads of the PCs that tell them. One that is off must not make the others wait each time.
+    private func tell() async -> [String: (load: MacLoad, isWorking: Bool)] {
+        let asked = kept.nodes.filter { node in
+            guard node.tellsLoad == true, node.isOn, reports[node.id.uuidString]?.health != nil else { return false }
+            rests[node.id, default: 0] -= 1
+            return rests[node.id, default: 0] < 0
+        }
+        var all: [String: (load: MacLoad, isWorking: Bool)] = [:]
+        await withTaskGroup(of: (Node.ID, MacLoad?).self) { group in
+            for node in asked { group.addTask { (node.id, await node.load()) } }
+            for await (id, load) in group {
+                rests[id] = load == nil ? 5 : 0
+                if let load { all[id.uuidString] = (load, false) }
+                if silent.contains(id) != (load == nil) { silent.formSymmetricDifference([id]) }
+            }
+        }
+        return all
     }
 
     private func close() {
@@ -444,6 +467,9 @@ private struct MachineRow: View {
                     Text(Self.words(load)).font(.callout).monospacedDigit().foregroundStyle(load.pressure == .normal ? AnyShapeStyle(.secondary) : AnyShapeStyle(load.pressure.color))
                     if report?.isStrained == true { Label("Busy with something else: the others are asked first", systemImage: "gauge.with.dots.needle.100percent").font(.callout).foregroundStyle(.orange) }
                 }
+                if isUsed, app.machines.isSharing, case .node(let node) = row, node.tellsLoad == true, app.machines.silent.contains(node.id), report?.health != nil {
+                    Text("Its load is unknown: kanonotan-load does not answer").font(.callout).foregroundStyle(.secondary)
+                }
                 if let report, report.served + report.missed + report.running > 0 {
                     Text("\(report.running) running · \(report.served) answered · \(report.missed) left to another").font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 }
@@ -513,6 +539,7 @@ private struct MachineEditor: View {
     @State private var certificate = ""
     @State private var model = ""
     @State private var hadKey = false
+    @State private var tellsLoad = false
     @State private var problem: String?
 
     var body: some View {
@@ -528,6 +555,17 @@ private struct MachineEditor: View {
             } footer: {
                 Text("Another Mac with Kanonotan: copy the address, the key and the certificate from its Server page. A PC: the address of LM Studio, or of another server with the API of OpenAI, opened to this Mac. Without a certificate nothing is encrypted, unless your network does it, as NetBird and Tailscale do.")
             }
+            if certificate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section {
+                    Toggle(isOn: $tellsLoad) {
+                        Text("Count what this PC uses")
+                        Text("Busy with something else, a game for example, it is then asked after the others.")
+                    }
+                    if tellsLoad { LabeledContent("For Windows, to start on the PC") { Button("Save kanonotan-load…") { saveProgram() } } }
+                } footer: {
+                    if tellsLoad { Text("This small program tells your private networks, without a key, the memory, the processor and the graphics that the PC uses, and nothing else. Open it with Notepad: its first lines tell how to start it.") }
+                }
+            }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
         }
         .formStyle(.grouped)
@@ -540,6 +578,7 @@ private struct MachineEditor: View {
             guard let node else { return }
             (name, address, certificate, model) = (node.name, "\(node.host):\(node.port)", node.certificate ?? "", node.model ?? "")
             hadKey = app.machines.hasKey(node)
+            tellsLoad = node.tellsLoad == true
         }
     }
 
@@ -547,6 +586,14 @@ private struct MachineEditor: View {
     private var isElsewhere: Bool {
         guard let node, let place = Node.place(in: address) else { return false }
         return place.host != node.host || place.port != node.port
+    }
+
+    private func saveProgram() {
+        guard let program = Bundle.main.url(forResource: "kanonotan-load", withExtension: "ps1") else { return }
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = program.lastPathComponent
+        guard panel.runModal() == .OK, let place = panel.url else { return }
+        do { try Data(contentsOf: program).write(to: place, options: .atomic); problem = nil } catch { problem = error.localizedDescription }
     }
 
     private func save() {
@@ -558,6 +605,7 @@ private struct MachineEditor: View {
         var new = node ?? Node(name: "", host: "", port: 0)
         (new.name, new.host, new.port) = (clean(name) ?? place.host, place.host, place.port ?? (authority == nil ? 1234 : 8010))
         (new.certificate, new.model) = (authority, clean(model))
+        new.tellsLoad = tellsLoad && authority == nil ? true : nil
         do {
             try app.machines.save(new, key: clean(key) ?? (isElsewhere ? "" : nil))
             dismiss()
