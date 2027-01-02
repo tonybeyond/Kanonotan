@@ -20,6 +20,7 @@ import Observation
     func cancel(_ model: String)
     /// What this Mac uses now, and whether its model works.
     func currentLoad() -> (load: MacLoad, isWorking: Bool)
+    func requests() -> RequestDigest
     func shelf() -> SwarmShelf
     /// Starts one of the models of the shelf, in place of the one that runs. Nil once it is under way.
     func start(shelved key: String, evenIfWorking: Bool) -> SwarmObstacle?
@@ -307,6 +308,8 @@ import Observation
         case .load:
             let now = house.currentLoad()
             return .load(now.load, isWorking: now.isWorking)
+        case .requests:
+            return .requests(house.requests())
         case .shelf:
             return .shelf(house.shelf())
         case .start(let key, let evenIfWorking):
@@ -402,6 +405,25 @@ import Observation
             for await (peer, reply) in group { if case .load(let load, let isWorking) = reply { all[peer] = (load, isWorking) } }
             return all
         }
+    }
+
+    public enum Sight: Hashable, Sendable {
+        case requests(RequestDigest)
+        /// An older one tells no more.
+        case load(MacLoad)
+        case nothing
+    }
+
+    /// What one of the others does now.
+    public func look(at peer: UUID) async -> Sight {
+        guard let (node, secret) = reachable(peers).first(where: { $0.0.id == peer }) else { return .nothing }
+        do {
+            guard case .requests(let digest) = try await Swarm.send(.requests, to: node, secret: secret, seconds: 5) else { return .nothing }
+            return .requests(digest.received())
+        } catch Swarm.Failure.foreign {
+            guard case .load(let load, _) = try? await Swarm.send(.load, to: node, secret: secret, seconds: 5) else { return .nothing }
+            return .load(load)
+        } catch { return .nothing }
     }
 
     // MARK: The model of another one

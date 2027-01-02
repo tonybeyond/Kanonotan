@@ -64,6 +64,8 @@ import SystemConfiguration
     }
 
     var usesHere: Bool { kept.usesHere }
+    /// What passed through the shared address.
+    var log: FleetLog { fleet.log }
     var address: String { "http://127.0.0.1:\(port)" }
 
     /// At the opening of the app.

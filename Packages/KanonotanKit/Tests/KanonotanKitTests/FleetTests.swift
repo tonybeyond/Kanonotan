@@ -432,6 +432,37 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
         #expect(server.requests.count == 1)
     }
 
+    /// A PC tells nothing of its requests: what passes through this Mac does.
+    @Test func keepsTheFiguresOfWhatItPassesOn() async throws {
+        let events = ["{\"choices\":[{\"delta\":{\"content\":\"secret\"}}]}", "{\"choices\":[{\"delta\":{\"content\":\" words\"}}]}",
+                      "{\"choices\":[],\"usage\":{\"prompt_tokens\":50,\"completion_tokens\":7,\"prompt_tokens_details\":{\"cached_tokens\":20}}}", "[DONE]"]
+        let server = try FakeServer(from: 24_900, reply: ["HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n" + events.map { "data: \($0)\n\n" }.joined()])
+        let pc = member("pc", port: server.port), port = try #require(Relay.freePort(from: 24_950))
+        let all = fleet(here: nil, [(pc, small)]), relay = try Relay(port: port, reach: .fleet(all), target: 0)
+        defer { relay.stop() }
+        #expect(try await ask(port, body: "hello") == 200)
+        await settle(all)
+        let entry = try #require(all.log.entries(of: pc.id).first)
+        #expect(entry.step == .done && entry.prompt == 50 && entry.cached == 20 && entry.written == 7 && entry.wait != nil)
+        #expect(all.log.totals(of: pc.id) == .init(read: 50, cached: 20, written: 7) && all.log.entries(of: "other").isEmpty)
+        #expect(all.log.paces(of: pc.id, at: .now + 2).reduce(0) { $0 + $1.writing } == 2 && all.log.paces(of: pc.id, at: .now + 90).isEmpty)
+    }
+
+    /// An agent that leaves with the whole answer did not cancel it; one that refuses or never answers counts for what it did.
+    @Test func tellsHowPassedRequestsEnd() {
+        let log = FleetLog(), head = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n", word = "data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n"
+        let ends: [(String, FleetLog.End, RequestJournal.Entry.Step?)] = [(head + word + "data: [DONE]\n\n", .cancelled, .done), (head + word, .cancelled, .cancelled), ("HTTP/1.1 500 X\r\n\r\n{}", .failed(500), .failed("HTTP 500")), ("", .unreachable, nil)]
+        for (data, end, step) in ends {
+            let id = log.begin("pc")
+            #expect(log.entries(of: "pc").last?.step == .reading)
+            log.received(Data(data.utf8), id)
+            log.end(id, end)
+            #expect(log.entries(of: "pc").last { $0.id == id }?.step == step)
+        }
+        for _ in 0...FleetLog.limit { log.end(log.begin("pc"), .done) }
+        #expect(log.entries(of: "pc").count == FleetLog.limit)
+    }
+
     @Test func givesTheRequestToAnotherWhenOneFails() async throws {
         let good = try FakeServer(from: 23_800, reply: reply(200, "{}"))
         for (bad, problem) in [(reply(503, "{}"), Fleet.Problem.noModel), (reply(401, "{}"), .refusedKey), ([""], .unreachable)] {

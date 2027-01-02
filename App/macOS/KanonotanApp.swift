@@ -42,7 +42,7 @@ struct KanonotanApp: App {
         Window("Requests", id: RequestsView.window) {
             RequestsView().environment(model).onSight { model.sees(RequestsView.window, $0) }
         }
-        .defaultSize(width: 940, height: 600)
+        .defaultSize(width: 940, height: 720)
         // At login the app opens without a window.
         .restorationBehavior(.disabled)
         MenuBarExtra(isInserted: $showsMenuBar) { MenuBarView(app: model) } label: { MenuBarIcon(state: model.server.state) }

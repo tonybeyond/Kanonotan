@@ -16,8 +16,8 @@ public struct LiveRequest: Hashable, Sendable {
 
 /// The requests of the running server, from its status while they run and from its log at their start and end.
 public struct RequestJournal: Equatable, Sendable {
-    public struct Entry: Identifiable, Equatable, Sendable {
-        public enum Step: Hashable, Sendable {
+    public struct Entry: Identifiable, Hashable, Codable, Sendable {
+        public enum Step: Hashable, Codable, Sendable {
             case waiting, reading, writing, done, cancelled
             /// With Splash's words.
             case failed(String)
@@ -26,7 +26,7 @@ public struct RequestJournal: Equatable, Sendable {
         public let id: Int
         /// The engine's number, which starts again at 1 with the engine.
         public let number: Int64
-        public let start: Date
+        public internal(set) var start: Date
         public internal(set) var step = Step.waiting
         public internal(set) var prompt: Int64 = 0
         public internal(set) var cached: Int64?
@@ -47,6 +47,11 @@ public struct RequestJournal: Equatable, Sendable {
         /// Whether its reading showed as it went.
         fileprivate var wasSeenReading = false
 
+        /// What the others are told: not how the speeds were found.
+        private enum CodingKeys: String, CodingKey { case id, number, start, step, prompt, cached, read, written, wait, writingSpeed, readingSpeed, readSpeed }
+
+        init(id: Int, number: Int64 = 0, start: Date) { (self.id, self.number, self.start) = (id, number, start) }
+
         fileprivate var tokens: Totals {
             // Past the first word, or done, the whole prompt was read.
             let read = step == .done || wait != nil || written > 0 ? prompt : min(read, prompt)
@@ -56,10 +61,10 @@ public struct RequestJournal: Equatable, Sendable {
         public var isRunning: Bool { [.waiting, .reading, .writing].contains(step) }
     }
 
-    fileprivate struct Sample: Equatable { let date: Date, phase: LiveRequest.Phase, count: Int64 }
+    fileprivate struct Sample: Hashable { let date: Date, phase: LiveRequest.Phase, count: Int64 }
 
     /// The speed of all requests together at one moment.
-    public struct Pace: Hashable, Identifiable, Sendable {
+    public struct Pace: Hashable, Identifiable, Codable, Sendable {
         public let date: Date
         public let reading: Double
         public let writing: Double
@@ -67,13 +72,15 @@ public struct RequestJournal: Equatable, Sendable {
     }
 
     /// In tokens, of all requests since the server started.
-    public struct Totals: Hashable, Sendable {
+    public struct Totals: Hashable, Codable, Sendable {
         /// With what came from the cache.
         public var read: Int64 = 0
         public var cached: Int64 = 0
         public var written: Int64 = 0
 
-        static func + (a: Totals, b: Totals) -> Totals { Totals(read: a.read + b.read, cached: a.cached + b.cached, written: a.written + b.written) }
+        public init(read: Int64 = 0, cached: Int64 = 0, written: Int64 = 0) { (self.read, self.cached, self.written) = (read, cached, written) }
+
+        public static func + (a: Totals, b: Totals) -> Totals { Totals(read: a.read + b.read, cached: a.cached + b.cached, written: a.written + b.written) }
     }
 
     /// Of those that ended, some of which are no longer in the list.

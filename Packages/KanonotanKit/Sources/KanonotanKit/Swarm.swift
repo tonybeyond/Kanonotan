@@ -36,6 +36,8 @@ public enum SwarmMessage: Codable, Hashable, Sendable {
     case stop(evenIfWorking: Bool)
     /// Has the one that is asked install its latest version, if its user allowed it there.
     case update
+    /// What the model of the one that is asked does, request by request, without any text. Since 0.20.
+    case requests
 }
 
 /// A model of the Hub, as the Mac that proposes it sees it.
@@ -161,6 +163,7 @@ public enum SwarmReply: Codable, Hashable, Sendable {
     /// And whether its model works now.
     case load(MacLoad, isWorking: Bool)
     case shelf(SwarmShelf)
+    case requests(RequestDigest)
     case hindered(SwarmObstacle)
     case refused(String)
 }

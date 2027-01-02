@@ -6998,6 +6998,156 @@
           }
         }
       }
+    },
+    "Only those that pass through the shared address of this Mac show for this computer." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour cet ordinateur, seules celles qui passent par l'adresse partagée de ce Mac s'affichent."
+          }
+        }
+      }
+    },
+    "The text of this request stays on the computer that answers it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le texte de cette requête reste sur l'ordinateur qui y répond."
+          }
+        }
+      }
+    },
+    "Show the Resources" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Afficher les ressources"
+          }
+        }
+      }
+    },
+    "Computer" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ordinateur"
+          }
+        }
+      }
+    },
+    "All" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tous"
+          }
+        }
+      }
+    },
+    "At rest" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au repos"
+          }
+        }
+      }
+    },
+    "At work" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Au travail"
+          }
+        }
+      }
+    },
+    "%@. %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@. %@"
+          }
+        }
+      }
+    },
+    "Since the model of each computer started." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Depuis le démarrage du modèle de chaque ordinateur."
+          }
+        }
+      }
+    },
+    "Show this computer only" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "N'afficher que cet ordinateur"
+          }
+        }
+      }
+    },
+    "It tells its requests from version 0.20 on" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il donne ses requêtes à partir de la version 0.20"
+          }
+        }
+      }
+    },
+    "To see what it uses, choose Edit, then “Count what this PC uses”" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour voir ce qu'il utilise, choisis Modifier, puis « Compter ce que ce PC utilise »"
+          }
+        }
+      }
+    },
+    "It runs short of memory" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La mémoire commence à manquer"
+          }
+        }
+      }
+    },
+    "It is out of memory, and everything slows down" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La mémoire manque, et tout ralentit"
+          }
+        }
+      }
+    },
+    "It does not tell how fast it reads" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne dit pas à quelle vitesse il lit"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

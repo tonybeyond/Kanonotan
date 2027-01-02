@@ -20,7 +20,7 @@ struct MenuBarView: View {
         if server.state == .ready, let speed = server.requests.paces.last?.writing, speed > 0 {
             Text("Writes \(speed.formatted(.number.precision(.fractionLength(0)))) tokens/s")
         }
-        if server.isRunning { Button("Requests…") { open(RequestsView.window) } }
+        if server.isRunning || app.computers.count > 1 { Button("Requests…") { open(RequestsView.window) } }
         if server.clientMistake != nil { Button("An app has wrong settings…") { show(.server) } }
         if case .failed = server.state { Button("See Why…") { show(.server) } }
         if app.comparison.isRunning { Button("Comparing two models…") { show(.comparison) } }

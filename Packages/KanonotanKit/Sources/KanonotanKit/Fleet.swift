@@ -107,6 +107,7 @@ public final class Fleet: Sendable {
 
     static let homeLimit = 2_000
     private let state = Mutex(State())
+    public let log = FleetLog()
 
     public init() {}
 

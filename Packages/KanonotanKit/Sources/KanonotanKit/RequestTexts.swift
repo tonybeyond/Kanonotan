@@ -29,6 +29,8 @@ public struct RequestText: Identifiable, Equatable, Sendable {
     public internal(set) var isOver = false
     /// Of the prompt, once the server told; it finds the request in the journal.
     var prompt: Int64?
+    /// Where the server tells them.
+    var cached: Int64?, written: Int64?
 
     /// All but who asked, when, and how much. The calls stay, empty: the reader of the answer knows each by its place.
     mutating func forget() { (messages, thinking, answer, calls) = ([], "", "", calls.map { _ in Message(role: "", text: "") }) }
@@ -187,6 +189,10 @@ struct ReplyReader: Sendable {
     private var hasHead = false, isStream = false, isError = false
     /// The place in `calls` of each tool the model fills in.
     private var places: [String: Int] = [:]
+    /// How many events brought words of the answer.
+    private(set) var pieces = 0
+    /// The server told the end: a client may leave as soon as it has it.
+    private(set) var isWhole = false
 
     mutating func take(_ data: Data, into text: inout RequestText) {
         rest += data
@@ -201,15 +207,20 @@ struct ReplyReader: Sendable {
         while let end = rest[start...].firstIndex(of: 10) {
             let line = rest[start..<end]
             start = end + 1
+            if line.starts(with: Data("data: [DONE]".utf8)) { isWhole = true }
             guard line.starts(with: Data("data:".utf8)), let object = try? JSONSerialization.jsonObject(with: line.dropFirst(5)) as? [String: Any] else { continue }
+            let before = Self.words(text)
             event(object, &text)
+            if Self.words(text) > before { pieces += 1 }
         }
         rest = Data(rest[start...])
     }
 
+    private static func words(_ text: RequestText) -> Int { text.calls.reduce(text.answer.utf8.count + text.thinking.utf8.count) { $0 + $1.text.utf8.count } }
+
     mutating func end(into text: inout RequestText) {
         guard hasHead, !isStream, let object = try? JSONSerialization.jsonObject(with: rest) as? [String: Any] else { return }
-        rest = Data()
+        (rest, isWhole) = (Data(), true)
         if isError || object["error"] is [String: Any] { text.failure = Self.failure(object) ?? text.failure; return }
         count(object["usage"], &text)
         if let choice = (object["choices"] as? [[String: Any]])?.first {
@@ -239,6 +250,7 @@ struct ReplyReader: Sendable {
         if let error = Self.failure(object) { text.failure = error; return }
         count(object["usage"] ?? (object["message"] as? [String: Any])?["usage"] ?? (object["response"] as? [String: Any])?["usage"], &text)
         if let choice = (object["choices"] as? [[String: Any]])?.first { delta(choice["delta"] as? [String: Any] ?? choice, &text); return }
+        if ["message_stop", "response.completed"].contains(object["type"] as? String) { isWhole = true }
         let index = (object["index"] as? NSNumber ?? object["output_index"] as? NSNumber).map { "b\($0)" } ?? ""
         switch object["type"] as? String {
         case "content_block_start":
@@ -285,6 +297,10 @@ struct ReplyReader: Sendable {
             let new = input + (number("cache_read_input_tokens") ?? 0) + (number("cache_creation_input_tokens") ?? 0)
             text.prompt = max(new, text.prompt ?? 0)
         }
+        // Claude's API tells a first figure at the start of the answer.
+        if let written = number("completion_tokens") ?? number("output_tokens") { text.written = max(written, text.written ?? 0) }
+        let details = (usage["prompt_tokens_details"] ?? usage["input_tokens_details"]) as? [String: Any]
+        text.cached = number("cache_read_input_tokens") ?? (details?["cached_tokens"] as? NSNumber)?.int64Value ?? text.cached
     }
 
     private static func failure(_ object: [String: Any]) -> String? {

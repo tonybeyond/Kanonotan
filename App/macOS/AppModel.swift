@@ -39,6 +39,7 @@ import SwiftUI
     /// Nil for a build from source.
     @ObservationIgnored var appUpdater: Updater?
     let swarm = SwarmControl(file: folder.appending(path: "swarm.json"))
+    let watch = ComputerWatch()
     static let idleKey = "idleStopMinutes"
     static let textsKey = "keepsTexts"
     /// The next one to compare models on.
@@ -127,6 +128,8 @@ import SwiftUI
         if isSeen { seen.insert(window) } else { seen.remove(window) }
         if server.isSeen != !seen.isEmpty { server.isSeen.toggle() }
     }
+
+    func isOnSight(_ window: String) -> Bool { seen.contains(window) }
 
     /// Read again only after a moment: the processor is measured since the time before.
     func freshLoad() -> MacLoad {

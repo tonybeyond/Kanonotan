@@ -143,6 +143,8 @@ extension Swarm {
     func play(_ role: SwarmControl.Role, refusal: String?) { self.refusal = refusal }
     func room(for model: SwarmModel) -> SwarmRoom { SwarmRoom(verdict: verdict, hasDisk: true, hasSplash: true, step: downloads.contains(model.id) ? .running(0.5) : .absent) }
     var models = [SwarmShelf.Model(key: "splash a/b", title: "a/b", size: 8, verdict: .comfortable)], served: String?, isWorking = false
+    var journal = RequestJournal()
+    func requests() -> RequestDigest { RequestDigest(journal, model: served, load: now, now: .now - 3_600) }
     func shelf() -> SwarmShelf { SwarmShelf(models: models, step: served == nil ? .stopped : .ready, title: served, key: served, update: version) }
     var version = SwarmUpdate(version: "0.19", build: 20, isAllowed: false, hasFeed: true)
     func update() -> SwarmObstacle? {
@@ -263,6 +265,15 @@ extension Swarm {
         #expect(await soon { a.control.shown == nil })
         let told = await a.control.loads()
         #expect(told.count == 1 && told[b.control.id]?.load == b.now && told[b.control.id]?.isWorking == true)
+        // What B does, without the words of its engine, and on the clock of A.
+        b.journal.take(line: "2026-12-29 16:11:24 Started · request 1 · input 1,000 · cached 200")
+        b.journal.take(line: "2026-12-29 16:11:30 Error · request 1 · words of the prompt")
+        let first = try #require(b.journal.entries.first)
+        #expect(first.step == .failed("words of the prompt"))
+        guard case .requests(let digest) = await a.control.look(at: b.control.id) else { Issue.record("no digest"); return }
+        #expect(digest.entries.map(\.step) == [.failed("")] && digest.entries[0].prompt == 1_000 && digest.load == b.now && digest.model == nil)
+        #expect(abs(digest.entries[0].start.timeIntervalSince(first.start) - 3_600) < 5)
+        #expect(await a.control.look(at: UUID()) == .nothing)
         // A starts and stops the model of B, and never the one that answers somebody without a word of the user.
         await a.control.lookAtShelf(of: b.control.id)
         #expect(a.control.shelves[b.control.id] == .some(b.shelf()))
@@ -281,6 +292,7 @@ extension Swarm {
         #expect(await a.control.update(b.control.id) == .done && a.control.shelves[b.control.id]??.update.step == .checking)
         b.open(to: nil)
         #expect(await a.control.loads().isEmpty)
+        #expect(await a.control.look(at: b.control.id) == .nothing)
         #expect(await a.control.start(model, on: b.control.id) == .unreachable && a.control.shelves.isEmpty)
         a.control.choose(a.control.id)
         #expect(await soon { a.control.troubles[b.control.id] == .unreachable })

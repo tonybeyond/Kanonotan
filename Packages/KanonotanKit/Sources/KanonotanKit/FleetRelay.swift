@@ -63,7 +63,16 @@ extension Relay {
         var tried: Set<String> = [], refusal: Data?
         while !watch.isGone, let (member, health) = fleet.take(request, except: tried, onlyHere: isPassedOn, only: only) {
             tried.insert(member.id)
-            let (outcome, reply) = pass(request, head, to: member, health, for: client, watch)
+            // This Mac has its own journal.
+            let record = member.isHere || request.onlyCounts ? nil : fleet.log.begin(member.id)
+            var status: Int?
+            let (outcome, reply) = pass(request, head, to: member, health, for: client, watch) { part in
+                if status == nil { status = part.count < 12 ? 0 : Int(String(decoding: part.prefix(12).suffix(3), as: UTF8.self)) ?? 0 }
+                if let record { fleet.log.received(part, record) }
+            }
+            if let record {
+                fleet.log.end(record, watch.isGone ? .cancelled : status.map { $0 >= 400 ? .failed($0) : .done } ?? .unreachable)
+            }
             fleet.leave(member.id, request, outcome)
             if outcome == .served { return }
             refusal = reply ?? refusal
@@ -75,7 +84,7 @@ extension Relay {
     }
 
     /// With the words of a computer that refused, for the client if nobody does better.
-    private func pass(_ request: FleetRequest, _ head: HTTPHead, to member: Fleet.Member, _ health: NodeHealth, for client: Int32, _ watch: Watch) -> (Fleet.Outcome, Data?) {
+    private func pass(_ request: FleetRequest, _ head: HTTPHead, to member: Fleet.Member, _ health: NodeHealth, for client: Int32, _ watch: Watch, told: (Data) -> Void) -> (Fleet.Outcome, Data?) {
         guard let server = member.isHere ? Self.connectHere(member.port) : Wire.open(member) else { return (.lost(.unreachable), nil) }
         guard hold(server) else { close(server); return (.missed, nil) }
         defer { watch.follow(-1); release(server) }
@@ -89,6 +98,7 @@ extension Relay {
         guard let status = String(decoding: first.prefix(12), as: UTF8.self).firstMatch(of: /^HTTP\/1\.\d (\d{3})/).flatMap({ Int($0.1) }) else {
             return watch.isGone ? (.served, nil) : (.lost(.unreachable), nil)
         }
+        told(first)
         if status >= 400 {
             Self.limit(server, seconds: 5)
             while first.count < 1 << 20, Wire.answer(in: first, isOver: false) == nil, let more = Self.read(server) { first += more }
@@ -103,7 +113,7 @@ extension Relay {
         }
         // From here on the client has part of the answer, and nobody else can take over.
         guard Self.write(first, to: client) else { return (.served, nil) }
-        while let more = Self.read(server) { guard Self.write(more, to: client) else { break } }
+        while let more = Self.read(server) { told(more); guard Self.write(more, to: client) else { break } }
         return (.served, nil)
     }
 

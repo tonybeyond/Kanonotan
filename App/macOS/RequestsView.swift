@@ -9,75 +9,65 @@ struct RequestsView: View {
     private var server: ServerController { app.server }
     @AppStorage("port") private var port = 8000
     @AppStorage(AppModel.textsKey) private var keepsTexts = false
-    @State private var chosen: RequestJournal.Entry.ID?
+    @State private var chosen: RequestRow.ID?
+    /// The computer that is shown; nil for all.
+    @State private var place: String?
+    @AppStorage("showsResources") private var showsResources = true
     @State private var texts: [RequestText] = []
     @State private var visits: [RequestText] = []
     @State private var words = ""
     /// The texts where `words` are; nil without words.
     @State private var hits: Set<RequestText.ID>?
-    private var isReading: Bool { server.recorder != nil && chosen != nil }
+    private var isReading: Bool { server.recorder != nil && chosen?.computer == Fleet.Member.here }
+
+    private var computers: [Computer] {
+        app.computers.enumerated().map { rank, row in
+            var now = app.watch.all[row.id] ?? .init()
+            if case .node(let node) = row { return Computer(id: row.id, name: node.name, rank: rank, now: now) }
+            // Its own journal is fresher.
+            let journal = server.requests
+            (now.entries, now.paces, now.totals, now.model) = (journal.entries, journal.paces, journal.totals, server.isRunning ? server.model : nil)
+            return Computer(id: row.id, name: String(localized: "This Mac"), rank: rank, now: now)
+        }
+    }
 
     var body: some View {
         let journal = server.requests, found = journal.texts(among: texts)
         let origins = journal.texts(among: visits).compactMapValues(\.origin).mapValues { app.network.names[$0] ?? $0 }
-        let entries = hits.map { hits in journal.entries.filter { found[$0.id].map { hits.contains($0.id) } ?? false } } ?? journal.entries
+        let computers = computers, shown = computers.filter { place == nil || $0.id == place }, hasHere = shown.contains(where: \.isHere)
+        let hits: Set<RequestText.ID>? = hasHere ? self.hits : nil
+        let all: [RequestRow] = shown.flatMap { one in one.now.entries.map { RequestRow(computer: one.id, name: one.name, entry: $0) } }
+        // Only the texts of this Mac are known.
+        let rows: [RequestRow] = if let hits { all.filter { row in row.isHere && found[row.entry.id].map { hits.contains($0.id) } == true } } else { all }
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                PaceCard(kind: .reading, paces: journal.paces, totals: journal.totals, isBusy: journal.running.contains { $0.step == .reading })
-                PaceCard(kind: .writing, paces: journal.paces, totals: journal.totals, isBusy: journal.running.contains { $0.step == .writing })
+                PaceCard(kind: .reading, computers: shown)
+                PaceCard(kind: .writing, computers: shown)
             }
             .padding(12)
+            if showsResources { ResourceTiles(computers: computers, chosen: place) { place = $0 }.padding([.horizontal, .bottom], 12) }
             Divider()
-            if server.recorder != nil, !texts.isEmpty {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
-                    TextField("Search the texts", text: $words).textFieldStyle(.plain)
-                    if let hits {
-                        Text("Requests found: \(hits.count)").foregroundStyle(.secondary).monospacedDigit()
-                        Button("Clear the Search", systemImage: "xmark.circle.fill") { words = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.horizontal, 12).padding(.vertical, 7)
+            if server.recorder != nil, !texts.isEmpty, hasHere {
+                field(hits?.count)
                 Divider()
             }
-            if hits != nil, entries.isEmpty {
-                ContentUnavailableView.search(text: words).frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if journal.entries.isEmpty {
-                ContentUnavailableView {
-                    Label(server.state == .ready ? "No request yet" : "No model is running", systemImage: "text.line.first.and.arrowtriangle.forward")
-                } description: {
-                    Text("The requests of your agents and apps show here as the model works on them.")
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                RequestTable(entries: entries, origins: origins, chosen: chosen) { chosen = $0 }.equatable()
-            }
+            list(rows, shown, origins: hasHere ? origins : [:], isSearch: hits != nil)
             Divider()
-            HStack {
-                Toggle("Keep the text of requests", isOn: $keepsTexts).toggleStyle(.checkbox)
-                    .help("In memory only, for the last 50. The requests then pass through Kanonotan on their way to Splash.")
-                if server.isRunning, (server.recorder != nil) != keepsTexts {
-                    Text("From the next start.").foregroundStyle(.secondary)
-                    Button("Restart the Model") { app.restart(port: port) }.disabled(app.isChanging || app.comparison.isRunning)
-                } else if server.recorder != nil {
-                    Text(texts.isEmpty ? "Nothing yet" : "Choose a request to read it.").foregroundStyle(.secondary)
-                    if !texts.isEmpty { Button("Forget the Texts") { server.recorder?.clear(); texts = server.recorder?.texts ?? [] } }
-                }
-                Spacer()
-                if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }
-            }
-            .font(.callout)
-            .padding(10)
+            foot
         }
         .frame(minWidth: 760, maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .inspector(isPresented: Binding { isReading } set: { if !$0 { chosen = nil } }) {
-            RequestTextView(text: chosen.flatMap { found[$0] }, origin: chosen.flatMap { origins[$0] }, words: hits == nil ? "" : words).inspectorColumnWidth(min: 320, ideal: 400, max: 700)
+            RequestTextView(text: chosen.flatMap { found[$0.entry] }, origin: chosen.flatMap { origins[$0.entry] }, words: hits == nil ? "" : words).inspectorColumnWidth(min: 320, ideal: 400, max: 700)
         }
         // The window grows for the text, or its two sides would be cut.
-        .frame(minWidth: isReading ? (origins.isEmpty ? 1170 : 1290) : 860, minHeight: 440)
+        .frame(minWidth: isReading ? (origins.isEmpty ? 1170 : 1290) : 860, minHeight: showsResources ? 620 : 440)
+        .task(id: app.computers.map(Followed.init)) { await app.watch.follow(app.computers, of: app) }
+        .onChange(of: app.computers.map(\.id)) { if let place, !$1.contains(place) { self.place = nil } }
+        .onChange(of: place) { chosen = nil }
+        .toolbar { tools(computers) }
         .task(id: server.recorder.map(ObjectIdentifier.init)) {
             // With each new model; once a second is enough to follow an answer.
-            (texts, chosen, words, hits) = ([], nil, "", nil)
+            (texts, chosen, words, self.hits) = ([], nil, "", nil)
             guard let recorder = server.recorder else { return }
             while !Task.isCancelled {
                 let new = recorder.texts
@@ -96,7 +86,73 @@ struct RequestsView: View {
         }
         .task(id: words) { await search() }
         .navigationTitle("Requests")
-        .navigationSubtitle(server.isRunning ? server.model ?? "" : "")
+        .navigationSubtitle(computers.count == 1 && server.isRunning ? server.model ?? "" : "")
+    }
+
+    @ViewBuilder private func list(_ rows: [RequestRow], _ shown: [Computer], origins: [RequestJournal.Entry.ID: String], isSearch: Bool) -> some View {
+        let isOne = shown.count == 1
+        if isSearch, rows.isEmpty {
+            ContentUnavailableView.search(text: words).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if rows.isEmpty {
+            ContentUnavailableView {
+                Label(server.state == .ready || !isOne || !(shown.first?.isHere ?? true) ? "No request yet" : "No model is running", systemImage: "text.line.first.and.arrowtriangle.forward")
+            } description: {
+                if let one = shown.first, isOne, !one.isHere, one.now.telling != .all {
+                    Text("Only those that pass through the shared address of this Mac show for this computer.")
+                } else { Text("The requests of your agents and apps show here as the model works on them.") }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            RequestTable(rows: isOne ? rows : rows.sorted { $0.entry.start < $1.entry.start }, origins: origins, showsComputer: !isOne, chosen: chosen) { chosen = $0 }.equatable()
+        }
+    }
+
+    private func field(_ count: Int?) -> some View {
+        HStack {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField("Search the texts", text: $words).textFieldStyle(.plain)
+            if let count {
+                Text("Requests found: \(count)").foregroundStyle(.secondary).monospacedDigit()
+                Button("Clear the Search", systemImage: "xmark.circle.fill") { words = "" }.labelStyle(.iconOnly).buttonStyle(.plain).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 7)
+    }
+
+    private var foot: some View {
+        HStack {
+            Toggle("Keep the text of requests", isOn: $keepsTexts).toggleStyle(.checkbox)
+                .help("In memory only, for the last 50. The requests then pass through Kanonotan on their way to Splash.")
+            if server.isRunning, (server.recorder != nil) != keepsTexts {
+                Text("From the next start.").foregroundStyle(.secondary)
+                Button("Restart the Model") { app.restart(port: port) }.disabled(app.isChanging || app.comparison.isRunning)
+            } else if server.recorder != nil {
+                Text(texts.isEmpty ? "Nothing yet" : "Choose a request to read it.").foregroundStyle(.secondary)
+                if !texts.isEmpty { Button("Forget the Texts") { server.recorder?.clear(); texts = server.recorder?.texts ?? [] } }
+            }
+            if let chosen, chosen.computer != Fleet.Member.here { Text("The text of this request stays on the computer that answers it.").foregroundStyle(.secondary) }
+            Spacer()
+            if server.model != nil { Button("Show Log") { NSWorkspace.shared.open(server.log) } }
+        }
+        .font(.callout)
+        .padding(10)
+    }
+
+    @ToolbarContentBuilder private func tools(_ computers: [Computer]) -> some ToolbarContent {
+        if computers.count > 1 {
+            ToolbarItem(placement: .principal) {
+                // Too many names side by side could not be read.
+                if computers.count < 5 { picker(computers).pickerStyle(.segmented) } else { picker(computers).pickerStyle(.menu) }
+            }
+        }
+        ToolbarItem { Toggle("Show the Resources", systemImage: "gauge.with.dots.needle.50percent", isOn: $showsResources).help("Show the Resources") }
+    }
+
+    private func picker(_ computers: [Computer]) -> some View {
+        Picker("Computer", selection: $place) {
+            Text("All").tag(String?.none)
+            ForEach(computers) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
+        }
     }
 }
 
@@ -120,235 +176,70 @@ extension RequestsView {
     }
 }
 
-/// Each with its own color, sign and shape, whatever the accent color of the Mac.
-private enum Pacing {
-    case reading, writing
+/// A request, and the computer that answers it.
+struct RequestRow: Identifiable, Equatable {
+    struct ID: Hashable { let computer: String; let entry: RequestJournal.Entry.ID }
 
-    var title: LocalizedStringKey { self == .reading ? "Reading" : "Writing" }
-    var note: LocalizedStringKey { self == .reading ? "What your agents send" : "What the model answers" }
-    var symbol: String { self == .reading ? "arrow.down.doc.fill" : "square.and.pencil" }
-    var color: Color { Color(nsColor: self == .reading ? Self.orange : Self.blue) }
+    let computer: String
+    let name: String
+    let entry: RequestJournal.Entry
 
-    func speed(_ pace: RequestJournal.Pace) -> Double { self == .reading ? pace.reading : pace.writing }
-
-    private static let orange = shade(light: 0xE8590C, dark: 0xE8762B), blue = shade(light: 0x0B7FD6, dark: 0x3B9CF0)
-
-    private static func shade(light: Int, dark: Int) -> NSColor {
-        NSColor(name: nil) { look in
-            let hex = look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: Double(hex >> 16) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255, alpha: 1)
-        }
-    }
+    var id: ID { ID(computer: computer, entry: entry.id) }
+    var isHere: Bool { computer == Fleet.Member.here }
 }
 
-private func whole(_ speed: Double) -> String { speed.formatted(.number.precision(.fractionLength(0))) }
+/// What makes a computer another one to ask: not its order nor its name.
+private struct Followed: Hashable {
+    let id: String
+    let isPaired: Bool
 
-private struct PaceCard: View {
-    let kind: Pacing
-    let paces: [RequestJournal.Pace]
-    let totals: RequestJournal.Totals
-    let isBusy: Bool
-
-    /// One a second: more would leave no room between the bars, nor show.
-    private var points: [PacePoint] {
-        // Nothing to draw, so nothing to draw again each second.
-        guard paces.contains(where: { kind.speed($0) > 0 }) else { return [] }
-        var kept: [PacePoint] = []
-        for pace in paces {
-            let point = PacePoint(second: Int(pace.date.timeIntervalSince1970), speed: kind.speed(pace))
-            // The latest of a second counts, as in the large figure; and the clock may be set back.
-            if let last = kept.last, last.second >= point.second { kept[kept.count - 1] = PacePoint(second: last.second, speed: point.speed); continue }
-            // Measures fall a little more than a second apart: each stands for the time since the one before.
-            if let last = kept.last, point.second - last.second == 2 { kept.append(PacePoint(second: last.second + 1, speed: point.speed)) }
-            kept.append(point)
-        }
-        return kept
-    }
-
-    var body: some View {
-        let speeds = paces.map(kind.speed), now = speeds.last ?? 0, active = speeds.filter { $0 > 0 }
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                HStack(spacing: 8) {
-                    Image(systemName: kind.symbol).font(.body.weight(.semibold)).foregroundStyle(kind.color)
-                        .frame(width: 30, height: 30).background(kind.color.opacity(0.16), in: .rect(cornerRadius: 8))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(kind.title).font(.headline)
-                        Text(kind.note).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    // Splash tells nothing before the first block is done: zero would be wrong.
-                    Text(verbatim: isBusy && now == 0 ? "–" : whole(now))
-                        .font(.system(size: 32, weight: .semibold, design: .rounded)).monospacedDigit()
-                    Text("tokens/s").font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            PaceChart(kind: kind, points: points).equatable()
-            HStack(spacing: 14) {
-                Text("Last minute")
-                if let peak = active.max() {
-                    Text("Peak \(whole(peak))")
-                    Text("Average \(whole(active.reduce(0, +) / Double(active.count)))").help("While it was at work, over the last minute.")
-                }
-            }
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-            Divider()
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                let total = kind == .reading ? totals.read : totals.written
-                Text(verbatim: total.formatted()).font(.system(.title3, design: .rounded).weight(.semibold)).monospacedDigit()
-                Text(kind == .reading ? "tokens read" : "tokens written").foregroundStyle(.secondary)
-                Spacer()
-                if kind == .reading, totals.read > 0 {
-                    Text("\((Double(totals.cached) / Double(totals.read)).formatted(.percent.precision(.fractionLength(0)))) from the cache").foregroundStyle(.secondary)
-                }
-            }
-            .font(.callout)
-            .help("Since the model started.")
-            .accessibilityElement(children: .combine)
-        }
-        .padding(12)
-        .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 12))
-    }
-}
-
-private struct PacePoint: Equatable {
-    /// Whole seconds.
-    let second: Int
-    let speed: Double
-}
-
-/// Reading goes by blocks, so it shows as bars; writing flows, so it shows as a curve. Reading is many times faster: each has its own scale.
-/// Drawn by hand, once a second at most: Swift Charts takes much more of the processor for two such simple shapes.
-private struct PaceChart: View, Equatable {
-    let kind: Pacing
-    let points: [PacePoint]
-
-    static func == (a: PaceChart, b: PaceChart) -> Bool { a.kind == b.kind && a.points == b.points }
-
-    private static let margin = 34.0
-
-    var body: some View {
-        Canvas { context, size in draw(in: context, CGSize(width: size.width - Self.margin, height: size.height)) }
-            .frame(height: 96)
-            .overlay { Pointer(kind: kind, points: points).padding(.trailing, Self.margin) }
-            .accessibilityHidden(true)
-    }
-
-    private func draw(in context: GraphicsContext, _ size: CGSize) {
-        guard size.width > 0 else { return }
-        let highest = max(points.map(\.speed).max() ?? 0, 10), step = Self.step(highest), top = highest * 1.12
-        func height(_ speed: Double) -> Double { size.height - 1 - (size.height - 8) * speed / top }
-        for level in stride(from: 0, through: highest, by: step) {
-            let y = height(level)
-            context.stroke(Path { $0.move(to: CGPoint(x: 0, y: y)); $0.addLine(to: CGPoint(x: size.width, y: y)) }, with: .color(.secondary.opacity(0.25)), lineWidth: 0.5)
-            context.draw(Text(verbatim: whole(level)).font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: size.width + 6, y: min(y, size.height - 6)), anchor: .leading)
-        }
-        guard let end = points.last?.second else { return }
-        let places = points.map { CGPoint(x: size.width * Double(60 - (end - $0.second)) / 60, y: height($0.speed)) }
-        let fade = GraphicsContext.Shading.linearGradient(Gradient(colors: [kind.color, kind.color.opacity(kind == .reading ? 0.55 : 0)]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height))
-        if kind == .reading {
-            let width = Self.bar(in: size.width)
-            var bars = Path()
-            for (place, point) in zip(places, points) where point.speed > 0 {
-                bars.addRoundedRect(in: CGRect(x: place.x - width, y: place.y, width: width, height: size.height - 1 - place.y), cornerSize: CGSize(width: 1.5, height: 1.5))
-            }
-            context.fill(bars, with: fade)
-        } else if let first = places.first, let last = places.last {
-            var line = Path()
-            line.move(to: first)
-            for (a, b) in zip(places, places.dropFirst()) {
-                let middle = (a.x + b.x) / 2
-                line.addCurve(to: b, control1: CGPoint(x: middle, y: a.y), control2: CGPoint(x: middle, y: b.y))
-            }
-            var area = line
-            area.addLine(to: CGPoint(x: last.x, y: size.height - 1))
-            area.addLine(to: CGPoint(x: first.x, y: size.height - 1))
-            area.closeSubpath()
-            var under = context
-            under.opacity = 0.45
-            under.fill(area, with: fade)
-            context.stroke(line, with: .color(kind.color), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-        }
-    }
-
-    static func bar(in width: Double) -> Double { max(2, width / 60 - 2) }
-
-    /// Two or three round levels.
-    static func step(_ highest: Double) -> Double {
-        let unit = pow(10, (log10(highest)).rounded(.down))
-        return [0.25, 0.5, 1, 2.5, 5].map { $0 * unit }.first { highest / $0 < 4 } ?? unit
-    }
-}
-
-/// Apart from the chart, which is not drawn again as the pointer moves.
-private struct Pointer: View {
-    let kind: Pacing
-    let points: [PacePoint]
-    @State private var second: Int?
-
-    var body: some View {
-        GeometryReader { space in
-            let width = space.size.width
-            Color.clear.contentShape(.rect)
-                .onContinuousHover {
-                    var new: Int?
-                    if case .active(let place) = $0, let near = points.min(by: { abs(x($0, width) - place.x) < abs(x($1, width) - place.x) }), abs(x(near, width) - place.x) < 8 { new = near.second }
-                    if new != second { second = new }
-                }
-            if let second, let point = points.first(where: { $0.second == second }) {
-                let x = x(point, width)
-                Rectangle().fill(.secondary.opacity(0.6)).frame(width: 1).offset(x: x)
-                Text("\(whole(point.speed)) tokens/s").font(.caption.weight(.medium)).monospacedDigit().fixedSize()
-                    .padding(.horizontal, 6).padding(.vertical, 3).background(.regularMaterial, in: .rect(cornerRadius: 6))
-                    .position(x: min(max(x, 45), width - 45), y: 10)
-                    .allowsHitTesting(false)
-            }
-        }
-    }
-
-    /// The middle of its bar, or its place on the curve.
-    private func x(_ point: PacePoint, _ width: Double) -> Double {
-        width * Double(60 - ((points.last?.second ?? 0) - point.second)) / 60 - (kind == .reading ? PaceChart.bar(in: width) / 2 : 0)
+    init(_ row: Machines.Row) {
+        id = row.id
+        isPaired = if case .node(let node) = row { node.isPaired == true } else { false }
     }
 }
 
 /// Computed again only when a request changes.
 private struct RequestTable: View, Equatable {
     /// The oldest first.
-    let entries: [RequestJournal.Entry]
+    let rows: [RequestRow]
     /// The computer, for those that came from another one.
     let origins: [RequestJournal.Entry.ID: String]
-    let chosen: RequestJournal.Entry.ID?
-    let choose: (RequestJournal.Entry.ID?) -> Void
+    let showsComputer: Bool
+    let chosen: RequestRow.ID?
+    let choose: (RequestRow.ID?) -> Void
 
-    static func == (a: RequestTable, b: RequestTable) -> Bool { a.entries == b.entries && a.origins == b.origins && a.chosen == b.chosen }
+    static func == (a: RequestTable, b: RequestTable) -> Bool { a.rows == b.rows && a.showsComputer == b.showsComputer && a.origins == b.origins && a.chosen == b.chosen }
 
     var body: some View {
-        Table(entries.reversed(), selection: Binding { chosen } set: { choose($0) }) {
-            TableColumn("Time") { Text($0.start, format: .dateTime.hour().minute().second()).monospacedDigit() }.width(70)
+        Table(rows.reversed(), selection: Binding { chosen } set: { choose($0) }) {
+            TableColumn("Time") { Text($0.entry.start, format: .dateTime.hour().minute().second()).monospacedDigit() }.width(70)
+            if showsComputer {
+                TableColumn("Computer") { Text(verbatim: $0.name).help(Text(verbatim: $0.name)) }.width(min: 80, ideal: 110)
+            }
             if !origins.isEmpty {
-                TableColumn("From") { entry in
-                    if let origin = origins[entry.id] { Text(verbatim: origin).help(Text(verbatim: origin)) } else { Text("This Mac").foregroundStyle(.secondary) }
+                TableColumn("From") { row in
+                    if !row.isHere { Text(verbatim: "–").foregroundStyle(.secondary) } else if let origin = origins[row.entry.id] { Text(verbatim: origin).help(Text(verbatim: origin)) } else { Text("This Mac").foregroundStyle(.secondary) }
                 }
                 .width(min: 100, ideal: 110)
             }
-            TableColumn("State") { StepCell(entry: $0) }.width(min: 130, ideal: 170)
-            TableColumn("Prompt") { entry in
-                Text(verbatim: entry.prompt.formatted()).monospacedDigit()
+            TableColumn("State") { StepCell(entry: $0.entry) }.width(min: 130, ideal: 170)
+            TableColumn("Prompt") { row in
+                let entry = row.entry
+                // A PC tells it with the end of its answer, or never.
+                Text(verbatim: entry.prompt > 0 ? entry.prompt.formatted() : "–").monospacedDigit()
                     .help("\((entry.cached ?? 0).formatted()) read from the cache")
             }
             .width(70)
-            TableColumn("From the cache") { entry in
+            TableColumn("From the cache") { row in
+                let entry = row.entry
                 Text(verbatim: entry.cached.flatMap { entry.prompt > 0 ? (Double($0) / Double(entry.prompt)).formatted(.percent.precision(.fractionLength(0))) : nil } ?? "–").monospacedDigit()
             }
             .width(96)
-            TableColumn("Reading") { SpeedCell(speed: $0.readingSpeed ?? $0.readSpeed, kind: .reading) }.width(70)
-            TableColumn("Written") { Text(verbatim: $0.written.formatted()).monospacedDigit() }.width(60)
-            TableColumn("First word") { Text(verbatim: $0.wait.map { $0.formatted(.number.precision(.fractionLength(1))) + " s" } ?? "–").monospacedDigit() }.width(80)
-            TableColumn("Writing") { SpeedCell(speed: $0.writingSpeed, kind: .writing) }.width(70)
+            TableColumn("Reading") { SpeedCell(speed: $0.entry.readingSpeed ?? $0.entry.readSpeed, kind: .reading) }.width(70)
+            TableColumn("Written") { Text(verbatim: $0.entry.written.formatted()).monospacedDigit() }.width(60)
+            TableColumn("First word") { Text(verbatim: $0.entry.wait.map { $0.formatted(.number.precision(.fractionLength(1))) + " s" } ?? "–").monospacedDigit() }.width(80)
+            TableColumn("Writing") { SpeedCell(speed: $0.entry.writingSpeed, kind: .writing) }.width(70)
         }
     }
 }
@@ -387,6 +278,7 @@ private struct StepCell: View {
             Label("Writes", systemImage: Pacing.writing.symbol).foregroundStyle(Pacing.writing.color)
         case .done: Label { Text("Done").foregroundStyle(.secondary) } icon: { Image(systemName: "checkmark.circle").foregroundStyle(.green) }
         case .cancelled: Label("Cancelled", systemImage: "xmark.circle").foregroundStyle(.secondary)
+        case .failed(let reason) where reason.isEmpty: Label("Failed", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
         case .failed(let reason): Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.red).help(Text(verbatim: reason))
         }
     }

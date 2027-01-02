@@ -77,7 +77,7 @@ public struct CacheUse: Hashable, Sendable {
     @ObservationIgnored public var found: (String, Finding) -> Void = { _, _ in }
     /// As last shown; `journal` is ahead of it while nobody looks.
     public private(set) var requests = RequestJournal()
-    @ObservationIgnored private var journal = RequestJournal()
+    @ObservationIgnored public private(set) var journal = RequestJournal()
     @ObservationIgnored private var latest: ServerStatus? {
         didSet { if let latest, let new = engine == .llama ? CacheUse(from: journal) : CacheUse(from: oldValue, to: latest), new != lastCacheUse { lastCacheUse = new } }
     }
