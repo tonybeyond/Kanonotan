@@ -24,6 +24,8 @@ public enum EngineSupport {
         case rotated
         /// The name tells nothing, the file does.
         case weights
+        /// MLX files in an order of their own, for the program of those who made them.
+        case layout
         /// A model that only speeds another one up.
         case speedUp
     }
@@ -33,8 +35,13 @@ public enum EngineSupport {
 
     /// Nil where nothing known stands in the way.
     public static func obstacle(_ model: HubModel, shape: ModelShape? = nil) -> Obstacle? {
-        model.format == .other ? .files : model.architecture.flatMap { obstacle(architecture: $0, shape: shape) }
+        if model.format == .mlx, let name = model.architecture, hasOwnLayout(name) { return .layout }
+        return model.format == .other ? .files : model.architecture.flatMap { obstacle(architecture: $0, shape: shape) }
     }
+
+    /// The MLX files of NemoChonk that Splash reads go by the name of its own family, `mistral_large5`. With that of the GGUF ones,
+    /// they lack the part of the configuration that it looks for.
+    static func hasOwnLayout(_ architecture: String) -> Bool { architecture == "nemochonk" }
 
     static func obstacle(architecture: String, shape: ModelShape?) -> Obstacle? {
         guard let known = widths[architecture.replacing(/_text$/, with: "")] else { return .architecture(architecture) }
@@ -49,7 +56,7 @@ public enum EngineSupport {
 
     /// Nil when the Hub does not state the architecture.
     public static func loads(_ model: HubModel, shape: ModelShape? = nil) -> Bool? {
-        guard model.format != .other else { return false }
+        guard model.format != .other, obstacle(model) != .layout else { return false }
         return model.architecture.map { loads(architecture: $0, shape: shape) }
     }
 

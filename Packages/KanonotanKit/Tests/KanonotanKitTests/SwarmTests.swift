@@ -308,12 +308,13 @@ extension Swarm {
         #expect(b.control.role == .open)
         b.open(to: b.control.gate)
         await b.control.sync()
-        #expect(b.control.role == .secondary(a.control.id))
+        // One that was under way goes on in the background.
+        #expect(await soon { b.control.role == .secondary(a.control.id) })
         // A no longer knows it: nothing is undone by itself.
         a.secrets = [:]
         a.control.gate.set([:])
         await b.control.sync()
-        #expect(b.control.troubles[a.control.id] == .stranger && b.control.role == .secondary(a.control.id))
+        #expect(await soon { b.control.troubles[a.control.id] == .stranger } && b.control.role == .secondary(a.control.id))
         try b.control.leave()
         #expect(b.control.role == .alone)
     }

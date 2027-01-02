@@ -36,6 +36,10 @@ import SystemConfiguration
     /// The PCs whose program does not answer, and how many rounds it is left alone.
     private(set) var silent: Set<Node.ID> = []
     @ObservationIgnored private var rests: [Node.ID: Int] = [:]
+    /// What the models of each PC need: when it was last told.
+    @ObservationIgnored private var toldNeeds: [Node.ID: ContinuousClock.Instant] = [:]
+    /// What became of the last change of a model there.
+    private(set) var studioOutcomes: [Node.ID: Fleet.StudioOutcome] = [:]
     /// Called when the address opens, closes or moves.
     @ObservationIgnored var moved: () -> Void = {}
     /// The primary of a swarm shares, whatever the user chose before.
@@ -183,6 +187,34 @@ import SystemConfiguration
                 fleet.learn(id.uuidString, load: load)
             }
         }
+        // It takes the program a while to ask LM Studio; afterwards little changes.
+        for node in open where !silent.contains(node.id) && reports[node.id.uuidString]?.studio != nil && toldNeeds[node.id].map({ .now - $0 > .seconds(600) }) ?? true {
+            guard let needs = await node.needs(), !Task.isCancelled else { continue }
+            toldNeeds[node.id] = .now
+            fleet.learn(node.id.uuidString, needs: needs)
+        }
+    }
+
+    /// Has LM Studio load a model there, in the place of the one that runs. A nil context is the one that suits the model.
+    func load(_ model: StudioShelf.Model, context: Int?, on node: Node, evenIfWorking: Bool = false) async {
+        guard isSharing, var new = kept.nodes.first(where: { $0.id == node.id }), let report = reports[node.id.uuidString] else { return }
+        if !evenIfWorking, report.running > 0 { studioOutcomes[node.id] = .working; return }
+        studioOutcomes[node.id] = nil
+        // From now on its requests are for this model, which is loaded again with this context when it must.
+        new.model = model.key
+        new.contexts = new.contexts ?? [:]
+        new.contexts?[model.key] = context
+        if new.contexts?.isEmpty == true { new.contexts = nil }
+        if new != node { do { try save(new, key: nil, checks: false) } catch { studioOutcomes[node.id] = .refused; return } }
+        let id = node.id.uuidString
+        let change = Task { await fleet.load(model.key, context: context ?? StudioShelf.suited(to: model, report.needs), on: id, evenIfWorking: evenIfWorking) }
+        // The row tells of it at once.
+        try? await Task.sleep(for: .milliseconds(200))
+        update()
+        let outcome = await change.value
+        if kept.nodes.contains(where: { $0.id == node.id }) { studioOutcomes[node.id] = outcome }
+        await fleet.refresh()
+        update()
     }
 
     private func close() {
@@ -276,14 +308,14 @@ import SystemConfiguration
     }
 
     /// A nil key leaves the one that is kept; an empty one removes it.
-    func save(_ node: Node, key: String?) throws {
+    func save(_ node: Node, key: String?, checks: Bool = true) throws {
         if let key { try Self.store(node.id).save(key) }
         var new = kept
         if let place = new.nodes.firstIndex(where: { $0.id == node.id }) { new.nodes[place] = node } else {
             new.nodes.append(node)
         }
         try keep(new)
-        Task { await check() }
+        if checks { Task { await check() } }
     }
 
     func remove(_ node: Node) throws {
@@ -508,6 +540,7 @@ private struct MachineRow: View {
                     Text("\(report.running) running · \(report.served) answered · \(report.missed) left to another").font(.callout).monospacedDigit().foregroundStyle(.secondary)
                 }
                 if case .node(let node) = row, node.isPaired == true { ShelfControls(peer: node, isTold: isUsed && report?.health != nil).padding(.top, 2) }
+                if case .node(let node) = row, node.isPaired != true, isUsed, app.machines.isSharing, let report, report.studio != nil || report.isLoading { StudioControls(node: node, report: report).padding(.top, 2) }
             }
             Spacer()
             if let member {
@@ -558,6 +591,7 @@ private struct MachineRow: View {
             let context = health.context.map { String(localized: "\($0.formatted()) tokens of context") }
             return [name, context, String(localized: "\(health.slots) at once")].compactMap(\.self).joined(separator: " · ")
         }
+        if report?.isLoading == true { return String(localized: "LM Studio loads a model there…") }
         return switch report?.problem {
         case .unreachable: String(localized: "It does not answer")
         case .refusedKey: String(localized: "It refuses the key")
@@ -601,7 +635,7 @@ private struct MachineEditor: View {
                     }
                     if tellsLoad { LabeledContent("For Windows, to start on the PC") { Button("Save kanonotan-load…") { saveProgram() } } }
                 } footer: {
-                    if tellsLoad { Text("This small program tells your private networks, without a key, the memory, the processor and the graphics that the PC uses, and nothing else. Open it with Notepad: its first lines tell how to start it.") }
+                    if tellsLoad { Text("This small program tells your private networks, without a key, the memory, the processor and the graphics that the PC uses, what each model of LM Studio needs, and nothing else. Open it with Notepad: its first lines tell how to start it.") }
                 }
             }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
@@ -643,6 +677,8 @@ private struct MachineEditor: View {
         var new = node ?? Node(name: "", host: "", port: 0)
         (new.name, new.host, new.port) = (clean(name) ?? place.host, place.host, place.port ?? (authority == nil ? 1234 : 8010))
         (new.certificate, new.model) = (authority, clean(model))
+        // Another computer has other models.
+        if isElsewhere { new.contexts = nil }
         new.tellsLoad = tellsLoad && authority == nil ? true : nil
         do {
             try app.machines.save(new, key: clean(key) ?? (isElsewhere ? "" : nil))

@@ -69,7 +69,7 @@ extension Relay {
             // This Mac has its own journal.
             let record = member.isHere || request.onlyCounts ? nil : fleet.log.begin(member.id)
             var status: Int?
-            let (outcome, reply) = pass(request, head, to: member, health, for: client, watch) { part in
+            let (outcome, reply) = pass(request, head, to: member, member.isHere ? health : fleet.prepared(member, health), for: client, watch) { part in
                 if status == nil { status = part.count < 12 ? 0 : Int(String(decoding: part.prefix(12).suffix(3), as: UTF8.self)) ?? 0 }
                 if let record { fleet.log.received(part, record) }
             }

@@ -1,5 +1,6 @@
-# Tells Kanonotan, on your Mac, what this Windows PC uses: memory, processor and graphics.
-# It only reads, answers private networks only, and tells nothing else. MIT License.
+# Tells Kanonotan, on your Mac, what this Windows PC uses: memory, processor and graphics, and, where LM Studio
+# is installed, how much graphics memory each of its models needs. It only reads, answers private networks only,
+# and tells nothing else. MIT License.
 #
 # Start it in PowerShell, in the folder of this file, and leave the window open:
 #   powershell -ExecutionPolicy Bypass -File .\kanonotan-load.ps1
@@ -61,6 +62,53 @@ function Get-Load {
     return ConvertTo-Json $load -Compress
 }
 
+# What LM Studio estimates for each of its models with each context. It loads nothing. Apart, as it takes a second for each.
+$studio = Join-Path $env:USERPROFILE '.lmstudio\bin\lms.exe'
+$estimates = {
+    param($studio, $smi)
+    $ErrorActionPreference = 'Continue'
+    $all = [ordered]@{ models = @{} }
+    if ($smi) {
+        # With several cards, LM Studio shares a model between them.
+        $cards = @(& $smi --query-gpu=memory.total --format=csv,noheader,nounits 2>$null | Where-Object { $_ -match '^\s*\d+\s*$' } | ForEach-Object { [long]$_ })
+        if ($cards.Count) { $all.graphics = [long]($cards | Measure-Object -Sum).Sum * 1MB }
+    }
+    $list = (cmd /c "`"$studio`" ls --json < nul 2>nul" | Out-String) | ConvertFrom-Json
+    foreach ($one in @($list | Where-Object { $_.type -eq 'llm' } | Select-Object -First 40)) {
+        # It becomes part of a command.
+        if ($one.modelKey -notmatch '^[A-Za-z0-9][A-Za-z0-9._/@:+-]*$') { continue }
+        $needs = @{}
+        foreach ($context in 32768, 65536, 131072, 262144) {
+            if ($one.maxContextLength -and $context -gt $one.maxContextLength) { continue }
+            $text = cmd /c "`"$studio`" load --estimate-only $($one.modelKey) --context-length $context --gpu max -y < nul 2>&1" | Out-String
+            if ($text -match 'GPU Memory:\s*([\d.,]+)\s*(GiB|MiB)') {
+                $size = [double]::Parse($Matches[1].Replace(',', ''), [Globalization.CultureInfo]::InvariantCulture)
+                $needs["$context"] = [long]($size * $(if ($Matches[2] -eq 'GiB') { 1GB } else { 1MB }))
+            }
+        }
+        if ($needs.Count) { $all.models[$one.modelKey] = $needs }
+    }
+    ConvertTo-Json $all -Compress -Depth 5
+}
+$job = $null
+$known = ''
+$knownAge = [System.Diagnostics.Stopwatch]::new()
+
+# What is known, or nothing at first: the answer does not wait for LM Studio.
+function Get-Contexts {
+    if ($script:job -and $script:job.State -ne 'Running') {
+        $text = @(Receive-Job $script:job -ErrorAction SilentlyContinue) | Select-Object -Last 1
+        Remove-Job $script:job -Force
+        $script:job = $null
+        if ("$text".StartsWith('{')) { $script:known = "$text" }
+        $script:knownAge.Restart()
+    }
+    if (-not $script:job -and (Test-Path $studio) -and (-not $script:knownAge.IsRunning -or $script:knownAge.Elapsed.TotalMinutes -ge 10)) {
+        $script:job = Start-Job -ScriptBlock $estimates -ArgumentList $studio, $(if ($smi) { $smi.Source } else { '' })
+    }
+    return $script:known
+}
+
 $listener = New-Object System.Net.Sockets.TcpListener ([System.Net.IPAddress]::Parse($Address)), $Port
 $listener.Start()
 Write-Host "Kanonotan can read the load of this PC on port $Port. Ctrl+C stops it."
@@ -91,6 +139,9 @@ try {
                 }
                 $status = '200 OK'
                 $body = $last
+            } elseif ($head.StartsWith('GET /contexts ') -and $head.Contains("`r`n`r`n") -and ($found = Get-Contexts)) {
+                $status = '200 OK'
+                $body = $found
             } else {
                 $status = '404 Not Found'
                 $body = '{}'
@@ -103,4 +154,7 @@ try {
             Write-Verbose $_.Exception.Message
         } finally { $client.Close() }
     }
-} finally { $listener.Stop() }
+} finally {
+    $listener.Stop()
+    if ($job) { Remove-Job $job -Force }
+}

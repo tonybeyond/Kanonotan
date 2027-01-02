@@ -188,6 +188,9 @@ private let gib: Int64 = 1 << 30
         #expect(try loads(#"{"id":"a/b","tags":["gguf"],"gguf":{"architecture":"llama"}}"#) == false)
         #expect(try loads(#"{"id":"a/b","tags":["gguf"]}"#) == nil)
         #expect(try loads(#"{"id":"a/b","config":{"model_type":"qwen3_5"}}"#) == false)
+        #expect(try loads(#"{"id":"a/b","tags":["mlx"],"config":{"model_type":"nemochonk"}}"#) == false)
+        #expect(try loads(#"{"id":"a/b","tags":["gguf"],"gguf":{"architecture":"nemochonk"}}"#) == true)
+        #expect(try loads(#"{"id":"a/b","tags":["mlx"],"config":{"model_type":"mistral_large5"}}"#) == true)
         // The same architecture: the 27B loads, a 4B does not.
         let model = try HubDecoding.model(Data(#"{"id":"a/b","tags":["gguf"],"gguf":{"architecture":"qwen35"}}"#.utf8))
         func shape(_ width: Int?) -> ModelShape { ModelShape(attentionLayers: 16, keyValueHeads: 8, headDimension: 128, maximumContext: nil, width: width) }

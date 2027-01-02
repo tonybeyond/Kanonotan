@@ -18,12 +18,14 @@ public final class Fleet: Sendable {
         let key: String?
         let certificate: String?
         let wanted: String?
+        let contexts: [String: Int]
 
         /// The model that runs on this Mac.
-        public init(port: Int) { (id, host, self.port, key, certificate, wanted) = (Self.here, "127.0.0.1", port, nil, nil, nil) }
+        public init(port: Int) { (id, host, self.port, key, certificate, wanted, contexts) = (Self.here, "127.0.0.1", port, nil, nil, nil, [:]) }
 
         public init(_ node: Node, key: String?) {
             (id, host, port, self.key, certificate, wanted) = (node.id.uuidString, node.host, node.port, key, node.certificate, node.model)
+            contexts = node.contexts ?? [:]
         }
 
         var isHere: Bool { id == Self.here }
@@ -57,6 +59,12 @@ public final class Fleet: Sendable {
         var servedAt: ContinuousClock.Instant?
         /// What the computer uses now, for a Mac that tells it.
         public internal(set) var load: MacLoad?
+        /// Its models, where LM Studio answers.
+        public internal(set) var studio: StudioShelf?
+        /// What they need there. Nil where nobody tells.
+        public internal(set) var needs: StudioNeeds?
+        /// LM Studio loads another model there, as the user asked.
+        public internal(set) var isLoading = false
         /// How much slower it is for now because of something else. What lasts one reading only does not count.
         var slowdown = 1.0
         var lastSlowdown = 1.0
@@ -103,6 +111,46 @@ public final class Fleet: Sendable {
         /// Where each conversation began, and when it was last seen.
         var homes: [Int: (member: String, turn: Int)] = [:]
         var turn = 0
+        /// One change at a time at each computer.
+        var gates: [String: Gate] = [:]
+    }
+
+    final class Gate: Sendable {
+        private let isOpen = DispatchSemaphore(value: 1)
+        func lock() { isOpen.wait() }
+        func unlock() { isOpen.signal() }
+    }
+
+    func gate(of id: String) -> Gate {
+        state.withLock { state in
+            if let gate = state.gates[id] { return gate }
+            let gate = Gate()
+            state.gates[id] = gate
+            return gate
+        }
+    }
+
+    func studio(of id: String) -> StudioShelf? { state.withLock { $0.reports[id]?.studio } }
+    func needs(of id: String) -> StudioNeeds? { state.withLock { $0.reports[id]?.needs } }
+
+    enum Hold { case held(Member), working, unreachable }
+
+    /// Once held, nothing more goes there until `free`.
+    func hold(_ id: String, evenIfWorking: Bool) -> Hold {
+        state.withLock { state in
+            guard let member = state.members.first(where: { $0.id == id }), let report = state.reports[id], report.studio != nil else { return .unreachable }
+            guard evenIfWorking || report.running == 0 else { return .working }
+            state.reports[id]?.isLoading = true
+            state.reports[id]?.health = nil
+            return .held(member)
+        }
+    }
+
+    func free(_ member: Member) {
+        let (health, problem, studio) = Self.look(member)
+        state.withLock { $0.reports[member.id]?.isLoading = false }
+        guard state.withLock({ $0.members.contains(member) }) else { return }
+        learn(member.id, health, problem, studio)
     }
 
     static let homeLimit = 2_000
@@ -165,10 +213,13 @@ public final class Fleet: Sendable {
     /// The app knows its own model without asking.
     public func setHere(_ health: NodeHealth?) { learn(Member.here, health, health == nil ? .noModel : nil) }
 
-    func learn(_ id: String, _ health: NodeHealth?, _ problem: Problem?) {
+    func learn(_ id: String, _ health: NodeHealth?, _ problem: Problem?, _ studio: StudioShelf? = nil) {
         state.withLock { state in
             guard state.members.contains(where: { $0.id == id }) else { return }
             var report = state.reports[id] ?? Report()
+            // Between two models, what it tells holds for a moment only.
+            guard !report.isLoading else { return }
+            report.studio = studio
             if report.health != health { report.attempts = 0 }
             (report.health, report.problem) = (health, problem)
             state.reports[id] = report
@@ -188,6 +239,8 @@ public final class Fleet: Sendable {
             state.reports[id] = report
         }
     }
+
+    public func learn(_ id: String, needs: StudioNeeds?) { state.withLock { $0.reports[id]?.needs = needs } }
 
     /// Whether to read the loads again soon: one computer has just become busy, or only seems so.
     public var wantsLoadSoon: Bool { state.withLock { $0.reports.values.contains(where: \.mayBeStrained) } }
@@ -228,10 +281,10 @@ public final class Fleet: Sendable {
         await withTaskGroup(of: Void.self) { group in
             for member in others {
                 group.addTask {
-                    let (health, problem) = await Self.ask(member)
+                    let (health, problem, studio) = await Self.ask(member)
                     // Changed meanwhile, its answer says nothing.
                     guard self.state.withLock({ $0.members.contains(member) }) else { return }
-                    self.learn(member.id, health, problem)
+                    self.learn(member.id, health, problem, studio)
                 }
             }
         }
@@ -326,23 +379,23 @@ public final class Fleet: Sendable {
 
     // MARK: The other computers
 
-    private static func ask(_ member: Member) async -> (NodeHealth?, Problem?) {
+    private static func ask(_ member: Member) async -> (NodeHealth?, Problem?, StudioShelf?) {
         await withCheckedContinuation { done in
             Thread.detachNewThread { done.resume(returning: look(member)) }
         }
     }
 
-    private static func look(_ member: Member) -> (NodeHealth?, Problem?) {
-        guard let (status, list) = Wire.get("/v1/models", from: member) else { return (nil, .unreachable) }
-        if status == 401 || status == 403 { return (nil, .refusedKey) }
-        guard status == 200 else { return (nil, .noModel) }
-        if let own = NodeHealth.kanonotan(list) { return (own, nil) }
-        if let (status, more) = Wire.get("/api/v1/models", from: member), status == 200, (try? JSONSerialization.jsonObject(with: more) as? [String: Any])?["models"] != nil {
+    static func look(_ member: Member) -> (NodeHealth?, Problem?, StudioShelf?) {
+        guard let (status, list) = Wire.get("/v1/models", from: member) else { return (nil, .unreachable, nil) }
+        if status == 401 || status == 403 { return (nil, .refusedKey, nil) }
+        guard status == 200 else { return (nil, .noModel, nil) }
+        if let own = NodeHealth.kanonotan(list) { return (own, nil, nil) }
+        if let (status, more) = Wire.get("/api/v1/models", from: member), status == 200, let studio = StudioShelf(more) {
             let health = NodeHealth.studio(more, wanted: member.wanted)
-            return (health, health == nil ? .noModel : nil)
+            return (health, health == nil ? .noModel : nil, studio)
         }
         let health = NodeHealth.other(list, wanted: member.wanted)
-        return (health, health == nil ? .noModel : nil)
+        return (health, health == nil ? .noModel : nil, nil)
     }
 }
 

@@ -127,7 +127,7 @@ struct SetupSheet: View {
         }
     }
 
-    /// Kanonotan cannot start a model on a PC.
+    /// The setup leaves the PCs as they are: their models are chosen in their rows.
     private func computer(_ node: Node) -> some View {
         let report = app.machines.reports[node.id.uuidString]
         return LabeledContent {

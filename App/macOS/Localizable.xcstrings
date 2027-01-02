@@ -3080,16 +3080,6 @@
         }
       }
     },
-    "This small program tells your private networks, without a key, the memory, the processor and the graphics that the PC uses, and nothing else. Open it with Notepad: its first lines tell how to start it." : {
-      "localizations" : {
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ce petit programme dit à tes réseaux privés, sans clé, la mémoire, le processeur et le graphique que le PC utilise, et rien d’autre. Ouvre-le avec le Bloc-notes : ses premières lignes, en anglais, disent comment le démarrer."
-          }
-        }
-      }
-    },
     "To update it from here, turn on “Allow updates from the other Macs” on its Computers page." : {
       "localizations" : {
         "fr" : {
@@ -7475,6 +7465,136 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Le Mac primaire ne sait pas ce qu'il utilise"
+          }
+        }
+      }
+    },
+    "This small program tells your private networks, without a key, the memory, the processor and the graphics that the PC uses, what each model of LM Studio needs, and nothing else. Open it with Notepad: its first lines tell how to start it." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ce petit programme dit à tes réseaux privés, sans clé, la mémoire, le processeur et le graphique que le PC utilise, ce que demande chaque modèle de LM Studio, et rien d'autre. Ouvre-le avec le Bloc-notes : ses premières lignes, en anglais, disent comment le démarrer."
+          }
+        }
+      }
+    },
+    "LM Studio loads a model there…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LM Studio y charge un modèle…"
+          }
+        }
+      }
+    },
+    "Too short for an agent: LM Studio gave this model its usual context" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trop court pour un agent : LM Studio a donné à ce modèle son contexte habituel"
+          }
+        }
+      }
+    },
+    "Load It with %@ Tokens" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le charger avec %@ tokens"
+          }
+        }
+      }
+    },
+    "LM Studio could not load this model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LM Studio n'a pas pu charger ce modèle"
+          }
+        }
+      }
+    },
+    "LM Studio did not answer in time" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LM Studio n'a pas répondu à temps"
+          }
+        }
+      }
+    },
+    "It is answering somebody: try again later" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il répond à quelqu'un : réessaie plus tard"
+          }
+        }
+      }
+    },
+    "Change the model of %@?" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changer le modèle de %@ ?"
+          }
+        }
+      }
+    },
+    "LM Studio first unloads what it holds. The answers under way there are lost, also those for other apps." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LM Studio décharge d'abord ce qu'il contient. Les réponses en cours là-bas sont perdues, celles des autres apps aussi."
+          }
+        }
+      }
+    },
+    "Suited to This Model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Adapté à ce modèle"
+          }
+        }
+      }
+    },
+    "Context, kept for this model" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Contexte, gardé pour ce modèle"
+          }
+        }
+      }
+    },
+    "%@: more than its graphics memory, slow" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ : plus que sa mémoire graphique, lent"
+          }
+        }
+      }
+    },
+    "Its MLX files are arranged for another program, which its page names, and Splash does not read them. Look for a GGUF version, or an MLX one for all apps." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ses fichiers MLX sont rangés pour un autre programme, que sa page indique, et Splash ne les lit pas. Cherche une version GGUF, ou une version MLX pour toutes les apps."
           }
         }
       }

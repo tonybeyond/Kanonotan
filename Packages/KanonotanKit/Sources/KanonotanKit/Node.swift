@@ -18,6 +18,8 @@ public struct Node: Codable, Hashable, Identifiable, Sendable {
     public var others: [String]?
     /// A PC where the small program that comes with the app tells the load.
     public var tellsLoad: Bool?
+    /// The contexts that the user chose for the models of LM Studio there, in tokens. The others get one that suits them.
+    public var contexts: [String: Int]?
     public static let loadPort = 8012
 
     public init(name: String, host: String, port: Int, certificate: String? = nil, model: String? = nil) {
@@ -25,18 +27,27 @@ public struct Node: Codable, Hashable, Identifiable, Sendable {
     }
 
     /// What it uses now. Nil where that program does not answer.
-    public func load() async -> MacLoad? {
-        var place = self
-        // Nothing secret goes there, nor comes from there.
-        (place.port, place.certificate) = (Self.loadPort, nil)
-        return await Self.load(of: Fleet.Member(place, key: nil))
+    public func load() async -> MacLoad? { await Self.load(of: program) }
+
+    /// What the models of LM Studio need there. Nil where that program does not tell, or does not know yet.
+    public func needs() async -> StudioNeeds? {
+        await Self.ask("/contexts", of: program)
     }
 
-    static func load(of member: Fleet.Member) async -> MacLoad? {
+    /// Nothing secret goes there, nor comes from there.
+    private var program: Fleet.Member {
+        var place = self
+        (place.port, place.certificate) = (Self.loadPort, nil)
+        return Fleet.Member(place, key: nil)
+    }
+
+    static func load(of member: Fleet.Member) async -> MacLoad? { await ask("/load", of: member) }
+
+    private static func ask<Answer: Decodable & Sendable>(_ path: String, of member: Fleet.Member) async -> Answer? {
         await withCheckedContinuation { done in
             Thread.detachNewThread {
-                let answer = Wire.get("/load", from: member)
-                done.resume(returning: answer.flatMap { $0.status == 200 ? try? JSONDecoder().decode(MacLoad.self, from: $0.body) : nil })
+                let answer = Wire.get(path, from: member)
+                done.resume(returning: answer.flatMap { $0.status == 200 ? try? JSONDecoder().decode(Answer.self, from: $0.body) : nil })
             }
         }
     }

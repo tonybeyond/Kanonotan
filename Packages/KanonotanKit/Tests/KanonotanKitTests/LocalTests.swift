@@ -338,12 +338,14 @@ private struct GGUF {
     @Test func tellsWhyAModelDoesNotRun() async throws {
         try write("me/Tiny/Tiny-PTQ1_0.gguf", GGUF.qwen(types: [143])); try write("me/Odd/Odd-Q4_K_M.gguf", GGUF.qwen(types: [143]))
         try write("me/Small/Small-Q4_K_M.gguf", GGUF.qwen(2560, types: [12])); try write("me/Good/Good-Q4_K_M.gguf", GGUF.qwen(types: [12]))
-        for (name, text) in ["Old": #"{"model_type":"llama"}"#, "Fast": #"{"model_type":"qwen3","architectures":["DFlash2DraftModel"]}"#] {
+        for (name, text) in ["Old": #"{"model_type":"llama"}"#, "Fast": #"{"model_type":"qwen3","architectures":["DFlash2DraftModel"]}"#, "Own": #"{"model_type":"nemochonk","hidden_size":3072}"#, "Usual": #"{"model_type":"mistral_large5","text_config":{"hidden_size":3072}}"#] {
             try write("me/\(name)/config.json", Data(text.utf8)); try write("me/\(name)/model.safetensors", Data(count: 9))
         }
         let models = await LocalFinder().models(in: ModelPlace(kind: .lmStudio, folder: root))
         func obstacle(_ name: String) -> EngineSupport.Obstacle? { models.first { $0.repository == "me/" + name }?.obstacle }
-        #expect(models.count == 6 && obstacle("Good") == nil)
+        #expect(models.count == 8 && obstacle("Good") == nil)
+        // Arranged for another program, under the name of the GGUF ones.
+        #expect(obstacle("Own") == .layout && obstacle("Usual") == nil)
         #expect(obstacle("Tiny") == .format("PTQ1_0") && obstacle("Odd") == .weights)
         #expect(obstacle("Small") == .size(architecture: "qwen35", width: 2560, known: [5120]))
         #expect(obstacle("Old") == .architecture("llama") && obstacle("Fast") == .speedUp)

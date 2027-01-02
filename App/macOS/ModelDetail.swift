@@ -201,7 +201,7 @@ extension EngineSupport.Obstacle {
         case .files: String(localized: "Neither GGUF nor MLX")
         case .architecture(let name): String(localized: "Unknown architecture: \(name)")
         case .size: String(localized: "Size not accepted")
-        case .format, .rotated, .weights: String(localized: "Format not read")
+        case .format, .rotated, .weights, .layout: String(localized: "Format not read")
         case .speedUp: String(localized: "Speed-up model")
         }
     }
@@ -215,6 +215,7 @@ extension EngineSupport.Obstacle {
         case .format(let name): String(localized: "Splash does not read the “\(name)” format. Another variant of the same model may work.")
         case .rotated: String(localized: "The weights of this variant are rotated, and Splash reads those only in the PQ2_0 format. Choose a PQ2_0 variant.")
         case .weights: String(localized: "Its file holds weights of a type Splash does not read. Another variant of the same model may work.")
+        case .layout: String(localized: "Its MLX files are arranged for another program, which its page names, and Splash does not read them. Look for a GGUF version, or an MLX one for all apps.")
         case .speedUp: String(localized: "It does not run alone: Splash uses it to make other models write faster.")
         }
     }

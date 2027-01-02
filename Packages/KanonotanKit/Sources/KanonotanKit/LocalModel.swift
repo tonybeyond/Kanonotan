@@ -78,6 +78,7 @@ public struct LocalModel: Codable, Hashable, Sendable, Identifiable {
     public var obstacle: EngineSupport.Obstacle? {
         if isSpeedUp == true { return .speedUp }
         if isReadable == false { return files.first.flatMap { EngineSupport.obstacle(variant: $0.deletingPathExtension().lastPathComponent) } ?? .weights }
+        if isMLX, let architecture, EngineSupport.hasOwnLayout(architecture) { return .layout }
         return architecture.flatMap { EngineSupport.obstacle(architecture: $0, shape: shape) }
     }
 

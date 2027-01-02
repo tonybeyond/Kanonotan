@@ -14,7 +14,7 @@ final class FakeServer: @unchecked Sendable {
     /// How many clients went before the end of their answer.
     var departures: Int { lock.withLock { left } }
 
-    init(from start: Int, reply: [String], isSlow: Bool = false) throws {
+    init(from start: Int, reply: [String], isSlow: Bool = false, respond: (@Sendable (String) -> [String])? = nil) throws {
         let free = try #require(Relay.freePort(from: start))
         port = free
         let listener = socket(AF_INET, SOCK_STREAM, 0)
@@ -33,12 +33,12 @@ final class FakeServer: @unchecked Sendable {
                 guard client >= 0 else { return }
                 var on: Int32 = 1
                 setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &on, 4)
-                Thread.detachNewThread { [self] in answer(client, reply, isSlow) }
+                Thread.detachNewThread { [self] in answer(client, reply, isSlow, respond) }
             }
         }
     }
 
-    private func answer(_ client: Int32, _ reply: [String], _ isSlow: Bool) {
+    private func answer(_ client: Int32, _ reply: [String], _ isSlow: Bool, _ respond: ((String) -> [String])?) {
         defer { close(client) }
         var data = Data(), buffer = [UInt8](repeating: 0, count: 65536)
         func isWhole() -> Bool {
@@ -53,7 +53,7 @@ final class FakeServer: @unchecked Sendable {
             data += buffer[..<count]
         }
         lock.withLock { got.append(String(decoding: data, as: UTF8.self)) }
-        for part in reply {
+        for part in respond?(String(decoding: data, as: UTF8.self)) ?? reply {
             let bytes = Array(part.utf8)
             send(client, bytes, bytes.count, 0)
             if isSlow {
