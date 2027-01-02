@@ -142,7 +142,7 @@ struct ShelfControls: View {
                 updating(shelf.update)
                 if shelf.models.isEmpty { Text("It has no model to start").font(.callout).foregroundStyle(.secondary) }
             } else if app.swarm.shelves[peer.id] != nil {
-                Text("It does not tell its models: Kanonotan 0.19 or later is needed there").font(.callout).foregroundStyle(.secondary)
+                Text("It does not tell its models: Kanonotan 0.20 or later is needed there").font(.callout).foregroundStyle(.secondary)
             }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
         }

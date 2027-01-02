@@ -548,7 +548,10 @@ private struct MachineRow: View {
         guard isUsed else { return String(localized: "Not used") }
         guard app.machines.isSharing else { if case .node(let node) = row { return "\(node.host):\(node.port)" } else { return String(localized: "Its running model") } }
         if let health = report?.health {
-            let name = health.title ?? health.model
+            // Served by llama.cpp, it goes by the name that all of them answer to.
+            var told: String?
+            if case .node(let node) = row, node.isPaired == true { told = app.swarm.shelves[node.id]??.title }
+            let name = health.title ?? told ?? health.model
             let context = health.context.map { String(localized: "\($0.formatted()) tokens of context") }
             return [name, context, String(localized: "\(health.slots) at once")].compactMap(\.self).joined(separator: " · ")
         }

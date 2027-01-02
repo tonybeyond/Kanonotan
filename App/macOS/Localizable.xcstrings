@@ -2211,12 +2211,12 @@
         }
       }
     },
-    "It does not tell its models: Kanonotan 0.19 or later is needed there" : {
+    "It does not tell its models: Kanonotan 0.20 or later is needed there" : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Il ne dit pas ses modèles : il lui faut Kanonotan 0.19 ou plus récent"
+            "value" : "Il ne dit pas ses modèles : il lui faut Kanonotan 0.20 ou plus récent"
           }
         }
       }
