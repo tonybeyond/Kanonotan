@@ -41,7 +41,30 @@ extension AppModel: SwarmHouse {
         }
         let served = all.first(where: isServing)
         return SwarmShelf(models: all.map { SwarmShelf.Model(key: $0.key, title: $0.title, size: size(of: $0), verdict: fit($0).verdict) },
-                          step: step, title: served?.title ?? (server.isRunning ? server.model : nil), key: served?.key)
+                          step: step, title: served?.title ?? (server.isRunning ? server.model : nil), key: served?.key, update: ownVersion)
+    }
+
+    /// The user of each Mac decides for it.
+    static let allowsUpdatesKey = "allowsRemoteUpdates"
+
+    var ownVersion: SwarmUpdate {
+        let info = Bundle.main.infoDictionary ?? [:]
+        return SwarmUpdate(version: info["CFBundleShortVersionString"] as? String ?? "", build: (info["CFBundleVersion"] as? String).flatMap(Int.init) ?? 0,
+                           isAllowed: UserDefaults.standard.bool(forKey: Self.allowsUpdatesKey), hasFeed: appUpdater != nil, step: appUpdater?.remote ?? .idle)
+    }
+
+    func update() -> SwarmObstacle? {
+        guard let appUpdater else { return .noFeed }
+        guard UserDefaults.standard.bool(forKey: Self.allowsUpdatesKey) else { return .notAllowed }
+        return appUpdater.updateFromAfar() ? nil : .busy
+    }
+
+    /// Whether the app can quit and open again with nothing lost: no answer, no download, no test.
+    var isQuiet: Bool {
+        if case .starting = server.state { return false }
+        return (!server.isRunning || server.isIdle) && server.testing == nil && !comparison.isRunning && !isChanging && library.current == nil && library.waiting.isEmpty && local.copy == nil
+            // The answers of the others pass through this one.
+            && machines.reports.values.allSatisfy { $0.running == 0 }
     }
 
     func start(shelved key: String, evenIfWorking: Bool) -> SwarmObstacle? {
@@ -91,7 +114,7 @@ struct ShelfControls: View {
     @State private var problem: LocalizedStringKey?
 
     /// What waits for the word of the user, as the model answers somebody.
-    private enum Asked: Hashable { case start(SwarmShelf.Model), stop }
+    private enum Asked: Hashable { case start(SwarmShelf.Model), stop, update }
 
     private var shelf: SwarmShelf? { app.swarm.shelves[peer.id] ?? nil }
 
@@ -114,8 +137,9 @@ struct ShelfControls: View {
                     if shelf.isRunning { Button("Stop", systemImage: "stop.fill") { act(.stop) }.disabled(shelf.step == .stopping || isAsking) }
                 }
                 .controlSize(.small)
+                updating(shelf.update)
                 if shelf.models.isEmpty { Text("It has no model to start").font(.callout).foregroundStyle(.secondary) }
-            } else if app.swarm.shelves[peer.id] != nil, app.swarm.troubles[peer.id] == nil {
+            } else if app.swarm.shelves[peer.id] != nil {
                 Text("It does not tell its models: Kanonotan 0.19 or later is needed there").font(.callout).foregroundStyle(.secondary)
             }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(.orange) }
@@ -123,7 +147,7 @@ struct ShelfControls: View {
         .task(id: peer.id) {
             while !Task.isCancelled {
                 if app.server.isSeen { await app.swarm.lookAtShelf(of: peer.id) }
-                try? await Task.sleep(for: .seconds(shelf?.isMoving == true ? 2 : 5))
+                try? await Task.sleep(for: .seconds(shelf?.isMoving == true || shelf?.update.isMoving == true ? 2 : 5))
             }
         }
         // The requests go there as soon as its model is ready.
@@ -151,6 +175,37 @@ struct ShelfControls: View {
         }
     }
 
+    /// Only where the two versions differ, or while it changes.
+    @ViewBuilder private func updating(_ there: SwarmUpdate) -> some View {
+        let here = app.ownVersion, isOlder = there.build < here.build
+        switch there.step {
+        case .checking: Text("Looking for its update…").font(.callout).foregroundStyle(.secondary)
+        case .downloading(let share):
+            HStack(spacing: 6) {
+                if let share { ProgressView(value: min(max(share, 0), 1)).frame(width: 90) } else { ProgressView().controlSize(.small) }
+                Text("Downloading its update…")
+            }
+            .font(.callout).foregroundStyle(.secondary)
+        case .waiting: Text("Its update waits until nothing is under way there").font(.callout).foregroundStyle(.secondary)
+        case .installing: Text("It installs its update, then opens again…").font(.callout).foregroundStyle(.secondary)
+        case .idle, .upToDate, .gaveUp, .failed:
+            if isOlder {
+                HStack {
+                    Text("Kanonotan \(there.version) there, \(here.version) here").font(.callout).foregroundStyle(.secondary)
+                    if there.isAllowed, there.hasFeed { Button("Update It", systemImage: "arrow.down.circle") { act(.update) }.controlSize(.small).disabled(isAsking) }
+                }
+                if !there.hasFeed { Text("It was built from source: update it there.").font(.callout).foregroundStyle(.secondary) }
+                else if !there.isAllowed { Text("To update it from here, turn on “Allow updates from the other Macs” on its Computers page.").font(.callout).foregroundStyle(.secondary) }
+            } else if there.build > here.build { Text("Kanonotan \(there.version) there, newer than \(here.version) here").font(.callout).foregroundStyle(.secondary) }
+            switch there.step {
+            case .failed(let why): Text("Its update failed: \(why)").font(.callout).foregroundStyle(.orange).lineLimit(3).textSelection(.enabled)
+            case .gaveUp: Text("Its update gave up: something was under way there for an hour").font(.callout).foregroundStyle(.orange)
+            case .upToDate: if isOlder { Text("It found no newer version online").font(.callout).foregroundStyle(.secondary) }
+            default: EmptyView()
+            }
+        }
+    }
+
     private func act(_ what: Asked, evenIfWorking: Bool = false) {
         (problem, isAsking) = (nil, true)
         Task {
@@ -158,13 +213,17 @@ struct ShelfControls: View {
             let outcome = switch what {
             case .start(let model): await app.swarm.start(model, on: peer.id, evenIfWorking: evenIfWorking)
             case .stop: await app.swarm.stop(on: peer.id, evenIfWorking: evenIfWorking)
+            case .update: await app.swarm.update(peer.id)
             }
             switch outcome {
             case .done: break
             case .hindered(.working): asked = what
+            case .hindered(.busy) where what == .update: problem = "It cannot update now. A window about updates may wait for an answer there."
             case .hindered(.busy): problem = "A test, a comparison or another change is under way there. Try again later."
             case .hindered(.gone): problem = "This model can no longer start there."
             case .hindered(.tooLarge): problem = "This model is too large for its memory."
+            case .hindered(.notAllowed): problem = "Updates from the other Macs are off there."
+            case .hindered(.noFeed): problem = "It was built from source: update it there."
             case .unreachable: problem = "It did not answer: check there whether it was done."
             }
         }
@@ -196,6 +255,7 @@ struct SwarmSection: View {
     @State private var isJoining = false
     @State private var isLeaving = false
     @State private var problem: String?
+    @AppStorage(AppModel.allowsUpdatesKey) private var allowsUpdates = false
 
     private var swarm: SwarmControl { app.swarm }
     private var hasTrouble: Bool { if case .secondary(let primary) = swarm.role { swarm.troubles[primary] != nil } else { false } }
@@ -210,6 +270,12 @@ struct SwarmSection: View {
                 } label: {
                     Text("Your agents ask")
                     Text("The one you choose is the primary. The others then only take the requests it gives them.")
+                }
+            }
+            if swarm.role != .alone, app.appUpdater != nil {
+                Toggle(isOn: $allowsUpdates) {
+                    Text("Allow updates from the other Macs")
+                    Text("They can then have this Mac install the latest Kanonotan from cardolabs.com, once nothing is under way here.")
                 }
             }
             switch swarm.role {

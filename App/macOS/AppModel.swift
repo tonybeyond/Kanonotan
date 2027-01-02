@@ -36,6 +36,8 @@ import SwiftUI
     let history = MeasureHistory(file: folder.appending(path: "history.json"))
     let network = NetworkAccess()
     let machines = Machines(file: folder.appending(path: "computers.json"))
+    /// Nil for a build from source.
+    @ObservationIgnored var appUpdater: Updater?
     let swarm = SwarmControl(file: folder.appending(path: "swarm.json"))
     static let idleKey = "idleStopMinutes"
     static let textsKey = "keepsTexts"
@@ -199,18 +201,22 @@ import SwiftUI
             if settings[model] == nil, profiles[model] == nil { (settings[model], profiles[model]) = (kept, others) }
         }
         // An update of the app may have come meanwhile, with a server to start again.
-        if UserDefaults.standard.bool(forKey: Self.resumesKey) { (toResume, resumesUntil) = (UserDefaults.standard.string(forKey: Self.lastKey), .now + 120) }
+        let resumesOnce = UserDefaults.standard.bool(forKey: Self.resumesOnceKey)
+        UserDefaults.standard.removeObject(forKey: Self.resumesOnceKey)
+        if resumesOnce || UserDefaults.standard.bool(forKey: Self.resumesKey) { (toResume, resumesUntil) = (UserDefaults.standard.string(forKey: Self.lastKey), .now + 120) }
         await library.refresh()
         await local.refresh()
         network.resume()
         machines.resume()
         resume()
-        offersLast = !UserDefaults.standard.bool(forKey: Self.resumesKey)
+        offersLast = !resumesOnce && !UserDefaults.standard.bool(forKey: Self.resumesKey)
     }
 
     // MARK: The last model
 
     static let resumesKey = "resumesModel"
+    /// After an update that another Mac asked for: nobody is there to start the model again.
+    static let resumesOnceKey = "resumesModelOnce"
     private static let lastKey = "lastModel"
     private var lastName = UserDefaults.standard.string(forKey: lastKey)
     /// Once per opening, until the user answers or starts a model.

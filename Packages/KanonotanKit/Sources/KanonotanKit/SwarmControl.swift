@@ -24,6 +24,8 @@ import Observation
     /// Starts one of the models of the shelf, in place of the one that runs. Nil once it is under way.
     func start(shelved key: String, evenIfWorking: Bool) -> SwarmObstacle?
     func stop(evenIfWorking: Bool) -> SwarmObstacle?
+    /// Installs the latest version of the app here, where the user allowed it. Nil once it is under way.
+    func update() -> SwarmObstacle?
 }
 
 /// The swarm as this Mac sees it: who belongs to it, which one is asked, and what each can download.
@@ -73,7 +75,7 @@ import Observation
     public private(set) var isJoining = false
     /// By model, then by Mac. Nil for one that did not answer.
     public private(set) var rooms: [String: [UUID: SwarmRoom?]] = [:]
-    /// By Mac. Nil for one that does not tell, such as one before 0.19.
+    /// By Mac, for those that answer. Nil for one that does not know of it, before 0.19.
     public private(set) var shelves: [UUID: SwarmShelf?] = [:]
     @ObservationIgnored private var host: Pairing.Host?
     @ObservationIgnored private var hosting: Task<Void, Never>?
@@ -309,6 +311,8 @@ import Observation
             return house.start(shelved: key, evenIfWorking: evenIfWorking).map(SwarmReply.hindered) ?? .shelf(house.shelf())
         case .stop(let evenIfWorking):
             return house.stop(evenIfWorking: evenIfWorking).map(SwarmReply.hindered) ?? .shelf(house.shelf())
+        case .update:
+            return house.update().map(SwarmReply.hindered) ?? .shelf(house.shelf())
         }
     }
 
@@ -411,9 +415,12 @@ import Observation
 
     public func stop(on peer: UUID, evenIfWorking: Bool = false) async -> Outcome { await ask(.stop(evenIfWorking: evenIfWorking), peer) }
 
+    public func update(_ peer: UUID) async -> Outcome { await ask(.update, peer) }
+
     private func ask(_ message: SwarmMessage, _ peer: UUID) async -> Outcome {
         guard let (node, secret) = reachable(peers).first(where: { $0.0.id == peer }) else { return .unreachable }
-        let reply = try? await Swarm.send(message, to: node, secret: secret, seconds: 8)
+        var reply: SwarmReply?, isForeign = false
+        do { reply = try await Swarm.send(message, to: node, secret: secret, seconds: 8) } catch { isForeign = error as? Swarm.Failure == .foreign }
         // Removed while it was asked.
         guard peers.contains(where: { $0.id == peer }) else { return .unreachable }
         switch reply {
@@ -422,7 +429,7 @@ import Observation
             return .done
         case .hindered(let obstacle): return .hindered(obstacle)
         default:
-            if shelves[peer] != .some(nil) { shelves[peer] = .some(nil) }
+            if isForeign { shelves[peer] = .some(nil) } else { shelves.removeValue(forKey: peer) }
             return .unreachable
         }
     }

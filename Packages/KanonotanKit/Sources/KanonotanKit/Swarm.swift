@@ -34,6 +34,8 @@ public enum SwarmMessage: Codable, Hashable, Sendable {
     /// By the key its shelf gave. Without the last one, a model that answers somebody is left alone.
     case start(String, evenIfWorking: Bool)
     case stop(evenIfWorking: Bool)
+    /// Has the one that is asked install its latest version, if its user allowed it there.
+    case update
 }
 
 /// A model of the Hub, as the Mac that proposes it sees it.
@@ -103,14 +105,42 @@ public struct SwarmShelf: Codable, Hashable, Sendable {
     /// The model that is served, as the user reads it.
     public var title: String?
     public var key: String?
+    public var update: SwarmUpdate
 
-    public init(models: [Model], step: Step, title: String? = nil, key: String? = nil) { (self.models, self.step, self.title, self.key) = (models, step, title, key) }
+    public init(models: [Model], step: Step, title: String? = nil, key: String? = nil, update: SwarmUpdate) {
+        (self.models, self.step, self.title, self.key, self.update) = (models, step, title, key, update)
+    }
 
     public var isRunning: Bool { switch step { case .ready, .stopping, .starting: true; case .stopped, .failed: false } }
     public var isMoving: Bool { switch step { case .stopping, .starting: true; default: false } }
 }
 
-/// Why a Mac does not start or stop a model that another one asked for.
+/// The version of Kanonotan on a Mac, and whether another one can have it updated.
+public struct SwarmUpdate: Codable, Hashable, Sendable {
+    public enum Step: Codable, Hashable, Sendable {
+        /// `waiting` is for the answers under way, and `gaveUp` when they did not end.
+        case idle, checking, waiting, installing, upToDate, gaveUp
+        case downloading(Double?)
+        case failed(String)
+    }
+
+    /// As the user reads it, and the number that grows with each one.
+    public var version: String
+    public var build: Int
+    /// The user of that Mac allowed it.
+    public var isAllowed: Bool
+    /// One built from source has nowhere to take an update from.
+    public var hasFeed: Bool
+    public var step: Step
+
+    public init(version: String, build: Int, isAllowed: Bool, hasFeed: Bool, step: Step = .idle) {
+        (self.version, self.build, self.isAllowed, self.hasFeed, self.step) = (version, build, isAllowed, hasFeed, step)
+    }
+
+    public var isMoving: Bool { switch step { case .checking, .waiting, .installing, .downloading: true; default: false } }
+}
+
+/// Why a Mac does not do what another one asked for.
 public enum SwarmObstacle: String, Codable, Hashable, Sendable {
     /// Its model answers somebody.
     case working
@@ -119,6 +149,9 @@ public enum SwarmObstacle: String, Codable, Hashable, Sendable {
     /// It no longer has the model, or nothing to run it.
     case gone
     case tooLarge
+    /// Its user did not allow updates from another Mac.
+    case notAllowed
+    case noFeed
 }
 
 public enum SwarmReply: Codable, Hashable, Sendable {
@@ -177,6 +210,8 @@ public enum Swarm {
         case unreachable
         /// It no longer knows this Mac.
         case stranger
+        /// It answers, but does not know this message: an older one.
+        case foreign
     }
 
     /// The secret of a pair goes encrypted only.
@@ -188,6 +223,7 @@ public enum Swarm {
         }
         guard let got else { throw Failure.unreachable }
         if got.status == 401 { throw Failure.stranger }
+        if got.status == 400 { throw Failure.foreign }
         guard got.status == 200, let reply = try? JSONDecoder().decode(SwarmReply.self, from: got.body) else { throw Failure.unreachable }
         return reply
     }

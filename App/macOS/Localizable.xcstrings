@@ -516,6 +516,16 @@
         }
       }
     },
+    "Allow updates from the other Macs" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Autoriser les mises à jour depuis les autres Mac"
+          }
+        }
+      }
+    },
     "Also in the Hugging Face Cache" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -785,6 +795,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Changer de modèle"
+          }
+        }
+      }
+    },
+    "Downloading its update…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Téléchargement de sa mise à jour…"
           }
         }
       }
@@ -2149,6 +2169,16 @@
         }
       }
     },
+    "It cannot update now. A window about updates may wait for an answer there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il ne peut pas se mettre à jour maintenant. Une fenêtre de mise à jour attend peut-être une réponse là-bas."
+          }
+        }
+      }
+    },
     "It did not answer: check there whether it was done." : {
       "localizations" : {
         "fr" : {
@@ -2191,6 +2221,16 @@
         }
       }
     },
+    "It found no newer version online" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il n’a pas trouvé de version plus récente en ligne"
+          }
+        }
+      }
+    },
     "It has no model to start" : {
       "localizations" : {
         "fr" : {
@@ -2208,6 +2248,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il aide le GPU à lire les longs messages, avec les modèles denses seulement. Le GPU fait le reste."
+          }
+        }
+      }
+    },
+    "It installs its update, then opens again…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il installe sa mise à jour, puis se rouvre…"
           }
         }
       }
@@ -2284,6 +2334,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il reste le même quel que soit le modèle : tu peux en changer sans toucher à leurs réglages."
+          }
+        }
+      }
+    },
+    "It was built from source: update it there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il a été compilé depuis les sources : mets-le à jour là-bas."
           }
         }
       }
@@ -2384,6 +2444,36 @@
         }
       }
     },
+    "Its update failed: %@" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa mise à jour a échoué : %@"
+          }
+        }
+      }
+    },
+    "Its update gave up: something was under way there for an hour" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa mise à jour a renoncé : quelque chose était en cours là-bas depuis une heure"
+          }
+        }
+      }
+    },
+    "Its update waits until nothing is under way there" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sa mise à jour attend que rien ne soit en cours là-bas"
+          }
+        }
+      }
+    },
     "Kanonotan" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2391,6 +2481,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Kanonotan"
+          }
+        }
+      }
+    },
+    "Kanonotan %@ there, %@ here" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan %1$@ là-bas, %2$@ ici"
+          }
+        }
+      }
+    },
+    "Kanonotan %@ there, newer than %@ here" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kanonotan %1$@ là-bas, plus récent que %2$@ ici"
           }
         }
       }
@@ -2626,6 +2736,16 @@
         }
       }
     },
+    "Looking for its update…" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recherche de sa mise à jour…"
+          }
+        }
+      }
+    },
     "Memory at this moment" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2831,6 +2951,16 @@
         }
       }
     },
+    "They can then have this Mac install the latest Kanonotan from cardolabs.com, once nothing is under way here." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ils peuvent alors faire installer à ce Mac la dernière version de Kanonotan, prise sur cardolabs.com, quand rien n’est en cours ici."
+          }
+        }
+      }
+    },
     "This Mac cannot be reached now: it is on no private network, or the keychain refused its certificate." : {
       "extractionState" : "manual",
       "localizations" : {
@@ -2956,6 +3086,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Ce petit programme dit à tes réseaux privés, sans clé, la mémoire, le processeur et le graphique que le PC utilise, et rien d’autre. Ouvre-le avec le Bloc-notes : ses premières lignes, en anglais, disent comment le démarrer."
+          }
+        }
+      }
+    },
+    "To update it from here, turn on “Allow updates from the other Macs” on its Computers page." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pour le mettre à jour d’ici, active « Autoriser les mises à jour depuis les autres Mac » sur sa page Ordinateurs."
+          }
+        }
+      }
+    },
+    "Update It" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Le mettre à jour"
+          }
+        }
+      }
+    },
+    "Updates from the other Macs are off there." : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Les mises à jour depuis les autres Mac y sont désactivées."
           }
         }
       }

@@ -23,6 +23,9 @@ struct KanonotanApp: App {
         let model = AppModel(), updater = Updater()
         (_model, _updater) = (State(initialValue: model), State(initialValue: updater))
         (delegate.model, delegate.updater) = (model, updater)
+        model.appUpdater = updater
+        updater?.isQuiet = { [weak model] in model?.isQuiet ?? true }
+        updater?.willInstall = { [weak model] in if model?.server.isRunning == true { UserDefaults.standard.set(true, forKey: AppModel.resumesOnceKey) } }
     }
 
     var body: some Scene {

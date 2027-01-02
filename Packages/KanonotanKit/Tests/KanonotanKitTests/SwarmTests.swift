@@ -143,7 +143,13 @@ extension Swarm {
     func play(_ role: SwarmControl.Role, refusal: String?) { self.refusal = refusal }
     func room(for model: SwarmModel) -> SwarmRoom { SwarmRoom(verdict: verdict, hasDisk: true, hasSplash: true, step: downloads.contains(model.id) ? .running(0.5) : .absent) }
     var models = [SwarmShelf.Model(key: "splash a/b", title: "a/b", size: 8, verdict: .comfortable)], served: String?, isWorking = false
-    func shelf() -> SwarmShelf { SwarmShelf(models: models, step: served == nil ? .stopped : .ready, title: served, key: served) }
+    func shelf() -> SwarmShelf { SwarmShelf(models: models, step: served == nil ? .stopped : .ready, title: served, key: served, update: version) }
+    var version = SwarmUpdate(version: "0.19", build: 20, isAllowed: false, hasFeed: true)
+    func update() -> SwarmObstacle? {
+        guard version.isAllowed else { return .notAllowed }
+        version.step = .checking
+        return nil
+    }
     func start(shelved key: String, evenIfWorking: Bool) -> SwarmObstacle? {
         guard models.contains(where: { $0.key == key }) else { return .gone }
         if isWorking, !evenIfWorking { return .working }
@@ -269,9 +275,13 @@ extension Swarm {
         #expect(await a.control.stop(on: b.control.id, evenIfWorking: true) == .done && b.served == nil)
         #expect(a.control.shelves[b.control.id]??.step == .stopped)
         #expect(await a.control.start(model, on: UUID()) == .unreachable)
+        // An update is up to the user of B.
+        #expect(await a.control.update(b.control.id) == .hindered(.notAllowed) && b.version.step == .idle)
+        b.version.isAllowed = true
+        #expect(await a.control.update(b.control.id) == .done && a.control.shelves[b.control.id]??.update.step == .checking)
         b.open(to: nil)
         #expect(await a.control.loads().isEmpty)
-        #expect(await a.control.start(model, on: b.control.id) == .unreachable && a.control.shelves[b.control.id] == .some(nil))
+        #expect(await a.control.start(model, on: b.control.id) == .unreachable && a.control.shelves.isEmpty)
         a.control.choose(a.control.id)
         #expect(await soon { a.control.troubles[b.control.id] == .unreachable })
         #expect(b.control.role == .open)
