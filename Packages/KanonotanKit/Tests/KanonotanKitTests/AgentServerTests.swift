@@ -105,7 +105,7 @@ import Testing
         let shelf = SwarmShelf(models: [.init(key: "1", title: "a/b", size: 12_040_000_000, verdict: .comfortable), .init(key: "2", title: "c/d", size: 38_070_000_000, verdict: .tooLarge)],
                                step: .ready, title: "a/b", key: "1", update: SwarmUpdate(version: "1", build: 1, isAllowed: false, hasFeed: false))
         let computer = SwarmStatus.Computer(name: "kanonotan/mac", isThisMac: true, state: .ready, health: NodeHealth(model: "kanonotan", context: 65_536, title: "a/b"), pace: Pace(read: 0.01, write: 0.05),
-                                            load: MacLoad(memory: 36_000_000_000, used: 26_000_000_000, processor: 0.256), running: 1, shelf: shelf)
+                                            load: MacLoad(memory: 36 << 30, used: 26 << 30, processor: 0.256), running: 1, shelf: shelf)
         let status = SwarmStatus(isShared: true, computers: [computer, .init(name: "kanonotan/pc", isThisMac: false, state: .unreachable, health: nil)])
         #expect(try JSONDecoder().decode(ControlReply.self, from: JSONEncoder().encode(ControlReply.status(status))) == .status(status))
         let bench = Bench()
@@ -114,7 +114,7 @@ import Testing
         let all = try #require(object["computers"] as? [[String: Any]])
         #expect(object["is_shared"] as? Bool == true && all.count == 2 && all[1]["state"] as? String == "unreachable" && all[1]["model"] == nil)
         #expect(all[0]["model"] as? String == "a/b" && all[0]["reads_tokens_per_second"] as? Int == 100 && all[0]["writes_tokens_per_second"] as? Int == 20)
-        #expect(all[0]["memory_free_gb"] as? Double == 10 && all[0]["processor_percent"] as? Int == 26 && all[0]["graphics_percent"] == nil)
+        #expect(all[0]["memory_gb"] as? Double == 36 && all[0]["memory_free_gb"] as? Double == 10 && all[0]["processor_percent"] as? Int == 26 && all[0]["graphics_percent"] == nil)
         #expect((all[0]["other_models"] as? [[String: Any]])?.map { $0["model"] as? String } == ["c/d"])
     }
 }
