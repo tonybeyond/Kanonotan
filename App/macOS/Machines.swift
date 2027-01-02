@@ -127,7 +127,7 @@ import SystemConfiguration
                         for row in rows { fleet.learn(row.id, load: all[row.id]?.load, isWorking: all[row.id]?.isWorking ?? false) }
                         update()
                     }
-                    try? await Task.sleep(for: .seconds(6))
+                    try? await Task.sleep(for: .seconds(fleet.wantsLoadSoon ? 3 : 6))
                 }
             }
         } catch { problem = String(localized: "The port \(port) is in use. Choose another one.") }
@@ -260,6 +260,14 @@ import SystemConfiguration
         try keep(new)
     }
 
+    /// One place up or down.
+    func canShift(_ id: Row.ID, by step: Int) -> Bool { rows.firstIndex { $0.id == id }.map { rows.indices.contains($0 + step) } ?? false }
+
+    func shift(_ id: Row.ID, by step: Int) throws {
+        guard canShift(id, by: step), let place = rows.firstIndex(where: { $0.id == id }) else { return }
+        try move([place], to: step > 0 ? place + 2 : place - 1)
+    }
+
     private func keep(_ new: Kept) throws {
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONEncoder().encode(new).write(to: file, options: .atomic)
@@ -273,6 +281,7 @@ struct MachinesView: View {
     @State private var port = 0
     @State private var edited: Edited?
     @State private var removed: Node?
+    @State private var chosen: Machines.Row.ID?
     @State private var problem: String?
 
     private struct Edited: Identifiable {
@@ -363,20 +372,37 @@ struct MachinesView: View {
 
     private var computers: some View {
         Section {
-            List {
+            List(selection: $chosen) {
                 ForEach(machines.rows) { row in
                     MachineRow(row: row, edit: { edited = Edited(node: $0) }, remove: { removed = $0 }, use: { on in attempt { try machines.use(row, on) } })
+                        .contextMenu { shifts(row.id) }
+                        .accessibilityActions { shifts(row.id) }
                 }
                 .onMove { from, to in attempt { try machines.move(from, to: to) } }
             }
-            Button("Add a Computer…", systemImage: "plus") { edited = Edited(node: nil) }
+            HStack {
+                Button("Add a Computer…", systemImage: "plus") { edited = Edited(node: nil) }
+                Spacer()
+                shifts(chosen, hasKeys: true).labelStyle(.iconOnly)
+            }
             if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
         } header: {
             Text("Computers")
         } footer: {
-            Text("An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. Drag the computers to change their order. A model is never split, and they may run different ones: turn off one whose model does not suit you.")
+            Text("An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. To change their order, drag the computers, or select one and press ⌥⌘↑ or ⌥⌘↓. A model is never split, and they may run different ones: turn off one whose model does not suit you.")
         }
     }
+
+    /// For those who do not drag.
+    @ViewBuilder private func shifts(_ id: Machines.Row.ID?, hasKeys: Bool = false) -> some View {
+        Button("Move Up", systemImage: "arrow.up") { shift(id, by: -1) }.disabled(!canShift(id, by: -1)).help("Move Up")
+            .keyboardShortcut(hasKeys ? KeyboardShortcut(.upArrow, modifiers: [.option, .command]) : nil)
+        Button("Move Down", systemImage: "arrow.down") { shift(id, by: 1) }.disabled(!canShift(id, by: 1)).help("Move Down")
+            .keyboardShortcut(hasKeys ? KeyboardShortcut(.downArrow, modifiers: [.option, .command]) : nil)
+    }
+
+    private func canShift(_ id: Machines.Row.ID?, by step: Int) -> Bool { id.map { machines.canShift($0, by: step) } ?? false }
+    private func shift(_ id: Machines.Row.ID?, by step: Int) { if let id { attempt { try machines.shift(id, by: step) } } }
 
     private func attempt(_ work: () throws -> Void) {
         do { try work(); problem = nil } catch { problem = error is TokenStore.Failure ? String(localized: "The keychain refused the key.") : error.localizedDescription }

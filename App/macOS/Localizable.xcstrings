@@ -2618,13 +2618,13 @@
         }
       }
     },
-    "An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. Drag the computers to change their order. A model is never split, and they may run different ones: turn off one whose model does not suit you." : {
+    "An agent that asks for the name of a computer, such as kanonotan/office-pc, as its model always gets that one, and an error if it does not answer. To change their order, drag the computers, or select one and press ⌥⌘↑ or ⌥⌘↓. A model is never split, and they may run different ones: turn off one whose model does not suit you." : {
       "extractionState" : "manual",
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Un agent qui demande comme modèle le nom d’un ordinateur, par exemple kanonotan/pc-bureau, a toujours celui-là, et une erreur s’il ne répond pas. Fais glisser les ordinateurs pour changer leur ordre. Un modèle n’est jamais découpé, et chacun peut avoir le sien : désactive celui dont le modèle ne te convient pas."
+            "value" : "Un agent qui demande comme modèle le nom d’un ordinateur, par exemple kanonotan/pc-bureau, a toujours celui-là, et une erreur s’il ne répond pas. Pour changer leur ordre, fais glisser les ordinateurs, ou choisis-en un et appuie sur ⌥⌘↑ ou ⌥⌘↓. Un modèle n’est jamais découpé, et chacun peut avoir le sien : désactive celui dont le modèle ne te convient pas."
           }
         }
       }
@@ -3417,6 +3417,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Déplacer"
+          }
+        }
+      }
+    },
+    "Move Down" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Descendre"
+          }
+        }
+      }
+    },
+    "Move Up" : {
+      "localizations" : {
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Monter"
           }
         }
       }

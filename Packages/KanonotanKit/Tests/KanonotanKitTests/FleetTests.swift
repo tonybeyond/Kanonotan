@@ -107,9 +107,11 @@ private func member(_ name: String, port: Int = 1, key: String? = nil) -> Fleet.
             all.learn(one.id, Pace(read: 0.001, write: 0.01)); all.learn(two.id, Pace(read: 0.0015, write: 0.015))
             func place(_ tag: String) throws -> Fleet.Member? { let asked = try request("\(rule) \(tag)"), got = all.take(asked)?.member; all.leave(got?.id ?? "", asked, .served); return got }
             // One reading alone may be chance.
+            #expect(!all.wantsLoadSoon)
             all.learn(one.id, load: busy)
-            #expect(all.reports[one.id]?.isStrained == false)
+            #expect(all.reports[one.id]?.isStrained == false && all.wantsLoadSoon)
             all.learn(one.id, load: busy)
+            #expect(!all.wantsLoadSoon)
             #expect(all.reports[one.id]?.isStrained == true && all.reports[one.id]?.load == busy)
             #expect(try (0..<3).allSatisfy { try place("a \($0)") == two })
             // Asked for by its name, it still answers; and so it does where all of them are loaded.

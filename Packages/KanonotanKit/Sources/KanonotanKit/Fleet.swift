@@ -61,7 +61,10 @@ public final class Fleet: Sendable {
         var slowdown = 1.0
         var lastSlowdown = 1.0
         /// So loaded that the others are better asked first.
-        public var isStrained: Bool { slowdown >= 2.5 }
+        public var isStrained: Bool { Self.strains(slowdown) }
+        /// Seen so loaded once: the next reading tells whether it lasts.
+        var mayBeStrained: Bool { !isStrained && Self.strains(lastSlowdown) }
+        private static func strains(_ slowdown: Double) -> Bool { slowdown >= 2.5 }
 
         /// Not known yet, or known for long by a computer in use: it may have been busy with something else that day.
         /// One that nobody uses is left alone, or its model would never leave the memory.
@@ -184,6 +187,9 @@ public final class Fleet: Sendable {
             state.reports[id] = report
         }
     }
+
+    /// Whether to read the loads again soon: one computer has just become busy, or only seems so.
+    public var wantsLoadSoon: Bool { state.withLock { $0.reports.values.contains(where: \.mayBeStrained) } }
 
     /// Measures those that need it and have nothing to do. Alone, a computer has no need of it.
     func measure(at now: ContinuousClock.Instant = .now) {
