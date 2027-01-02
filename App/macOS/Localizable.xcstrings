@@ -749,12 +749,12 @@
         }
       }
     },
-    "Busy with something else, a game for example, it is then asked after the others." : {
+    "Experimental. Busy with something else, a game for example, it is then asked after the others." : {
       "localizations" : {
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Occupé par autre chose, un jeu par exemple, il passe alors après les autres."
+            "value" : "Expérimental. Occupé par autre chose, un jeu par exemple, il passe alors après les autres."
           }
         }
       }

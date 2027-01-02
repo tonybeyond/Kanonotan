@@ -581,7 +581,7 @@ private struct MachineEditor: View {
                 Section {
                     Toggle(isOn: $tellsLoad) {
                         Text("Count what this PC uses")
-                        Text("Busy with something else, a game for example, it is then asked after the others.")
+                        Text("Experimental. Busy with something else, a game for example, it is then asked after the others.")
                     }
                     if tellsLoad { LabeledContent("For Windows, to start on the PC") { Button("Save kanonotan-load…") { saveProgram() } } }
                 } footer: {
